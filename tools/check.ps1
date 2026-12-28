@@ -118,7 +118,6 @@ function Wait-Js($page, [string]$expression, [int]$seconds = 20) {
   $false
 }
 
-# -public を付けると PeerJS の公開サーバーを使う。付けなければこのPCの中の接続サーバーを使う
 # ページを閉じるかの確認が合わせて $count 回になり、ゲームが続いているか。知らせは命令の応答を読むときにだけ数えられるので、読みながら待つ
 function Wait-LeaveDialog($page, [int]$count, [int]$seconds = 5) {
   $end = (Get-Date).AddSeconds($seconds)
@@ -131,6 +130,7 @@ function Wait-LeaveDialog($page, [int]$count, [int]$seconds = 5) {
   $false
 }
 
+# -public を付けると PeerJS の公開サーバーを使う。付けなければこのPCの中の接続サーバーを使う
 function Open-Game($page, [string]$query = '?debug=1', [switch]$public) {
   if (-not $public) { $query += "&signal=$($Port + 500)" }
   Invoke-Js $page 'window.__booted = false; 1' | Out-Null # 移動が終わる前に、古いページを「起動済み」と見ないようにする
