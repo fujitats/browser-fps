@@ -12,6 +12,8 @@ export const newMotion = () => ({
   sprinting: false, sliding: false,
   slideX: 0, slideZ: 0, slideSpeed: 0, slideWait: 0,
   crouchHeld: false, slideQueued: false,
+  stepOffset: 0,
+  jumpHeld: false, blinkX: 0, blinkZ: 0, blinkLeft: 0, blinkWait: 0,
 });
 
 /** input = { forward, side, yaw, jump, sprint, crouch }。forward と side は -1〜1。 */
@@ -38,6 +40,19 @@ export function stepPlayer(body, input, dt) {
     }
   }
 
+  // 空中で跳ぶキーを押し直すとブリンク。移動キーの向き、なければ正面へ一瞬だけ加速する
+  const again = input.jump && !body.jumpHeld;
+  body.jumpHeld = input.jump;
+  body.blinkWait = Math.max(0, body.blinkWait - dt);
+  if (again && !body.onGround && body.blinkWait === 0) {
+    const moving = forward !== 0 || side !== 0;
+    Object.assign(body, {
+      blinkX: moving ? wishX : -sin, blinkZ: moving ? wishZ : -cos,
+      blinkLeft: RULES.blinkTime, blinkWait: RULES.blinkInterval,
+      vy: Math.max(0, body.vy), sliding: false,
+    });
+  }
+
   const jump = input.jump && body.onGround && !blocked;
   if (body.sliding && (jump || (!crouch && !blocked))) body.sliding = false;
 
@@ -47,7 +62,11 @@ export function stepPlayer(body, input, dt) {
   else body.sprinting = body.sprinting && forward > 0; // 勢いは踏み切ったときに決まり、前進を押していれば着地まで続く
 
   let vx, vz;
-  if (body.sliding) {
+  if (body.blinkLeft > 1e-6) { // 丸め誤差で1回余分に進まないようにする
+    body.blinkLeft = Math.max(0, body.blinkLeft - dt);
+    vx = body.blinkX * RULES.blinkSpeed;
+    vz = body.blinkZ * RULES.blinkSpeed;
+  } else if (body.sliding) {
     vx = body.slideX * body.slideSpeed;
     vz = body.slideZ * body.slideSpeed;
   } else {
@@ -59,6 +78,7 @@ export function stepPlayer(body, input, dt) {
   const change = dt / RULES.crouchTime;
   body.crouch = Math.max(0, Math.min(1, body.crouch + (low || body.sliding ? change : -change)));
 
+  body.stepOffset *= Math.exp(-dt * 14);
   const hit = stepBody(body, { x: vx, z: vz }, jump, dt);
 
   if (body.sliding) {

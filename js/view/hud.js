@@ -24,10 +24,18 @@ export class Hud {
     setTimeout(() => li.remove(), 6000);
   }
 
-  flashHit(head) { this.hit = 1; $('hitmarker').style.color = head ? '#ff7a5c' : '#fff'; }
+  flashHit(head, amount) { this.hit = 1; $('hitAmount').textContent = amount; $('hitmarker').style.color = head ? '#ff7a5c' : '#fff'; }
   flashHurt() { this.hurt = 1; }
 
-  update(me, weapon, players, dt) {
+  /** aim = { scoped, blinkWait, spreadPixels } */
+  update(me, weapon, players, dt, { scoped, blinkWait, spreadPixels }) {
+    $('scope').hidden = !scoped;
+    $('crosshair').hidden = scoped;
+    $('scopeText').textContent = weapon.reloading ? 'リロード中…' : `全弾 ×${weapon.ammo}`;
+    $('spread').style.width = $('spread').style.height = `${spreadPixels * 2}px`;
+    $('spread').style.opacity = spreadPixels > 4 ? 0.8 : 0;
+    $('blink').textContent = blinkWait > 0 ? `ブリンク ${blinkWait.toFixed(1)}` : 'ブリンク OK';
+    $('blink').classList.toggle('waiting', blinkWait > 0);
     $('healthValue').textContent = me.hp;
     $('healthBar').style.width = `${(me.hp / RULES.maxHp) * 100}%`;
     $('ammoValue').textContent = weapon.ammo;

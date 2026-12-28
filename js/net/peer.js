@@ -32,8 +32,12 @@ const randomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (
 
 // ?relay=1 は、直接つながらない回線を想定して中継サーバー経由だけにする(確認用)
 function peerOptions() {
-  if (!new URLSearchParams(location.search).has('relay')) return {};
-  return { config: { ...window.peerjs.util.defaultConfig, iceTransportPolicy: 'relay' } };
+  const params = new URLSearchParams(location.search), options = {};
+  if (params.has('relay')) options.config = { ...window.peerjs.util.defaultConfig, iceTransportPolicy: 'relay' };
+  // 自動確認では ?debug=1&signal=ポート番号 で、このPCの中の接続サーバー(tools/signal.ps1)を使う
+  const port = Number(params.get('signal'));
+  if (params.has('debug') && port) Object.assign(options, { host: 'localhost', port, path: '/', secure: false });
+  return options;
 }
 
 // 無料の公開サーバーはたまに応答しないので、1回だけやり直す

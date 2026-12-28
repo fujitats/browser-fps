@@ -3,6 +3,10 @@ import * as THREE from 'three';
 import { BOXES, HALF } from '../core/map.js';
 import { BODY } from '../core/physics.js';
 
+const FOV = 75, SCOPE_FOV = 25;
+/** 覗いている間も、画面上で同じだけ視点が動いて見えるようにする倍率。 */
+export const SCOPE_SENSITIVITY = Math.tan((SCOPE_FOV * Math.PI) / 360) / Math.tan((FOV * Math.PI) / 360);
+
 function nameSprite(text) {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 64;
@@ -59,7 +63,7 @@ export class Scene {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x8fb6d8);
     this.scene.fog = new THREE.Fog(0x8fb6d8, 35, 80);
-    this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
+    this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 200);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x55607a, 1.8));
@@ -129,28 +133,37 @@ export class Scene {
     this.tracers = [];
   }
 
-  muzzle() { this.kick = 1; }
+  muzzle(heavy = false) { this.kick = heavy ? 2.5 : 1; }
 
-  tracer(from, to, own) {
+  tracer(from, to, own, heavy = false) {
     const start = new THREE.Vector3(...from);
     if (own) start.copy(this.flash.getWorldPosition(new THREE.Vector3()));
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, new THREE.Vector3(...to)]),
-      new THREE.LineBasicMaterial({ color: 0xfff1a8, transparent: true }));
+      new THREE.LineBasicMaterial({ color: heavy ? 0x7ae8ff : 0xfff1a8, transparent: true }));
     this.scene.add(line);
-    this.tracers.push({ line, life: 0.1 });
+    const life = heavy ? 0.4 : 0.1;
+    this.tracers.push({ line, life, total: life });
   }
 
-  render(eye, yaw, pitch, dt, { reloading, showGun }) {
+  /** 画面の中心から角度 angle(ラジアン)だけ外れた点までの、画面上の距離(CSS ピクセル)。 */
+  pixels(angle) { return (Math.tan(angle) / Math.tan((this.camera.fov * Math.PI) / 360)) * (innerHeight / 2); }
+
+  render(eye, yaw, pitch, dt, { reloading, showGun, scoped = false, blinking = false }) {
+    const fov = scoped ? SCOPE_FOV : blinking ? FOV + 12 : FOV;
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-dt * 25));
+      this.camera.updateProjectionMatrix();
+    }
     this.camera.position.set(eye[0], eye[1], eye[2]);
     this.camera.rotation.set(pitch, yaw, 0);
     this.kick = Math.max(0, this.kick - dt * 9);
-    this.gun.visible = showGun;
+    this.gun.visible = showGun && !scoped;
     this.gun.position.set(0.22, -0.2 - (reloading ? 0.12 : 0), -0.45 + this.kick * 0.06);
     this.gun.rotation.x = reloading ? -0.7 : this.kick * 0.12;
     this.flash.visible = this.kick > 0.6;
     this.tracers = this.tracers.filter((t) => {
       t.life -= dt;
-      t.line.material.opacity = t.life / 0.1;
+      t.line.material.opacity = t.life / t.total;
       if (t.life > 0) return true;
       this.dispose(t.line);
       return false;

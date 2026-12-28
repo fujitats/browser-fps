@@ -5,7 +5,7 @@ import { newMotion, stepPlayer } from './core/movement.js';
 import { SnapshotBuffer } from './core/interpolation.js';
 import { createHostSession, createGuestSession } from './session.js';
 import { NetError, normalizeCode } from './net/peer.js';
-import { Scene } from './view/scene.js';
+import { Scene, SCOPE_SENSITIVITY } from './view/scene.js';
 import { Hud } from './view/hud.js';
 import { sounds, unlockAudio } from './view/audio.js';
 
@@ -25,6 +25,7 @@ const keys = new Set();
 let game = null; // 参加中の試合
 let attempt = 0;
 let firing = false;
+let scoping = false; // 右ボタンを押している間
 
 function newGame(session) {
   return {
@@ -68,13 +69,13 @@ function onEvent(g, e) {
   window.__debug?.events.push(e);
   const mine = e.by === g.session.myId;
   if (e.type === 'shot' && !mine) {
-    scene.tracer(e.from, e.to, false);
+    scene.tracer(e.from, e.to, false, e.scoped);
     const d = Math.hypot(e.from[0] - g.body.x, e.from[2] - g.body.z);
-    sounds.shot(Math.max(0.1, 1 - d / 40));
+    (e.scoped ? sounds.heavyShot : sounds.shot)(Math.max(0.1, 1 - d / 40));
   } else if (e.type === 'shot') {
-    scene.tracer(e.from, e.to, true);
+    scene.tracer(e.from, e.to, true, e.scoped);
   } else if (e.type === 'hit' && mine) {
-    hud.flashHit(e.head);
+    hud.flashHit(e.head, e.amount);
     sounds.hit();
   } else if (e.type === 'kill') {
     hud.feed(`${e.byName} が ${e.targetName} を倒しました`);
@@ -133,7 +134,7 @@ function quit(message = '') {
   attempt++;
   game?.session.leave();
   game = null;
-  firing = false;
+  firing = scoping = false;
   keys.clear();
   scene.clear();
   document.exitPointerLock();
@@ -144,7 +145,7 @@ function quit(message = '') {
 }
 
 function showPause() {
-  firing = false;
+  firing = scoping = false;
   keys.clear();
   $('pause').hidden = false;
 }
@@ -171,7 +172,9 @@ document.addEventListener('fullscreenchange', () => {
 
 const playing = () => game && $('pause').hidden;
 
-$('solo').onclick = () => start(() => createHostSession({ name: $('name').value, bots: RULES.soloBots, online: false }), '準備しています…');
+// 自動確認では ?debug=1&bots=0 で、ボットのいない1人用にできる
+const soloBots = params.has('debug') && params.has('bots') ? Number(params.get('bots')) : RULES.soloBots;
+$('solo').onclick = () => start(() => createHostSession({ name: $('name').value, bots: soloBots, online: false }), '準備しています…');
 $('create').onclick = () => start(() => createHostSession({ name: $('name').value, bots: $('withBots').checked ? RULES.roomBots : 0, online: true }), '部屋を作っています…');
 $('join').onclick = () => {
   const code = normalizeCode($('code').value);
@@ -195,10 +198,14 @@ function shoot() {
   const g = game;
   if (!g.alive) return;
   if (g.weapon.ammo === 0) { reload(); return; }
-  if (!g.weapon.tryFire()) return;
-  g.session.fire({ ...state(g), viewTime: g.buffer.viewTime(now()) });
-  scene.muzzle();
-  sounds.shot();
+  const scoped = scoping;
+  if (!g.weapon.tryFire(0, scoped)) return;
+  g.session.fire({ ...state(g), viewTime: g.buffer.viewTime(now()), scoped });
+  scene.muzzle(scoped);
+  if (!scoped) { sounds.shot(); return; }
+  sounds.heavyShot();
+  firing = false;
+  reload(); // 必ず空になるので、続けてリロードする
 }
 
 const state = (g) => ({ x: g.body.x, y: g.body.y, z: g.body.z, yaw: g.yaw, pitch: g.pitch,
@@ -216,17 +223,23 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !e.repeat) reload();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); firing = false; });
+addEventListener('blur', () => { keys.clear(); firing = scoping = false; });
 addEventListener('mousedown', (e) => {
-  if (!playing() || e.button !== 0) return;
+  if (!playing() || (e.button !== 0 && e.button !== 2)) return;
   if (!document.pointerLockElement) resume();
-  firing = true;
+  if (e.button === 0) firing = true;
+  else { scoping = true; firing = false; } // 連射中に覗いても、押し直すまで全弾は撃たない
 });
-addEventListener('mouseup', (e) => { if (e.button === 0) firing = false; });
+addEventListener('mouseup', (e) => {
+  if (e.button === 0) firing = false;
+  if (e.button === 2) scoping = false;
+});
+addEventListener('contextmenu', (e) => { if (playing()) e.preventDefault(); });
 addEventListener('mousemove', (e) => {
   if (!playing() || !document.pointerLockElement) return;
-  game.yaw -= e.movementX * 0.0022;
-  game.pitch = Math.max(-1.5, Math.min(1.5, game.pitch - e.movementY * 0.0022));
+  const speed = 0.0022 * (scoping ? SCOPE_SENSITIVITY : 1);
+  game.yaw -= e.movementX * speed;
+  game.pitch = Math.max(-1.5, Math.min(1.5, game.pitch - e.movementY * speed));
 });
 document.addEventListener('pointerlockchange', () => { if (game && !document.pointerLockElement) showPause(); });
 // Ctrl+W はページからは止められないので、Ctrl を押している間に閉じようとしたときだけ確かめる
@@ -248,11 +261,13 @@ function tick(dt) {
   if (g.alive) {
     const forward = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
     const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+    const blinkWait = g.body.blinkWait;
     stepPlayer(g.body, {
       forward, side, yaw: g.yaw, jump: held('Space'),
-      sprint: held('ShiftLeft', 'ShiftRight') && !firing, // 撃っている間は歩きに戻る
+      sprint: held('ShiftLeft', 'ShiftRight') && !firing && !scoping, // 撃っている間と覗いている間は歩きに戻る
       crouch: held('ControlLeft', 'ControlRight', 'KeyC'),
     }, dt);
+    if (g.body.blinkWait > blinkWait) sounds.blink();
     if (firing) shoot();
   }
   g.sinceState += dt;
@@ -284,9 +299,10 @@ function frame() {
   const me = latest?.players.find((p) => p.id === g.session.myId);
   if (!me) return;
   scene.setPlayers(g.players, g.session.myId);
-  hud.update(me, g.weapon, latest.players, dt);
-  scene.render([g.body.x, g.body.y + (g.alive ? heights(g.body.crouch).eye : 0.4), g.body.z], g.yaw, g.pitch, dt,
-    { reloading: g.weapon.reloading, showGun: g.alive });
+  const scoped = g.alive && scoping;
+  hud.update(me, g.weapon, latest.players, dt, { scoped, blinkWait: g.body.blinkWait, spreadPixels: scene.pixels(g.weapon.spread) });
+  scene.render([g.body.x, g.body.y + (g.alive ? heights(g.body.crouch).eye + g.body.stepOffset : 0.4), g.body.z], g.yaw, g.pitch, dt,
+    { reloading: g.weapon.reloading, showGun: g.alive, scoped, blinking: g.body.blinkLeft > 0 });
 }
 
 $('name').value = loadName();
@@ -300,7 +316,7 @@ if (params.has('debug')) { // 自動確認用。狙いを合わせるときと�
     events: [],
     state: () => game && {
       myId: game.session.myId, code: game.session.code, body: { ...game.body }, yaw: game.yaw, pitch: game.pitch,
-      ammo: game.weapon.ammo, reloading: game.weapon.reloading, alive: game.alive, hp: game.hp,
+      ammo: game.weapon.ammo, reloading: game.weapon.reloading, spread: game.weapon.spread, scoping, fov: scene.camera.fov, alive: game.alive, hp: game.hp,
       shown: game.players, latest: game.buffer.latest,
     },
     aim: (yaw, pitch) => { game.yaw = yaw; game.pitch = pitch; },
