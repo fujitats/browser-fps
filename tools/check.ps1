@@ -120,6 +120,7 @@ function Wait-Js($page, [string]$expression, [int]$seconds = 20) {
 # -public を付けると PeerJS の公開サーバーを使う。付けなければこのPCの中の接続サーバーを使う
 function Open-Game($page, [string]$query = '?debug=1', [switch]$public) {
   if (-not $public) { $query += "&signal=$($Port + 500)" }
+  Invoke-Js $page 'window.__booted = false; 1' | Out-Null # 移動が終わる前に、古いページを「起動済み」と見ないようにする
   Send-Cdp $page 'Page.navigate' @{ url = "$base$query" } | Out-Null
   if (-not (Wait-Js $page 'window.__booted === true')) { throw "ページが起動しません ($($page.label))" }
 }
@@ -880,9 +881,9 @@ try {
   $code = Invoke-Js $a "document.querySelector('#inviteCode').textContent"
   if ($made) { Open-Game $b "?debug=1&room=$code" -public; Invoke-Click $b '#join' }
   Assert-That '公開サーバーで部屋を作って入れる' ($made -and (Wait-Js $b '!!window.__debug.state()?.latest' 45)) "$(Invoke-Js $a "document.querySelector('#status').textContent") $(Invoke-Js $b "document.querySelector('#status')?.textContent")"
-  # 混んでいて1回目を断られても(429)、ゲームがやり直してつながれば正常。つながらなければ上の項目が失敗になる
-  $script:problems | Where-Object { $_ -match ' 429 ' } | ForEach-Object { Write-Host "  参考(公開サーバーの回数制限): $_" }
-  $script:problems = @($script:problems | Where-Object { $_ -notmatch ' 429 ' })
+  # 混んでいて1回目を断られても(429 など)、ゲームがやり直してつながれば正常。つながらなければ上の項目が失敗になる
+  $script:problems | Where-Object { $_ -match '0\.peerjs\.com' } | ForEach-Object { Write-Host "  参考(公開サーバーに断られた記録): $_" }
+  $script:problems = @($script:problems | Where-Object { $_ -notmatch '0\.peerjs\.com' })
   Write-Host '--- 中継サーバー経由(直接つながらない回線の想定) ---'
   $mark = $script:problems.Count
   Open-Game $a '?debug=1&relay=1'
@@ -897,7 +898,7 @@ try {
   $script:problems = @($script:problems | Select-Object -First $mark)
   }
 }
-catch { Assert-That '最後まで実行できる' $false "$_" }
+catch { Assert-That '最後まで実行できる' $false "$_ $($_.Exception.GetBaseException().Message) ($($_.InvocationInfo.ScriptLineNumber) 行目)" }
 finally {
   foreach ($edge in $edgeA, $edgeB) {
     if ($edge) {
