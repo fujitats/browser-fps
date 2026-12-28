@@ -69,12 +69,13 @@ export function stepPlayer(body, input, dt) {
     vz = wishZ * speed;
   }
   const rising = body.blinkLeft > 0 && !body.onGround; // ブリンクで上下にも動いている間。途中で着地したら床に沿って進む
-  const carry = Math.max(-RULES.blinkCarry, Math.min(RULES.blinkCarry, body.blinkY * RULES.blinkSpeed));
+  // 終わった後に残る上下の速さ。終わりがこの更新の途中なら、残りの時間には重力がかかる
+  const carry = Math.max(-RULES.blinkCarry, Math.min(RULES.blinkCarry, body.blinkY * RULES.blinkSpeed)) - RULES.gravity * Math.max(0, dt - body.blinkLeft);
   if (body.blinkLeft > 0) { // 加速は残り時間の分だけ。更新の間隔が変わっても、進む距離は同じになる
     const share = Math.min(1, body.blinkLeft / dt);
     vx += (body.blinkX * RULES.blinkSpeed - vx) * share;
     vz += (body.blinkZ * RULES.blinkSpeed - vz) * share;
-    if (rising) body.vy = carry + (body.blinkY * RULES.blinkSpeed - carry) * share + RULES.gravity * dt; // 加速中は重力を打ち消す
+    if (rising) body.vy = carry + (body.blinkY * RULES.blinkSpeed - carry) * share + RULES.gravity * dt; // stepBody が引く重力を打ち消す
     body.blinkLeft = body.blinkLeft - dt > 1e-6 ? body.blinkLeft - dt : 0; // 丸め誤差のかすかな残りは消す
   }
 

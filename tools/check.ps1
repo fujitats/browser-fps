@@ -507,7 +507,7 @@ try {
   out.blinkPitch = [-0.12, 0.6, 1.2, 1.5].every((pitch) => [[1 / 60], [0.0165], [0.005], [1 / 60, 0.0004, 0.011]].every((steps) => {
     const m = { ...up(), y: 3 }, { x, y } = m; let t = 0;
     for (let i = 0; t < 0.2; i++) { const dt = steps[i % steps.length]; step(m, dt, { pitch, jump: true }); t += dt; }
-    const rest = t - RULES.blinkTime, carry = Math.max(-3, Math.min(3, Math.sin(pitch) * 24));
+    const rest = t - RULES.blinkTime, carry = Math.max(-RULES.blinkCarry, Math.min(RULES.blinkCarry, Math.sin(pitch) * 24));
     return near(m.x - x, 3.6 * Math.cos(pitch), 0.001) && near(m.y - y, 3.6 * Math.sin(pitch) + carry * rest - 10 * rest * rest, 0.02);
   }));
   // 移動キーで前後左右、視線で上下の角度が決まる。東を向いているので、前は +x、右は +z。後ろや横でも、上を向けば上がる
@@ -516,10 +516,15 @@ try {
     const flat = 3.6 * Math.cos(pitch);
     return near(m.x - x, dx * flat, 0.001) && near(m.z - z, dz * flat, 0.001) && near(m.y - y, 3.6 * Math.sin(pitch), 0.001);
   }));
-  // 上昇の上限: 地面から真上に使っても5m未満。どこから使っても、次に使えるようになる前に着地する
-  m = start(); let top = 0, count = 0, wait = 0; run(m, 0.35, { forward: 0, pitch: 1.5, jump: true });
-  for (let i = 0; i < 300 && !m.onGround; i++) { run(m, 1 / 60, { forward: 0, pitch: 1.5, jump: i % 2 === 1 }); top = Math.max(top, m.y); if (m.blinkWait > wait) count++; wait = m.blinkWait; } // 着地まで連打する
-  out.blinkOnce = top > 4.6 && top < 5 && count === 1 && m.onGround && m.blinkWait > 0.3;
+  // 上昇の上限: 地面から真上に使っても、更新の間隔と押す時機によらず5m未満。着地まで連打しても1度しか使えない
+  const tops = [];
+  for (const steps of [[1 / 60], [0.0165], [0.016], [0.0125], [0.01], [0.005], [0.001], [1 / 60, 0.0004, 0.011], [0.0165, 0.003]]) for (const wait of [0.25, 0.3, 0.33, 0.35, 0.37, 0.4]) {
+    m = start(); let t = 0, top = 0, count = 0, left = 0, n = 0; const tick = (jump) => { const dt = steps[n++ % steps.length]; step(m, dt, { pitch: 1.5, jump }); t += dt; top = Math.max(top, m.y); if (m.blinkWait > left) count++; left = m.blinkWait; };
+    while (t < wait) tick(true);
+    for (let i = 0; !m.onGround && t < 5; i++) tick(i % 2 === 1);
+    tops.push(count === 1 && m.onGround && m.blinkWait > 0.3 ? top : Infinity);
+  }
+  out.blinkOnce = Math.max(...tops) < 5 && Math.min(...tops) > 4.6; out.blinkTop = [Math.min(...tops), Math.max(...tops)].map((v) => v.toFixed(3)).join('~');
   // 下: 床に当たると止まり、埋まらず、残りは床に沿う
   m = up(); bx = m.x; run(m, 0.15, { forward: 0, pitch: -0.8, jump: true }); out.blinkDown = m.y === 0 && m.onGround && m.vy === 0 && near(m.x - bx, 3.6 * Math.cos(0.8), 0.01);
   m = up(); run(m, 0.15, { forward: 0, pitch: -1.5, jump: true }); out.blinkDown &&= m.y === 0 && m.onGround;
@@ -593,11 +598,11 @@ try {
     speeds = '歩き6・ダッシュ9・しゃがみ3の速さ'; forwardOnly = '横だけの移動ではダッシュしない'; slide = 'ダッシュ中は滑り出し、減速して終わり、しゃがみになる'; standAfter = '離すと立ち上がる'; crouchOnly = 'ダッシュしていなければ滑らない'
     noSpam = '連打しても走るより速くならない'; air = '空中では勢いを保ち、着地で滑り出す'; slideJump = '滑っている途中で跳べる'; ceiling = '低い天井の下では立てず跳べず、出たら立つ'; slideUnder = '天井の下では離しても滑り続ける'
     airShift = '空中でShiftを離しても、勢いと着地の滑りが残る'; airCancel = '空中で前進を離すと滑らず、空中でダッシュは始まらない'
-    crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; crashEdge = '壁に30度ちょうどで終わり、29.9度では続く(両方の軸)'; blink = '空中でスペースを押し直すと、移動キーの向きか正面へ一瞬加速する'; blinkPitch = 'ブリンクは見ている角度のとおりに上下へも進む'; blinkKeys = '前後左右と斜めへブリンクでき、どの向きでも視線の角度だけ上下する'; blinkOnce = '真上へのブリンクは5m未満で、1回の空中で1度だけ'; blinkDown = '下へのブリンクは床で止まり、埋まらない'; blinkClimb = '壁の前で上を向いてブリンクすると、高さ3.3mの屋上に乗れる'; blinkCeiling = '天井の下から上へブリンクしても抜けない'; blinkAnywhere = 'マップのどこで使っても、物に埋まらず外に出ない'; blinkAgain = '同じ体で、2秒たつまではブリンクできず、過ぎればまたできる'; blinkSteps = '更新の間隔が変わっても、ブリンクの距離と終わり方は同じ'; blinkBlocks = '内側の壁や塔や木箱もブリンクで抜けない'; blinkWall = 'ブリンクで壁を抜けない'
+    crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; crashEdge = '壁に30度ちょうどで終わり、29.9度では続く(両方の軸)'; blink = '空中でスペースを押し直すと、移動キーの向きか正面へ一瞬加速する'; blinkPitch = 'ブリンクは見ている角度のとおりに上下へも進む'; blinkKeys = '前後左右と斜めへブリンクでき、どの向きでも視線の角度だけ上下する'; blinkOnce = '真上へのブリンクは更新の間隔によらず5m未満で、1回の空中で1度だけ'; blinkDown = '下へのブリンクは床で止まり、埋まらない'; blinkClimb = '壁の前で上を向いてブリンクすると、高さ3.3mの屋上に乗れる'; blinkCeiling = '天井の下から上へブリンクしても抜けない'; blinkAnywhere = 'マップのどこで使っても、物に埋まらず外に出ない'; blinkAgain = '同じ体で、2秒たつまではブリンクできず、過ぎればまたできる'; blinkSteps = '更新の間隔が変わっても、ブリンクの距離と終わり方は同じ'; blinkBlocks = '内側の壁や塔や木箱もブリンクで抜けない'; blinkWall = 'ブリンクで壁を抜けない'
     falloff = '遠いほど威力が下がる'; scoped = 'スコープの一発は残弾の威力を合わせ、弾を使い切る'
     headMatches = '見た目の頭と頭の当たり判定が、どの姿勢でも合う'
   }
-  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
+  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k $(if ($k -eq 'blinkOnce') { "最高点=$($rules.blinkTop)m" }) }
 
   }
   if ($Part -eq 'move') {
