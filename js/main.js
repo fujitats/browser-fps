@@ -81,7 +81,8 @@ function onEvent(g, e) {
     sounds.hit();
   } else if (e.type === 'kill') {
     hud.feed(`${e.byName} が ${e.targetName} を倒しました`);
-    if (mine) sounds.kill();
+    if (mine) { hud.killed(e.targetName); sounds.kill(); }
+    if (e.target === g.session.myId) hud.killedBy(e.byName);
   } else if (e.type === 'joined') {
     hud.feed(`${e.name} が参加しました`);
   } else if (e.type === 'left') {
