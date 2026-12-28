@@ -36,11 +36,12 @@ export function stepBody(body, velocity, jump, dt) {
     }
   }
 
+  const rising = body.vy > 0; // 天井に当たって止まった後に、隣の天井を床と取り違えないよう先に決めておく
   body.y += body.vy * dt;
   body.onGround = false;
   for (const b of BOXES) {
     if (!overlaps(body, b)) continue;
-    if (body.vy <= 0) { body.y = b.max[1]; body.onGround = true; } else { body.y = b.min[1] - heights(body.crouch).top; }
+    if (rising) { body.y = b.min[1] - heights(body.crouch).top - 1e-4; } else { body.y = b.max[1]; body.onGround = true; }
     body.vy = 0;
   }
   if (body.y <= 0) { body.y = 0; body.vy = 0; body.onGround = true; }

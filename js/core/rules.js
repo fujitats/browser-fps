@@ -24,6 +24,7 @@ export const RULES = Object.freeze({
   jumpSpeed: 7,
   blinkSpeed: 24, // 空中でもう一度跳ぶと、blinkTime 秒だけこの速さになる
   blinkTime: 0.15,
+  blinkCarry: 3, // ブリンクの終わりに残る、上下の速さの上限
   blinkInterval: 2,
   gravity: 20,
   range: 100,
