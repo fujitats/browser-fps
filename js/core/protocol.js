@@ -1,7 +1,7 @@
 // 参加者から部屋の親へ届くメッセージの検査。相手の画面は信用しない。
-import { HALF } from './map.js';
+import { BOXES, HALF } from './map.js';
 
-export const PROTOCOL = 5; // 2: 姿勢(crouch, sliding)、3: スコープの一発(scoped)と威力(amount)、5: サーチ(scan)を足した。4 は高低差のあるマップで使う
+export const PROTOCOL = 3; // 2: 姿勢(crouch, sliding)、3: スコープの一発(scoped)と威力(amount)を足した
 
 const num = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 
@@ -34,9 +34,21 @@ export function parseGuestMessage(m) {
     }
     case 'reload':
       return Number.isInteger(m.life) ? { type: 'reload', life: m.life } : null;
-    case 'scan':
-      return Number.isInteger(m.life) ? { type: 'scan', life: m.life } : null;
+    case 'scan': {
+      const pose = parsePose(m);
+      return pose && { type: 'scan', ...pose };
+    }
     default:
       return null;
   }
 }
+
+/** 番号・足した機能の名前・地形から作る版。別々に作った変更が同じ番号を選んでも、中身が違えば違う版になる。 */
+export function versionOf(protocol, features, boxes) {
+  let hash = 0;
+  for (const c of JSON.stringify([HALF, boxes.map((b) => [b.min, b.max])])) hash = (Math.imul(hash, 31) + c.charCodeAt(0)) >>> 0;
+  return [protocol, ...features, `map${hash.toString(36)}`].join('+');
+}
+
+// 部屋に入るときに比べる版。通信の形を変えたら、PROTOCOL を上げるか、ここに名前を足す。地形の違いは自動で分かる
+export const VERSION = versionOf(PROTOCOL, ['scan'], BOXES);

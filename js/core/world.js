@@ -73,10 +73,12 @@ export class World {
     if (p?.alive && life === p.life) p.weapon.startReload();
   }
 
-  /** サーチ。結果は only の付いた知らせになり、その人だけに届く。 */
-  scan(id, life) {
+  /** サーチ。射撃と同じく、使った位置を一緒に受け取り、そこからの距離で決める。結果は only の付いた知らせになり、その人だけに届く。 */
+  scanFrom(id, pose) {
     const p = this.players.get(id);
-    if (p?.alive && life === p.life) scan(this, p);
+    if (!p?.alive || pose.life !== p.life) return;
+    this.move(id, pose);
+    scan(this, p);
   }
 
   /** 人が撃つ。撃った位置を射撃と一緒に受け取るので、位置の知らせが捨てられていても正しい場所から判定する。 */

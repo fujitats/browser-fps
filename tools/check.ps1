@@ -579,7 +579,8 @@ try {
     return { w, me, near, edge };
   };
   let { w, me, near, edge } = setup();
-  w.scan(me.id, me.life);
+  const use = (p, more = {}) => w.scanFrom(p.id, { x: p.x, y: p.y, z: p.z, yaw: 0, pitch: 0, crouch: 0, sliding: false, life: p.life, ...more });
+  use(me);
   let events = w.takeEvents(), [result] = events;
   out.range = result.type === 'scan' && result.marks.map((m) => m.id).join() === [near.id, edge.id].join();
   // 使った人への答えに、位置と姿勢のほかは入れない。見られた人への知らせに、誰が見たかを入れない。どちらも宛先は1人
@@ -588,17 +589,31 @@ try {
   near.z = 5; out.frozen = result.marks[0].z === 12 && result.marks[0].crouch === 1;
   // 待ち時間。すぐには使えず、位置も渡さない。使った時点から数える。倒されて復活しても戻らない
   const wait = (seconds) => { w.time += seconds; };
-  w.scan(me.id, me.life); events = w.takeEvents();
+  use(me); events = w.takeEvents();
   const refused = events.length === 1 && events[0].marks === null && events[0].wait === SCAN.interval;
-  wait(SCAN.interval - 0.1); w.spawn(me); w.scan(me.id, me.life); events = w.takeEvents();
+  wait(SCAN.interval - 0.1); w.spawn(me); use(me); events = w.takeEvents();
   const still = events.length === 1 && events[0].marks === null && Math.abs(events[0].wait - 0.1) < 1e-6;
-  wait(0.11); w.scan(me.id, me.life); out.interval = refused && still && w.takeEvents()[0].marks !== null;
+  wait(0.11); use(me); out.interval = refused && still && w.takeEvents()[0].marks !== null;
   ({ w, me } = setup());
-  w.scan(me.id, me.life - 1); me.alive = false; w.scan(me.id, me.life); w.scan(999, 1);
-  out.dead = w.takeEvents().length === 0 && parseGuestMessage({ type: 'scan' }) === null && parseGuestMessage({ type: 'scan', life: '1' }) === null
-    && JSON.stringify(parseGuestMessage({ type: 'scan', life: 1, wait: 0 })) === '{"type":"scan","life":1}';
-  // 壁の向こうの影が、実際に描いた画素に出る。消すと元の絵に戻る。マップに左右されないよう、上空に壁を1枚置いて試す
+  use(me, { life: me.life - 1, x: 9 }); me.alive = false; use(me, { x: 9 }); use({ ...me, id: 999 });
+  const pose = { x: 1, y: 0, z: 1, yaw: 0, pitch: 0, crouch: 0, sliding: false, life: 1 };
+  out.dead = w.takeEvents().length === 0 && me.x === 0 && [{ x: 999 }, { z: NaN }, { life: '1' }, { life: undefined }].every((bad) => parseGuestMessage({ type: 'scan', ...pose, ...bad }) === null)
+    && keys(parseGuestMessage({ type: 'scan', ...pose, wait: 0 })) === keys({ type: 'scan', ...pose });
+  // 位置の知らせより先に使っても、使った位置から25mで決める。境目を内へも外へも越える。[知らせてある位置, 使った位置, 見つかるか]
+  out.moved = [[-0.4, 0, true], [0, -0.4, false]].every(([told, now, found]) => {
+    w = new World({ random: () => 0.5 }); const user = w.add('user'), other = w.add('other');
+    Object.assign(user, { x: told, y: 0, z: 0 }); Object.assign(other, { x: SCAN.range, y: 0, z: 0 }); w.takeEvents();
+    use(user, { x: now });
+    const list = w.takeEvents();
+    return list[0].marks.length === (found ? 1 : 0) && list.length === (found ? 2 : 1);
+  });
+  // 版。同じ番号を選んでも、地形か機能が違えば違う版になる。単独の番号(3〜6)とも重ならない
+  const { VERSION, PROTOCOL, versionOf } = await import('./js/core/protocol.js');
   const { BOXES } = await import('./js/core/map.js');
+  const higher = BOXES.map((b, i) => (i === 5 ? { ...b, max: [b.max[0], b.max[1] + 0.45, b.max[2]] } : b));
+  const versions = [VERSION, versionOf(PROTOCOL, ['scan'], higher), versionOf(PROTOCOL + 1, ['scan'], BOXES), versionOf(PROTOCOL, [], BOXES), 3, 4, 5, 6];
+  out.version = new Set(versions).size === versions.length && VERSION === versionOf(PROTOCOL, ['scan'], BOXES.map((b) => ({ ...b })));
+  // 壁の向こうの影が、実際に描いた画素に出る。消すと元の絵に戻る。マップに左右されないよう、上空に壁を1枚置いて試す
   const { Scene } = await import('./js/view/scene.js');
   const screen = { min: [-5, 95, -5], max: [5, 110, -4], color: 0x46536e };
   BOXES.push(screen);
@@ -620,6 +635,7 @@ try {
 '@
   $labels = [ordered]@{ range = '25m以内で生きている相手だけを、向きと高さに関係なく見つける'; secret = '結果は使った人だけに、見られた知らせは見られた人だけに届き、余計な情報を含まない'
     frozen = '見せる位置は押した瞬間のまま動かない'; interval = '12秒たつまで使えず、位置も渡さない。復活しても待ち時間は戻らない'
+    moved = '動いた直後でも、使った位置から25mで決める(境目を内へも外へも)'; version = '番号が同じでも、地形か機能が違えば違う版になる'
     dead = '倒れている間・復活前・おかしな知らせのサーチは捨てる'; through = '影が壁の向こうでも描かれ、時間が過ぎると消える' }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $scan.$k }
 
@@ -763,7 +779,7 @@ try {
   # サーチ。遠い角に出ると誰にも届かないことがあるので、近くにボットが来るまで待ってから使う
   $near = Wait-Js $a "(() => { const s = window.__debug.state(); return s.alive && s.latest.players.some(p => p.bot && p.alive && Math.hypot(p.x - s.body.x, p.y - s.body.y, p.z - s.body.z) < 22); })()" 30
   Invoke-Hold $a 'KeyE' 60
-  $shown = Wait-Js $a "window.__debug.scan().shown > 0 && document.querySelector('#scan').classList.contains('waiting') && document.querySelector('#alert').textContent.includes('見つけました')" 2
+  $shown = Wait-Js $a "window.__debug.scan().shown > 0 && document.querySelector('#scan').classList.contains('waiting') && document.querySelector('#found').textContent.includes('見つけました')" 2
   Save-Shot $a '13-scan'
   Assert-That 'Eで近くのボットの影が出て、待ち時間が画面に出る' ($near -and $shown) (Invoke-Js $a "document.querySelector('#scan').textContent")
   $from = Invoke-Js $a 'window.__debug.events.length'
@@ -856,20 +872,18 @@ try {
   Assert-That '参加者の移動が親の画面に届く'([Math]::Abs($seenB.x - $pb.x) + [Math]::Abs($seenB.z - $pb.z) -lt 0.5) "画面=($($seenB.x), $($seenB.z)) 実際=($($pb.x), $($pb.z))"
   Assert-That '親の移動が参加者の画面に届く' ([Math]::Abs($seenA.x - $pa.x) + [Math]::Abs($seenA.z - $pa.z) -lt 0.5)
 
-  # サーチ。使った人にだけ位置が届き、見られた人には知らせだけが届く。どちらの向きでも同じ
-  foreach ($case in @(@('参加者', $b, $a, $idA, '左'), @('親', $a, $b, $idB, '右'))) {
-    $user = $case[1]; $target = $case[2]
-    $fromUser = Invoke-Js $user 'window.__debug.events.length'; $fromTarget = Invoke-Js $target 'window.__debug.events.length'
-    $real = (Get-State $target).body
-    Invoke-Js $user 'window.__debug.aim(0, 0)' | Out-Null # 奥を向く。相手は、参加者から見て左、親から見て右
-    Invoke-Hold $user 'KeyE' 60
-    $found = Wait-Js $user "window.__debug.scan().shown === 1 && window.__debug.scan().marks[0].id === $($case[3]) && document.querySelector('#alert').textContent.includes('近いのは$($case[4]) ')" 3
-    $told = Wait-Js $target "!document.querySelector('#alert').hidden && document.querySelector('#alert').textContent === '位置を見られました'" 3
-    if ($case[0] -eq '参加者') { Save-Shot $user '14-guest-scan'; Save-Shot $target '15-scanned' }
-    $mark = (Invoke-Js $user 'window.__debug.scan()').marks[0]
-    $private = Invoke-Js $target "!window.__debug.events.slice($fromTarget).some(e => e.type === 'scan')"
-    $private = $private -and (Invoke-Js $user "!window.__debug.events.slice($fromUser).some(e => e.type === 'scanned')")
-    Assert-That "$($case[0])のサーチで、相手の位置と向きが自分にだけ出て、相手には知らせだけが出る" ($found -and $told -and $private -and [Math]::Abs($mark.x - $real.x) + [Math]::Abs($mark.z - $real.z) -lt 0.5) "影=($([Math]::Round($mark.x, 1)), $([Math]::Round($mark.z, 1)))"
+  # サーチ。2人がほぼ同時に使っても、どちらの画面にも自分の結果と見られた警告の両方が残る。自分宛てでない知らせは届かない
+  Invoke-Js $a 'window.__debug.aim(0, 0)' | Out-Null; Invoke-Js $b 'window.__debug.aim(0, 0)' | Out-Null # 奥を向く。相手は、親から見て右、参加者から見て左
+  $realA = (Get-State $a).body; $realB = (Get-State $b).body
+  Send-Key $b 'KeyE' 'keyDown'; Send-Key $a 'KeyE' 'keyDown'; Send-Key $b 'KeyE' 'keyUp'; Send-Key $a 'KeyE' 'keyUp'
+  $lines = "(() => { const seen = document.querySelector('#seen'), found = document.querySelector('#found'); return !seen.hidden && seen.textContent === '位置を見られました' && !found.hidden && found.textContent.includes('近いのはSIDE ') && seen.getBoundingClientRect().bottom <= found.getBoundingClientRect().top; })()"
+  $bothB = Wait-Js $b $lines.Replace('SIDE', '左') 1; $bothA = Wait-Js $a $lines.Replace('SIDE', '右') 1
+  Save-Shot $b '14-guest-scan'; Save-Shot $a '15-host-scan'
+  Assert-That '同時にサーチを使っても、結果と見られた警告が両方の画面に並ぶ' ($bothA -and $bothB) "親=$bothA 参加者=$bothB"
+  foreach ($case in @(@('参加者', $b, $idA, $realA), @('親', $a, $idB, $realB))) {
+    $mark = (Invoke-Js $case[1] 'window.__debug.scan()').marks[0]
+    $private = Invoke-Js $case[1] "(() => { const s = window.__debug.state(), mine = window.__debug.events.filter(e => e.only); return window.__debug.scan().shown === 1 && mine.length === 2 && mine.every(e => e.only === s.myId); })()"
+    Assert-That "$($case[0])のサーチで、相手の位置が自分にだけ届く" ($private -and $mark.id -eq $case[2] -and [Math]::Abs($mark.x - $case[3].x) + [Math]::Abs($mark.z - $case[3].z) -lt 0.5) "影=($([Math]::Round($mark.x, 1)), $([Math]::Round($mark.z, 1)))"
   }
   # 画面を書き換えて待ち時間を無視しても、親は位置を渡さない
   $from = Invoke-Js $b 'window.__debug.events.length'
@@ -1003,6 +1017,13 @@ try {
   Set-AimAt $b $idA; Invoke-Click $b
   $shot = "window.__debug.events.slice($from)"
   Assert-That '混雑中でも撃った位置から判定して当たる' (Wait-Js $a "$shot.some(e => e.type === 'shot' && e.by === $idB && Math.abs(e.from[0] - $($real.x)) < 0.1) && $shot.some(e => e.type === 'hit' && e.by === $idB && e.target === $idA)" 5)
+  # サーチも、使った位置が一緒に届く
+  Move-ToFrontSide $b 6
+  if (-not (Wait-Js $b 'window.__debug.scan().wait === 0' 13)) { throw 'サーチの待ち時間が終わりません' }
+  $known = "window.__debug.state().latest.players.find(p => p.id === $idB).x"
+  $old = Invoke-Js $a $known; $real = (Get-State $b).body
+  Invoke-Hold $b 'KeyE' 60
+  Assert-That '混雑中でもサーチを使った位置が親に届く' ([Math]::Abs($old - $real.x) -gt 3 -and (Wait-Js $a "Math.abs($known - $($real.x)) < 0.1" 3)) "親が知る位置=$([Math]::Round($old, 1)) 実際=$([Math]::Round($real.x, 1))"
   Invoke-Js $b "delete RTCDataChannel.prototype.bufferedAmount; 1" | Out-Null
 
   Invoke-Js $b 'document.exitPointerLock()' | Out-Null
@@ -1043,6 +1064,43 @@ try {
   $code = Invoke-Js $a "document.querySelector('#inviteCode').textContent"
   Open-Game $b "?debug=1&room=$code"; Invoke-Click $b '#join'
   Wait-Js $b '!!window.__debug.state()?.latest' 40 | Out-Null
+  # 部屋の親に、画面を通さず直接つないで確かめる
+  Open-Game $extra[0]
+  $direct = Invoke-Js $extra[0] @"
+(async () => {
+  const { joinRoom } = await import('./js/net/peer.js');
+  const { VERSION } = await import('./js/core/protocol.js');
+  const until = async (test) => { for (let i = 0; i < 100 && !test(); i++) await new Promise((r) => setTimeout(r, 50)); return !!test(); };
+  const enter = async (version) => {
+    const { link, close } = await joinRoom('$code'), got = [];
+    link.onMessage = (m) => got.push(m);
+    link.send({ type: 'hello', version, name: 'x' });
+    await until(() => got.length);
+    const me = got.find((m) => m.type === 'welcome');
+    const pose = (x) => ({ x, y: 0, z: 21, yaw: 0, pitch: 0, crouch: 0, sliding: false, life: 1 });
+    return { id: me?.id, first: got[0]?.type, link, close, pose, only: () => got.filter((m) => m.event?.only).map((m) => m.event) };
+  };
+  const out = { refused: [] };
+  for (const version of [3, 4, 5, 6, VERSION + 'x', undefined]) { const c = await enter(version); out.refused.push(c.first); c.close(); }
+  // user は遠くにいると知らせた直後に、位置の知らせなしで近づいて使う。near は25m以内、far は25mの外
+  const user = await enter(VERSION), near = await enter(VERSION), far = await enter(VERSION);
+  near.link.send({ type: 'state', ...near.pose(5.2) }); far.link.send({ type: 'state', ...far.pose(6) }); user.link.send({ type: 'state', ...user.pose(-21) });
+  await new Promise((r) => setTimeout(r, 300));
+  user.link.send({ type: 'scan', ...user.pose(-19.5) });
+  await until(() => user.only().length && near.only().length);
+  await new Promise((r) => setTimeout(r, 300)); // 余計な知らせが遅れて届かないことを見る
+  const ids = user.only()[0].marks.map((m) => m.id);
+  out.moved = ids.includes(near.id) && !ids.includes(far.id);
+  out.outside = user.only().length === 1 && near.only().map((e) => e.type).join() === 'scanned' && far.only().length === 0;
+  for (const c of [user, near, far]) c.close();
+  return out;
+})()
+"@
+  Assert-That '版が違う参加者(3・4・5・6・別の地形など)は断られる' (@($direct.refused | Where-Object { $_ -eq 'version' }).Count -eq 6) ($direct.refused -join ' ')
+  Assert-That '参加者が動いた直後に使っても、使った位置から見つかる' $direct.moved
+  Assert-That '3人目の、25mの外にいる参加者には何も届かない' $direct.outside
+  Send-Cdp $extra[0] 'Page.navigate' @{ url = 'about:blank' } | Out-Null
+
   Send-Cdp $a 'Page.navigate' @{ url = 'about:blank' } | Out-Null
   Assert-That 'ホストがページを閉じても参加者に分かる' (Wait-Js $b "!document.querySelector('#menu').hidden && document.querySelector('#status').textContent.includes('部屋を作った人')" 15) (Invoke-Js $b "document.querySelector('#status').textContent")
 

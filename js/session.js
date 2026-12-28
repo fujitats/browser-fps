@@ -2,7 +2,7 @@
 // 使う側は tick / sendState / fire / reload / scan / leave と、onSnapshot / onEvent / onEnd / onStatus だけを知る。
 import { RULES } from './core/rules.js';
 import { World } from './core/world.js';
-import { PROTOCOL, parseGuestMessage, cleanName } from './core/protocol.js';
+import { VERSION, parseGuestMessage, cleanName } from './core/protocol.js';
 import { hostRoom, joinRoom, NetError } from './net/peer.js';
 
 const SNAPSHOT_INTERVAL = 1 / 30;
@@ -44,7 +44,7 @@ export async function createHostSession({ name, bots, online }) {
     sendState(state) { world.move(me.id, state); },
     fire(shot) { world.shootFrom(me.id, shot); },
     reload(life) { world.reload(me.id, life); },
-    scan(life) { world.scan(me.id, life); },
+    scan(pose) { world.scanFrom(me.id, pose); },
     leave() {
       for (const [link] of guests) { link.send({ type: 'bye' }); }
       guests.clear();
@@ -83,7 +83,7 @@ export async function createHostSession({ name, bots, online }) {
       guest.lastSeen = performance.now();
       if (m.type === 'hello') {
         if (guest.id) return;
-        const refuse = m.version !== PROTOCOL ? 'version' : world.humanCount >= RULES.maxHumans ? 'full' : null;
+        const refuse = m.version !== VERSION ? 'version' : world.humanCount >= RULES.maxHumans ? 'full' : null;
         if (refuse) {
           guests.delete(link);
           link.send({ type: refuse });
@@ -103,7 +103,7 @@ export async function createHostSession({ name, bots, online }) {
       } else if (m.type === 'reload') {
         world.reload(guest.id, m.life);
       } else if (m.type === 'scan') {
-        world.scan(guest.id, m.life);
+        world.scanFrom(guest.id, m);
       }
     };
   }
@@ -132,7 +132,7 @@ export async function createGuestSession({ name, code }) {
     sendState(state) { link.send({ type: 'state', ...state }); },
     fire(shot) { link.send({ type: 'fire', ...shot }); },
     reload(life) { link.send({ type: 'reload', life }); },
-    scan(life) { link.send({ type: 'scan', life }); },
+    scan(pose) { link.send({ type: 'scan', ...pose }); },
     leave() { ended = true; close(); },
   };
 
@@ -157,7 +157,7 @@ export async function createGuestSession({ name, code }) {
         resolve();
       }
     };
-    link.send({ type: 'hello', version: PROTOCOL, name: cleanName(name) });
+    link.send({ type: 'hello', version: VERSION, name: cleanName(name) });
   });
 
   lastSeen = performance.now();

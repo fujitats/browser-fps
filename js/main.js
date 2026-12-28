@@ -97,10 +97,10 @@ function onEvent(g, e) {
     if (!e.marks) return; // まだ使えなかった
     g.scan.marks = e.marks;
     g.scan.left = SCAN.showTime;
-    hud.alert(e.marks.length ? `${e.marks.length}人見つけました(近いのは${nearest(g, e.marks)})` : '近くに相手はいません');
+    hud.alert('found', e.marks.length ? `${e.marks.length}人見つけました(近いのは${nearest(g, e.marks)})` : '近くに相手はいません');
     sounds.scan();
   } else if (e.type === 'scanned') {
-    hud.alert('位置を見られました', true);
+    hud.alert('seen', '位置を見られました');
     sounds.scanned();
   } else if (e.type === 'joined') {
     hud.feed(`${e.name} が参加しました`);
@@ -218,7 +218,7 @@ function reload() {
 
 /** 使えるかどうかは親が決める。表示も待ち時間も、親の答え(scan の知らせ)が届いてから始める。 */
 function scan() {
-  if (game?.alive && game.scan.wait <= 0) game.session.scan(game.life);
+  if (game?.alive && game.scan.wait <= 0) game.session.scan(state(game));
 }
 
 /** 表示中の位置。倒れた相手や、復活して別の場所にいる相手の分は消す。 */
@@ -361,7 +361,7 @@ if (params.has('debug')) { // 自動確認用。狙いを合わせるときと�
       spread: spreadAngle(game.weapon.heat, game.body),
     },
     aim: (yaw, pitch) => { game.yaw = yaw; game.pitch = pitch; },
-    forceScan: () => game.session.scan(game.life), // 画面側の待ち時間を通さない
+    forceScan: () => game.session.scan(state(game)), // 画面側の待ち時間を通さない
     scan: () => ({ ...game.scan, shown: scene.marks.children.length }),
   };
 }
