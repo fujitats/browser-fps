@@ -7,11 +7,12 @@ import { TRAVEL_SPEED, arrived, findPath, prepare, toward } from './nav.js';
 const pick = (list, random) => list[Math.floor(random() * list.length)];
 
 const REPLAN_SECONDS = 0.5; // 動く相手への道を引き直す間隔
+const KEEP_SECONDS = 0.4; // 角で一瞬隠れただけの相手を、まだ狙っている扱いにする時間
 
 export function createBrain() {
   prepare();
   return {
-    seen: 0, strafe: 1, strafeLeft: 0, hop: false, targetId: null,
+    seen: 0, sight: 0, hidden: 0, holdLeft: 0, approachLeft: 0, strafe: 1, strafeLeft: 0, hop: false, targetId: null,
     lastSeen: null, blocked: false, // 最後に見た相手の位置と、直前に何かに止められたか
     path: [], planAge: 0, stuck: 0, // 今たどっている道
   };
@@ -39,6 +40,12 @@ function follow(bot, dt) {
   brain.stuck += dt;
   if (brain.stuck > 1.5) { brain.path = []; return null; }
   return { velocity: toward(bot, next, TRAVEL_SPEED, dt), jump: next.jump && next.y - bot.y > RULES.stepHeight };
+}
+
+/** 相手のほうを向いたまま、横に動く速さ。 */
+function sidestep(bot, forward) {
+  const side = bot.brain.strafe * 0.5, sin = Math.sin(bot.yaw), cos = Math.cos(bot.yaw);
+  return { x: (cos * side - sin * forward) * RULES.walkSpeed, z: (-sin * side - cos * forward) * RULES.walkSpeed };
 }
 
 function turnTo(bot, yaw, dt) {
@@ -70,10 +77,14 @@ export function thinkBot(world, bot, dt) {
   const target = visibleTarget(world, bot);
   let velocity = { x: 0, z: 0 }, jump = false;
   brain.planAge += dt;
+  brain.holdLeft -= dt;
+  brain.approachLeft -= dt;
 
   if (target) {
     if (brain.targetId !== target.player.id) { brain.targetId = target.player.id; brain.seen = 0; }
     brain.seen += dt;
+    brain.sight += dt; // 途切れずに見えている時間
+    brain.hidden = 0;
     const p = target.player;
     brain.lastSeen = { x: p.x, y: p.y, z: p.z };
     bot.yaw = Math.atan2(-(p.x - bot.x), -(p.z - bot.z));
@@ -81,17 +92,15 @@ export function thinkBot(world, bot, dt) {
     brain.strafeLeft -= dt;
     if (brain.strafeLeft <= 0) { brain.strafe = random() < 0.5 ? -1 : 1; brain.strafeLeft = 0.4 + random(); brain.hop = random() < 0.25; }
     // 高さが違う相手へは、撃ちながら階段や木箱を使って同じ高さへ向かう。上り始めたら途中でやめない
-    const climbing = Math.abs(p.y - bot.y) > (brain.path.length ? 0.3 : 0.8);
-    if (!climbing) brain.path = [];
+    // 狭い隙間からしか見えない相手へも、道を通って近づく
+    const travel = brain.approachLeft > 0 || Math.abs(p.y - bot.y) > (brain.path.length ? 0.3 : 0.8);
+    if (!travel) brain.path = [];
     else if (brain.planAge > REPLAN_SECONDS) plan(bot, brain.lastSeen);
-    const step = climbing && follow(bot, dt);
+    const step = travel && follow(bot, dt);
     if (step) ({ velocity, jump } = step);
     else { // 同じ高さか、これ以上近づく道がないとき
-      const forward = target.dist > 14 ? 0.6 : 0, side = brain.strafe * 0.5;
-      velocity = {
-        x: (Math.cos(bot.yaw) * side - Math.sin(bot.yaw) * forward) * RULES.walkSpeed,
-        z: (-Math.sin(bot.yaw) * side - Math.cos(bot.yaw) * forward) * RULES.walkSpeed,
-      };
+      const forward = target.dist > 14 && brain.holdLeft <= 0 ? 0.6 : 0;
+      velocity = sidestep(bot, forward);
       // ときどき跳んで狙いを外す。近づく途中で木箱などに止められたら跳び越える
       jump = brain.hop || (forward > 0 && brain.blocked);
       if (bot.onGround) brain.hop = false;
@@ -105,6 +114,16 @@ export function thinkBot(world, bot, dt) {
       });
     }
     if (bot.weapon.ammo === 0) bot.weapon.startReload();
+  } else if (brain.targetId !== null && brain.hidden < KEEP_SECONDS) {
+    // 角に隠れたら、横に動く向きを返して、見える所へ戻る。階段などを上る途中なら、そのまま進む
+    // 近づいたせいで隠れたのかもしれないので、しばらくは前に出ない
+    if (brain.hidden === 0) {
+      brain.strafe = -brain.strafe; brain.strafeLeft = 0.4 + random(); brain.holdLeft = 1.5;
+      if (brain.sight < 0.3) brain.approachLeft = 2;
+      brain.sight = 0;
+    }
+    brain.hidden += dt;
+    ({ velocity, jump } = follow(bot, dt) ?? { velocity: sidestep(bot, 0), jump });
   } else {
     if (brain.targetId !== null) { brain.targetId = null; plan(bot, brain.lastSeen); } // 見失ったら、最後に見た所まで追う
     const step = follow(bot, dt);

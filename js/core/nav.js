@@ -80,8 +80,9 @@ function nearest({ x, y, z }) {
   for (let iz = Math.max(0, cz - 2); iz <= Math.min(SIZE - 1, cz + 2); iz++) {
     for (let ix = Math.max(0, cx - 2); ix <= Math.min(SIZE - 1, cx + 2); ix++) {
       for (const node of graph.cells[iz * SIZE + ix]) {
-        // 高さの違いを重く見て、別の階の地点を選ばないようにする
-        const score = Math.hypot(node.x - x, node.z - z) + Math.abs(node.y - y) * 3;
+        // 高さの違いを重く見て、別の階の地点を選ばないようにする。跳んでいる途中に、横の木箱の上なども選ばない
+        const higher = node.y > y + RULES.stepHeight ? 10 : 0;
+        const score = Math.hypot(node.x - x, node.z - z) + Math.abs(node.y - y) * 3 + higher;
         if (score < bestScore) { best = node; bestScore = score; }
       }
     }

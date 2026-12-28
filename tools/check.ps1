@@ -587,7 +587,7 @@ try {
     for (let i = 0; i < 30; i++) w.update(1 / 60);
     const saw = bot.brain.targetId === p.id; w.remove(p.id);
     let reached = false; for (let i = 0; i < 900; i++) { w.update(1 / 60); reached ||= Math.hypot(bot.x - roofEdge.x, bot.z - roofEdge.z) < 1.5 && bot.y > 3.2; }
-    out.chaseLost = saw && reached;
+    out.chaseLost = saw && reached; note('見失った後', { saw, reached, x: bot.x, y: bot.y, z: bot.z });
   }
   // ボットには登れない所(高さ1.8の木箱の上)に見える相手がいても、棒立ちにならない
   {
@@ -602,6 +602,20 @@ try {
     }
     const end = findPath({ x: 0, y: 0, z: 18 }, spot).at(-1);
     out.unreachable = worst < 3 && end.y < 1 && Math.hypot(end.x - spot.x, end.z - spot.z) < 4; note('登れない相手の前で止まった最長秒', worst.toFixed(1));
+  }
+  // 建物や通路の中でじっとしている相手へ、角で見え隠れしても撃ち続ける
+  {
+    const fights = [[[-12, 0, 0], [-6, 2]], [[-2, 0, -10], [-18, -18]]].map(([[px, py, pz], [x, z]]) => Array.from({ length: 12 }, (_, s) => {
+      const w = new World({ random: randomFrom(101 + s * 37) }), p = w.add('p'), bot = w.add('bot', { bot: true }); let shots = 0, blinks = 0, seen = 0, saw = false;
+      Object.assign(p, { x: px, y: py, z: pz, crouch: pz === -10 ? 1 : 0 }); Object.assign(bot, { x, y: 0, z });
+      for (let i = 0; i < 1200; i++) {
+        p.hp = 100; w.update(1 / 60); shots += w.takeEvents().filter((e) => e.type === 'shot').length;
+        const sees = bot.brain.targetId !== null && !bot.brain.hidden; if (saw && !sees) blinks++; saw = sees; seen += sees / 60;
+      }
+      return { shots, blinks, seen };
+    }));
+    const all = fights.flat(); note('角での撃ち合い(20秒)', fights.map((f) => ({ 撃った数: f.map((r) => r.shots).join(), 見え隠れ: f.map((r) => r.blinks).join(), 見えた秒: f.map((r) => r.seen.toFixed(0)).join() })));
+    out.corner = all.every((r) => r.seen > 0.5 && r.shots >= (r.seen - 2) * 0.8 && r.blinks < 60); // 見つけてからの反応に2秒の余裕をみる
   }
   // 巡回。めり込まず、立ち止まり続けず、屋上にも建物の中にも行く
   {
@@ -635,6 +649,7 @@ try {
     shootFloors = '屋上と地面の間で撃ち合え、床はさえぎる'; rewindHeight = '高さも撃った人に見えていた時点で判定する'; paths = 'ボットの道がすべての地点の間でつながる'
     chaseUp = 'ボットが階段で屋上の相手に追いつく'; chaseCrates = 'ボットが木箱を跳び継いで追う'; chaseDown = 'ボットが屋上から下りて追う'; chaseLost = 'ボットが見失った相手を最後に見た屋上まで追う'
     unreachable = '登れない所に相手がいても、ボットが棒立ちにならない'
+    corner = '建物や通路の角で相手が見え隠れしても、ボットが震えずに撃つ'
     patrol = 'ボットが止まり続けずに巡回し、屋上と屋内にも行く'; combatHop = 'ボットが撃ち合いの最中にも跳ぶ'
   }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
