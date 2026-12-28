@@ -12,6 +12,7 @@ export const newMotion = () => ({
   sprinting: false, sliding: false,
   slideX: 0, slideZ: 0, slideSpeed: 0, slideWait: 0,
   crouchHeld: false, slideQueued: false,
+  jumpHeld: false, blinkX: 0, blinkZ: 0, blinkLeft: 0, blinkWait: 0,
 });
 
 /** input = { forward, side, yaw, jump, sprint, crouch }。forward と side は -1〜1。 */
@@ -38,6 +39,19 @@ export function stepPlayer(body, input, dt) {
     }
   }
 
+  // 空中で跳ぶキーを押し直すとブリンク。移動キーの向き、なければ正面へ一瞬だけ加速する
+  const again = input.jump && !body.jumpHeld;
+  body.jumpHeld = input.jump;
+  body.blinkWait = Math.max(0, body.blinkWait - dt);
+  if (again && !body.onGround && body.blinkWait === 0) {
+    const moving = forward !== 0 || side !== 0;
+    Object.assign(body, {
+      blinkX: moving ? wishX : -sin, blinkZ: moving ? wishZ : -cos,
+      blinkLeft: RULES.blinkTime, blinkWait: RULES.blinkInterval,
+      vy: Math.max(0, body.vy), sliding: false,
+    });
+  }
+
   const jump = input.jump && body.onGround && !blocked;
   if (body.sliding && (jump || (!crouch && !blocked))) body.sliding = false;
 
@@ -54,6 +68,12 @@ export function stepPlayer(body, input, dt) {
     const speed = body.sprinting ? RULES.sprintSpeed : low && body.onGround && !jump ? RULES.crouchSpeed : RULES.walkSpeed;
     vx = wishX * speed;
     vz = wishZ * speed;
+  }
+  if (body.blinkLeft > 0) { // 加速は残り時間の分だけ。更新の間隔が変わっても、進む距離は同じになる
+    const share = Math.min(1, body.blinkLeft / dt);
+    vx += (body.blinkX * RULES.blinkSpeed - vx) * share;
+    vz += (body.blinkZ * RULES.blinkSpeed - vz) * share;
+    body.blinkLeft = body.blinkLeft - dt > 1e-6 ? body.blinkLeft - dt : 0; // 丸め誤差のかすかな残りは消す
   }
 
   const change = dt / RULES.crouchTime;

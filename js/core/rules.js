@@ -3,6 +3,10 @@ export const RULES = Object.freeze({
   maxHp: 100,
   bodyDamage: 25,
   headDamage: 50,
+  // 距離による威力の減り方。falloffStart m までは満額、falloffEnd m 以上は falloffMin 倍
+  falloffStart: 15,
+  falloffEnd: 40,
+  falloffMin: 0.4,
   magazine: 12,
   fireInterval: 0.18,
   reloadTime: 1.4,
@@ -19,9 +23,18 @@ export const RULES = Object.freeze({
   slideFriction: 7,
   slideInterval: 1.5, // 続けて滑って走るより速くならないための間隔
   jumpSpeed: 7,
+  blinkSpeed: 24, // 空中でもう一度跳ぶと、blinkTime 秒だけこの速さになる
+  blinkTime: 0.15,
+  blinkInterval: 2,
   gravity: 20,
   range: 100,
 });
+
+/** 弾1発の威力。distance は撃った場所から当たった場所まで。 */
+export function bulletDamage(head, distance) {
+  const far = Math.max(0, Math.min(1, (distance - RULES.falloffStart) / (RULES.falloffEnd - RULES.falloffStart)));
+  return Math.round((head ? RULES.headDamage : RULES.bodyDamage) * (1 - far * (1 - RULES.falloffMin)));
+}
 
 /** 武器。burst は、通信の揺らぎで射撃がまとめて届いても受け付ける数(部屋の親の側だけ 1 より大きくする)。 */
 export class Weapon {
@@ -46,13 +59,14 @@ export class Weapon {
     }
   }
 
-  /** grace 秒以内に終わるリロードは、終わったことにして撃つ。 */
-  tryFire(grace = 0) {
+  /** 撃てたら使った弾の数、撃てなければ 0 を返す。all なら残弾をすべて使う。grace 秒以内に終わるリロードは、終わったことにして撃つ。 */
+  tryFire(grace = 0, all = false) {
     if (this.reloading && this.reloadLeft <= grace) { this.reloadLeft = 0; this.ammo = RULES.magazine; }
-    if (this.reloading || this.ammo <= 0 || this.credit < 1) return false;
+    if (this.reloading || this.ammo <= 0 || this.credit < 1) return 0;
+    const bullets = all ? this.ammo : 1;
     this.credit -= 1;
-    this.ammo -= 1;
-    return true;
+    this.ammo -= bullets;
+    return bullets;
   }
 
   startReload() {

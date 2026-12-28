@@ -1,7 +1,7 @@
 // 参加者から部屋の親へ届くメッセージの検査。相手の画面は信用しない。
 import { HALF } from './map.js';
 
-export const PROTOCOL = 4; // 2: 姿勢(crouch, sliding)、4: 高低差のあるマップ(古い版とは地形が合わない)
+export const PROTOCOL = 4; // 2: 姿勢(crouch, sliding)、3: スコープの一発(scoped)と威力(amount)、4: 高低差のあるマップ(古い版とは地形が合わない)
 
 const num = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 
@@ -30,7 +30,7 @@ export function parseGuestMessage(m) {
     }
     case 'fire': {
       const pose = parsePose(m);
-      return pose && num(m.viewTime, 0, 1e9) ? { type: 'fire', ...pose, viewTime: m.viewTime } : null;
+      return pose && num(m.viewTime, 0, 1e9) && typeof m.scoped === 'boolean' ? { type: 'fire', ...pose, viewTime: m.viewTime, scoped: m.scoped } : null;
     }
     case 'reload':
       return Number.isInteger(m.life) ? { type: 'reload', life: m.life } : null;
