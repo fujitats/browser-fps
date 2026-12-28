@@ -1,7 +1,7 @@
 // Three.js を知っているのはこのファイルだけ。素材はすべて自作の形状。
 import * as THREE from 'three';
 import { BOXES, HALF } from '../core/map.js';
-import { BODY } from '../core/physics.js';
+import { BODY, heights } from '../core/physics.js';
 
 const FOV = 75, SCOPE_FOV = 25;
 /** 覗いている間も、画面上で同じだけ視点が動いて見えるようにする倍率。 */
@@ -56,6 +56,25 @@ function setPose(avatar, { crouch, sliding, pitch }) {
   head.rotation.x = pitch;
 }
 
+const MARK_COLOR = 0xff4d2e;
+
+/** サーチで見つけた位置の影。当たり判定と同じ大きさの箱と輪郭を、壁にも霧にも隠れないように描く。 */
+function ghost({ x, y, z, crouch }) {
+  const group = new THREE.Group(), { neck, top } = heights(crouch);
+  const look = { color: MARK_COLOR, transparent: true, depthTest: false, depthWrite: false, fog: false };
+  for (const [width, bottom, height] of [[BODY.radius * 2, 0, neck], [BODY.headRadius * 2, neck, top + 0.1 - neck]]) {
+    const fill = new THREE.Mesh(new THREE.BoxGeometry(width, height, width), new THREE.MeshBasicMaterial(look));
+    fill.position.y = bottom + height / 2;
+    fill.userData.opacity = 0.3;
+    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(fill.geometry), new THREE.LineBasicMaterial(look));
+    edge.userData.opacity = 1;
+    fill.add(edge);
+    group.add(fill);
+  }
+  group.position.set(x, y, z);
+  return group;
+}
+
 export class Scene {
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -94,6 +113,8 @@ export class Scene {
     this.gun.scale.setScalar(0.6);
     this.camera.add(this.gun);
 
+    this.marks = new THREE.Group();
+    this.scene.add(this.marks);
     this.avatars = new Map();
     this.tracers = [];
     this.kick = 0;
@@ -122,13 +143,27 @@ export class Scene {
     for (const [id, a] of this.avatars) if (!seen.has(id)) { this.dispose(a); this.avatars.delete(id); }
   }
 
+  /** marks は動かないので、顔ぶれが変わったときだけ作り直す。opacity は 1 = はっきり 〜 0 = 消える。 */
+  setMarks(marks, opacity = 1) {
+    if (marks.length !== this.marks.children.length || marks.some((m, i) => this.marks.children[i].userData.mark !== m)) {
+      for (const g of [...this.marks.children]) this.dispose(g);
+      for (const m of marks) {
+        const g = ghost(m);
+        g.userData.mark = m;
+        this.marks.add(g);
+      }
+    }
+    this.marks.traverse((o) => { if (o.material) o.material.opacity = o.userData.opacity * opacity; });
+  }
+
   dispose(object) {
-    this.scene.remove(object);
+    object.removeFromParent();
     object.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
   }
 
   clear() {
     this.setPlayers([], null);
+    this.setMarks([]);
     for (const t of this.tracers) this.dispose(t.line);
     this.tracers = [];
   }

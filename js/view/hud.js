@@ -9,12 +9,28 @@ export class Hud {
   reset() {
     this.hit = 0;
     this.hurt = 0;
+    this.alertLeft = 0;
     this.scoreKey = '';
     $('feed').replaceChildren();
     $('notice').textContent = '';
   }
 
   notice(text) { if ($('notice').textContent !== text) $('notice').textContent = text; }
+
+  /** 画面の中ほどに2秒だけ出す短い知らせ。 */
+  alert(text, danger = false) {
+    this.alertLeft = 2;
+    $('alert').textContent = text;
+    $('alert').classList.toggle('danger', danger);
+  }
+
+  /** サーチの待ち時間と、短い知らせの残り。 */
+  scan(wait, dt) {
+    $('scan').textContent = wait > 0 ? `サーチ(E) ${wait.toFixed(1)}` : 'サーチ(E) OK';
+    $('scan').classList.toggle('waiting', wait > 0);
+    this.alertLeft = Math.max(0, this.alertLeft - dt);
+    $('alert').hidden = this.alertLeft === 0;
+  }
 
   feed(text) {
     const li = document.createElement('li');

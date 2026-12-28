@@ -151,6 +151,7 @@ function Invoke-Click($page, [string]$selector = '#view') {
 
 $keyInfo = @{ KeyW = @('w', 87); KeyA = @('a', 65); KeyS = @('s', 83); KeyD = @('d', 68); KeyR = @('r', 82); Space = @(' ', 32); Escape = @('Escape', 27)
   KeyC = @('c', 67); ShiftLeft = @('Shift', 16); ControlLeft = @('Control', 17) }
+$keyInfo.KeyE = @('e', 69)
 function Send-Key($page, [string]$code, [string]$type, [int]$modifiers = 0) {
   Send-Cdp $page 'Input.dispatchKeyEvent' @{ type = $type; code = $code; key = $keyInfo[$code][0]; windowsVirtualKeyCode = $keyInfo[$code][1]; modifiers = $modifiers } | Out-Null
 }
@@ -468,6 +469,68 @@ try {
   }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
 
+  Write-Host '--- サーチの決まり ---'
+  $scan = Invoke-Js $a @'
+(async () => {
+  const { World } = await import('./js/core/world.js');
+  const { SCAN } = await import('./js/core/scan.js');
+  const { parseGuestMessage } = await import('./js/core/protocol.js');
+  const out = {}, keys = (o) => Object.keys(o).sort().join();
+  // 使う人は原点。12m先の人、ちょうど届く距離のボット、わずかに届かない人、倒れている人、真上の遠い人
+  const setup = () => {
+    const w = new World({ random: () => 0.5 }), me = w.add('me'), near = w.add('near'), edge = w.add('edge', { bot: true });
+    const far = w.add('far'), dead = w.add('dead'), above = w.add('above');
+    const put = (p, x, y, z) => Object.assign(p, { x, y, z });
+    put(me, 0, 0, 0); put(near, 0, 0, 12); put(edge, -SCAN.range, 0, 0); put(far, SCAN.range + 0.01, 0, 0); put(dead, 3, 0, 0); put(above, 0, SCAN.range + 1, 0);
+    dead.alive = false; near.crouch = 1;
+    w.takeEvents();
+    return { w, me, near, edge };
+  };
+  let { w, me, near, edge } = setup();
+  w.scan(me.id, me.life);
+  let events = w.takeEvents(), [result] = events;
+  out.range = result.type === 'scan' && result.marks.map((m) => m.id).join() === [near.id, edge.id].join();
+  // 使った人への答えに、位置と姿勢のほかは入れない。見られた人への知らせに、誰が見たかを入れない。どちらも宛先は1人
+  out.secret = events.every((e) => e.only) && result.only === me.id && keys(result.marks[0]) === 'crouch,id,life,x,y,z'
+    && JSON.stringify(events.slice(1)) === JSON.stringify([{ type: 'scanned', only: near.id }]);
+  near.z = 5; out.frozen = result.marks[0].z === 12 && result.marks[0].crouch === 1;
+  // 待ち時間。すぐには使えず、位置も渡さない。使った時点から数える。倒されて復活しても戻らない
+  const wait = (seconds) => { w.time += seconds; };
+  w.scan(me.id, me.life); events = w.takeEvents();
+  const refused = events.length === 1 && events[0].marks === null && events[0].wait === SCAN.interval;
+  wait(SCAN.interval - 0.1); w.spawn(me); w.scan(me.id, me.life); events = w.takeEvents();
+  const still = events.length === 1 && events[0].marks === null && Math.abs(events[0].wait - 0.1) < 1e-6;
+  wait(0.11); w.scan(me.id, me.life); out.interval = refused && still && w.takeEvents()[0].marks !== null;
+  ({ w, me } = setup());
+  w.scan(me.id, me.life - 1); me.alive = false; w.scan(me.id, me.life); w.scan(999, 1);
+  out.dead = w.takeEvents().length === 0 && parseGuestMessage({ type: 'scan' }) === null && parseGuestMessage({ type: 'scan', life: '1' }) === null
+    && JSON.stringify(parseGuestMessage({ type: 'scan', life: 1, wait: 0 })) === '{"type":"scan","life":1}';
+  // 壁の向こうの影が、実際に描いた画素に出る。消すと元の絵に戻る。マップに左右されないよう、上空に壁を1枚置いて試す
+  const { BOXES } = await import('./js/core/map.js');
+  const { Scene } = await import('./js/view/scene.js');
+  const screen = { min: [-5, 95, -5], max: [5, 110, -4], color: 0x46536e };
+  BOXES.push(screen);
+  const view = new Scene(document.createElement('canvas'));
+  BOXES.splice(BOXES.indexOf(screen), 1);
+  const shot = (marks, opacity) => {
+    view.setMarks(marks, opacity);
+    view.render([0, 101, 0], 0, 0, 1 / 60, { showGun: false });
+    const gl = view.renderer.getContext(), px = new Uint8Array(4);
+    gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return [...px];
+  };
+  const mark = { id: 1, life: 1, x: 0, y: 100, z: -12, crouch: 0 };
+  const plain = shot([]), seen = shot([mark], 1), faded = shot([mark], 0), gone = shot([]);
+  out.through = seen[0] - plain[0] > 30 && faded.join() === plain.join() && gone.join() === plain.join();
+  view.clear(); view.renderer.dispose();
+  return out;
+})()
+'@
+  $labels = [ordered]@{ range = '25m以内で生きている相手だけを、向きと高さに関係なく見つける'; secret = '結果は使った人だけに、見られた知らせは見られた人だけに届き、余計な情報を含まない'
+    frozen = '見せる位置は押した瞬間のまま動かない'; interval = '12秒たつまで使えず、位置も渡さない。復活しても待ち時間は戻らない'
+    dead = '倒れている間・復活前・おかしな知らせのサーチは捨てる'; through = '影が壁の向こうでも描かれ、時間が過ぎると消える' }
+  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $scan.$k }
+
   }
   if ($Part -eq 'move') {
   Write-Host '--- ダッシュ・しゃがみ・スライディングの操作 ---'
@@ -581,6 +644,17 @@ try {
   Disable-PointerLock $a
   $s0 = Get-State $a
   Assert-That 'ボットが3体いる' (@($s0.latest.players | Where-Object bot).Count -eq 3)
+  # サーチ。遠い角に出ると誰にも届かないことがあるので、近くにボットが来るまで待ってから使う
+  $near = Wait-Js $a "(() => { const s = window.__debug.state(); return s.alive && s.latest.players.some(p => p.bot && p.alive && Math.hypot(p.x - s.body.x, p.y - s.body.y, p.z - s.body.z) < 22); })()" 30
+  Invoke-Hold $a 'KeyE' 60
+  $shown = Wait-Js $a "window.__debug.scan().shown > 0 && document.querySelector('#scan').classList.contains('waiting') && document.querySelector('#alert').textContent.includes('見つけました')" 2
+  Save-Shot $a '13-scan'
+  Assert-That 'Eで近くのボットの影が出て、待ち時間が画面に出る' ($near -and $shown) (Invoke-Js $a "document.querySelector('#scan').textContent")
+  $from = Invoke-Js $a 'window.__debug.events.length'
+  Invoke-Hold $a 'KeyE' 60
+  Assert-That '影は3秒ほどで消え、待っている間のEは効かない' ((Wait-Js $a 'window.__debug.scan().shown === 0' 4) -and (Invoke-Js $a "window.__debug.scan().wait > 5 && !window.__debug.events.slice($from).some(e => e.type === 'scan')"))
+  if (-not (Wait-Js $a 'window.__debug.state().alive' 8)) { throw '復活しません' }
+  $s0 = Get-State $a
   Invoke-Hold $a 'KeyW' 700
   $s1 = Get-State $a
   Assert-That 'Wで前に進む' ([Math]::Abs($s1.body.x - $s0.body.x) + [Math]::Abs($s1.body.z - $s0.body.z) -gt 1)
@@ -665,6 +739,27 @@ try {
   $seenA = (Get-State $b).shown | Where-Object id -eq $idA
   Assert-That '参加者の移動が親の画面に届く'([Math]::Abs($seenB.x - $pb.x) + [Math]::Abs($seenB.z - $pb.z) -lt 0.5) "画面=($($seenB.x), $($seenB.z)) 実際=($($pb.x), $($pb.z))"
   Assert-That '親の移動が参加者の画面に届く' ([Math]::Abs($seenA.x - $pa.x) + [Math]::Abs($seenA.z - $pa.z) -lt 0.5)
+
+  # サーチ。使った人にだけ位置が届き、見られた人には知らせだけが届く。どちらの向きでも同じ
+  foreach ($case in @(@('参加者', $b, $a, $idA, '左'), @('親', $a, $b, $idB, '右'))) {
+    $user = $case[1]; $target = $case[2]
+    $fromUser = Invoke-Js $user 'window.__debug.events.length'; $fromTarget = Invoke-Js $target 'window.__debug.events.length'
+    $real = (Get-State $target).body
+    Invoke-Js $user 'window.__debug.aim(0, 0)' | Out-Null # 奥を向く。相手は、参加者から見て左、親から見て右
+    Invoke-Hold $user 'KeyE' 60
+    $found = Wait-Js $user "window.__debug.scan().shown === 1 && window.__debug.scan().marks[0].id === $($case[3]) && document.querySelector('#alert').textContent.includes('近いのは$($case[4]) ')" 3
+    $told = Wait-Js $target "!document.querySelector('#alert').hidden && document.querySelector('#alert').textContent === '位置を見られました'" 3
+    if ($case[0] -eq '参加者') { Save-Shot $user '14-guest-scan'; Save-Shot $target '15-scanned' }
+    $mark = (Invoke-Js $user 'window.__debug.scan()').marks[0]
+    $private = Invoke-Js $target "!window.__debug.events.slice($fromTarget).some(e => e.type === 'scan')"
+    $private = $private -and (Invoke-Js $user "!window.__debug.events.slice($fromUser).some(e => e.type === 'scanned')")
+    Assert-That "$($case[0])のサーチで、相手の位置と向きが自分にだけ出て、相手には知らせだけが出る" ($found -and $told -and $private -and [Math]::Abs($mark.x - $real.x) + [Math]::Abs($mark.z - $real.z) -lt 0.5) "影=($([Math]::Round($mark.x, 1)), $([Math]::Round($mark.z, 1)))"
+  }
+  # 画面を書き換えて待ち時間を無視しても、親は位置を渡さない
+  $from = Invoke-Js $b 'window.__debug.events.length'
+  Invoke-Js $b "window.__debug.forceScan(); 1" | Out-Null
+  Assert-That '待ち時間を無視した参加者に、親が位置を渡さない' (Wait-Js $b "window.__debug.events.slice($from).some(e => e.type === 'scan' && e.marks === null && e.wait > 0)" 3)
+  Start-Sleep -Milliseconds 2500 # 影が消え、狙う画面に残らないようにする
 
   # 参加者 -> 親
   Set-AimAt $b $idA; Invoke-Click $b
