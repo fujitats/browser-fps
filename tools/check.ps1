@@ -700,9 +700,10 @@ try {
   foreach ($stack in $stacks) {
     Assert-That "続けて倒すと、名前が中央の下に3人まで積まれ、ほかの表示に重ならない($($stack.size))" ($stack.text -eq '<i>2</i> を撃破,ながいなまえのプレイヤー を撃破,4人目 を撃破' -and $stack.apart -and $stack.center) "スコープの文字との間=$($stack.gap)px"
   }
+  # 次の new Hud() も表示を消すので、自動で消えることは先に確かめる
+  Assert-That '倒した相手の名前は、しばらくで消える' (Wait-Js $a "document.querySelector('#kills').children.length === 0" 5)
   $unknown = Invoke-Js $a "(async () => { const { Hud } = await import('./js/view/hud.js'), dead = document.querySelector('#dead'); new Hud(); dead.hidden = false; const text = dead.innerText; dead.hidden = true; return text; })()"
   Assert-That '相手の名前がまだ分からないときは「倒されました。」だけを出す' ($unknown -like '倒されました。*') $unknown
-  Assert-That '倒した相手の名前は、しばらくで消える' (Wait-Js $a "document.querySelector('#kills').children.length === 0" 5)
   Assert-That '右クリックを離すと戻る' (Wait-Js $a "window.__debug.state().fov > 74 && document.querySelector('#scope').hidden" 2)
   # 連射の直後に覗いて戻す。視野が変わる途中のどのコマでも、輪の幅がそのコマの視野に合う
   if (-not (Wait-Js $a 'window.__debug.state().ammo === 12' 4)) { throw 'リロードが終わりません' }
