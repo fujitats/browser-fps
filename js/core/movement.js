@@ -12,12 +12,12 @@ export const newMotion = () => ({
   sprinting: false, sliding: false,
   slideX: 0, slideZ: 0, slideSpeed: 0, slideWait: 0,
   crouchHeld: false, slideQueued: false,
-  jumpHeld: false, blinkX: 0, blinkZ: 0, blinkLeft: 0, blinkWait: 0,
+  jumpHeld: false, blinkX: 0, blinkY: 0, blinkZ: 0, blinkLeft: 0, blinkWait: 0,
 });
 
-/** input = { forward, side, yaw, jump, sprint, crouch }。forward と side は -1〜1。 */
+/** input = { forward, side, yaw, pitch, jump, sprint, crouch }。forward と side は -1〜1。 */
 export function stepPlayer(body, input, dt) {
-  const { forward, side, yaw, crouch } = input;
+  const { forward, side, yaw, pitch = 0, crouch } = input;
   const length = Math.hypot(forward, side) || 1;
   const sin = Math.sin(yaw), cos = Math.cos(yaw);
   const wishX = (-sin * forward + cos * side) / length, wishZ = (-cos * forward - sin * side) / length;
@@ -39,20 +39,19 @@ export function stepPlayer(body, input, dt) {
     }
   }
 
-  // 空中で跳ぶキーを押し直すとブリンク。移動キーの向き、なければ正面へ一瞬だけ加速する
+  // 空中で跳ぶキーを押し直すとブリンク。移動キーの向き(なければ正面)へ、見ている上下の角度で一瞬だけ加速する
   const again = input.jump && !body.jumpHeld;
   body.jumpHeld = input.jump;
   body.blinkWait = Math.max(0, body.blinkWait - dt);
   if (again && !body.onGround && body.blinkWait === 0) {
-    const moving = forward !== 0 || side !== 0;
+    const moving = forward !== 0 || side !== 0, flat = Math.cos(pitch);
     Object.assign(body, {
-      blinkX: moving ? wishX : -sin, blinkZ: moving ? wishZ : -cos,
-      blinkLeft: RULES.blinkTime, blinkWait: RULES.blinkInterval,
-      vy: Math.max(0, body.vy), sliding: false,
+      blinkX: (moving ? wishX : -sin) * flat, blinkY: Math.sin(pitch), blinkZ: (moving ? wishZ : -cos) * flat,
+      blinkLeft: RULES.blinkTime, blinkWait: RULES.blinkInterval, sliding: false,
     });
   }
 
-  const jump = input.jump && body.onGround && !blocked;
+  const jump = input.jump && body.onGround && !blocked && body.blinkLeft === 0;
   if (body.sliding && (jump || (!crouch && !blocked))) body.sliding = false;
 
   const low = crouch || blocked;
@@ -69,10 +68,14 @@ export function stepPlayer(body, input, dt) {
     vx = wishX * speed;
     vz = wishZ * speed;
   }
+  const rising = body.blinkLeft > 0 && !body.onGround; // ブリンクで上下にも動いている間。途中で着地したら床に沿って進む
+  // 終わった後に残る上下の速さ。終わりがこの更新の途中なら、残りの時間には重力がかかる
+  const carry = Math.max(-RULES.blinkCarry, Math.min(RULES.blinkCarry, body.blinkY * RULES.blinkSpeed)) - RULES.gravity * Math.max(0, dt - body.blinkLeft);
   if (body.blinkLeft > 0) { // 加速は残り時間の分だけ。更新の間隔が変わっても、進む距離は同じになる
     const share = Math.min(1, body.blinkLeft / dt);
     vx += (body.blinkX * RULES.blinkSpeed - vx) * share;
     vz += (body.blinkZ * RULES.blinkSpeed - vz) * share;
+    if (rising) body.vy = carry + (body.blinkY * RULES.blinkSpeed - carry) * share + RULES.gravity * dt; // stepBody が引く重力を打ち消す
     body.blinkLeft = body.blinkLeft - dt > 1e-6 ? body.blinkLeft - dt : 0; // 丸め誤差のかすかな残りは消す
   }
 
@@ -80,6 +83,10 @@ export function stepPlayer(body, input, dt) {
   body.crouch = Math.max(0, Math.min(1, body.crouch + (low || body.sliding ? change : -change)));
 
   const hit = stepBody(body, { x: vx, z: vz }, jump, dt);
+  if (rising) {
+    if (body.vy === 0) body.blinkY = 0; // 天井か床に当たった。残りは水平にだけ進む
+    else if (body.blinkLeft === 0) body.vy = carry;
+  }
 
   if (body.sliding) {
     body.slideSpeed -= RULES.slideFriction * dt;
