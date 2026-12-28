@@ -2,11 +2,12 @@
 // 道を手で書かないので、マップや跳ぶ高さを変えても、そのまま合う。
 import { BOXES, HALF } from './map.js';
 import { RULES } from './rules.js';
-import { above, fits, stepBody, supportOf } from './physics.js';
+import { BODY, above, fits, stepBody } from './physics.js';
 
 /** ボットが道をたどる速さ(m/秒)。試し歩きも同じ速さで行う。 */
 export const TRAVEL_SPEED = RULES.walkSpeed * 0.7;
 
+const JUMP_HEIGHT = RULES.jumpSpeed ** 2 / (2 * RULES.gravity);
 const SIZE = HALF * 2; // 1m ごとの升目
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const cellOf = (v) => Math.max(0, Math.min(SIZE - 1, Math.floor(v + HALF)));
@@ -22,28 +23,32 @@ export function toward(body, goal, speed, dt) {
 export const arrived = (body, goal) =>
   body.onGround && Math.hypot(goal.x - body.x, goal.z - body.z) < 0.2 && Math.abs(goal.y - body.y) < 0.2;
 
+/** 何もない地面の上をまっすぐ行けるか。ほとんどの地点がこれで済み、試し歩きを省ける。 */
+const openGround = (a, b) => {
+  const r = BODY.radius + 0.01;
+  return a.y === 0 && b.y === 0 && !BOXES.some(({ min, max }) => min[1] < BODY.height &&
+    Math.min(a.x, b.x) - r < max[0] && Math.max(a.x, b.x) + r > min[0] && Math.min(a.z, b.z) - r < max[2] && Math.max(a.z, b.z) + r > min[2]);
+};
+
 /** 隣の地点まで試しに動く。跳ぶなら最初に1回だけ跳ぶ。 */
 function reaches(from, to, jump) {
   const body = { x: from.x, y: from.y, z: from.z, vy: 0, onGround: true, crouch: 0 }, dt = 1 / 60;
   for (let i = 0; i < 60; i++) {
-    stepBody(body, toward(body, to, TRAVEL_SPEED, dt), jump && i === 0, dt);
+    const hit = stepBody(body, toward(body, to, TRAVEL_SPEED, dt), jump && i === 0, dt);
     if (arrived(body, to)) return true;
+    if (body.onGround && (hit.x || hit.z)) return false; // 壁に止められた
   }
   return false;
 }
-
-/** 1m 以内に何かあるか。 */
-const nearby = ({ x, z }, box) =>
-  x + 1 > box.min[0] && x - 1 < box.max[0] && z + 1 > box.min[2] && z - 1 < box.max[2];
 
 function build() {
   const cells = Array.from({ length: SIZE * SIZE }, () => []), nodes = [];
   cells.forEach((cell, i) => {
     const x = (i % SIZE) - HALF + 0.5, z = Math.floor(i / SIZE) - HALF + 0.5;
-    const floors = new Set([0, ...BOXES.filter((b) => above({ x, z }, b)).map((b) => supportOf(b, { x, z }))]);
+    const floors = new Set([0, ...BOXES.filter((b) => above({ x, z }, b)).map((b) => b.max[1])]);
     for (const y of floors) {
       if (!fits({ x, y, z }, 0)) continue;
-      const node = { x, y, z, links: [], open: !BOXES.some((b) => nearby({ x, z }, b)) };
+      const node = { x, y, z, links: [] };
       nodes.push(node);
       cell.push(node);
     }
@@ -53,9 +58,10 @@ function build() {
       const cx = node.x + dx, cz = node.z + dz;
       if (Math.abs(cx) > HALF || Math.abs(cz) > HALF) continue;
       for (const to of cells[cellOf(cz) * SIZE + cellOf(cx)]) {
-        const flat = node.open && to.open; // 近くに何もない地面どうしは、試すまでもない
-        const jump = !flat && !reaches(node, to, false);
-        if (jump && !reaches(node, to, true)) continue;
+        const rise = to.y - node.y;
+        if (rise > JUMP_HEIGHT) continue;
+        const jump = !openGround(node, to) && !reaches(node, to, false);
+        if (jump && (rise <= RULES.stepHeight || !reaches(node, to, true))) continue;
         node.links.push({ to, jump, cost: Math.hypot(dx, dz) + (jump ? 1 : 0) });
       }
     }
@@ -83,19 +89,20 @@ function nearest({ x, y, z }) {
   return best;
 }
 
-/** from から to までに通る地点 { x, y, z, jump } の列。jump はその地点へ跳んで上がること。行けなければ null。 */
+/** from から to までに通る地点 { x, y, z, jump } の列。jump はその地点へ跳んで上がること。行けない所へは、最も近づける所まで。 */
 export function findPath(from, to) {
   prepare();
   const start = nearest(from), goal = nearest(to);
-  if (!start || !goal) return null;
+  let end = start;
   const cost = new Map([[start, 0]]), came = new Map(), done = new Set(), open = [[0, start]];
   const guess = (n) => Math.hypot(n.x - goal.x, n.z - goal.z);
   while (open.length) {
     let first = 0;
     for (let i = 1; i < open.length; i++) if (open[i][0] < open[first][0]) first = i;
     const [[, node]] = open.splice(first, 1);
-    if (node === goal) break;
     if (done.has(node)) continue;
+    if (guess(node) + Math.abs(node.y - goal.y) < guess(end) + Math.abs(end.y - goal.y)) end = node;
+    if (node === goal) { end = goal; break; }
     done.add(node);
     for (const link of node.links) {
       const next = cost.get(node) + link.cost;
@@ -105,8 +112,7 @@ export function findPath(from, to) {
       open.push([next + guess(link.to), link.to]);
     }
   }
-  if (goal !== start && !came.has(goal)) return null;
   const path = [];
-  for (let node = goal; node; node = came.get(node)?.node) path.unshift({ x: node.x, y: node.y, z: node.z, jump: came.get(node)?.jump ?? false });
+  for (let node = end; node; node = came.get(node)?.node) path.unshift({ x: node.x, y: node.y, z: node.z, jump: came.get(node)?.jump ?? false });
   return path;
 }

@@ -285,7 +285,7 @@ function frame() {
   if (!me) return;
   scene.setPlayers(g.players, g.session.myId);
   hud.update(me, g.weapon, latest.players, dt);
-  scene.render([g.body.x, g.body.y + (g.alive ? heights(g.body.crouch).eye : 0.4), g.body.z], g.yaw, g.pitch, dt,
+  scene.render([g.body.x, g.body.y + (g.alive ? heights(g.body.crouch).eye + g.body.stepOffset : 0.4), g.body.z], g.yaw, g.pitch, dt,
     { reloading: g.weapon.reloading, showGun: g.alive });
 }
 

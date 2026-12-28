@@ -1,7 +1,7 @@
 // Three.js を知っているのはこのファイルだけ。素材はすべて自作の形状。
 import * as THREE from 'three';
 import { BOXES, HALF } from '../core/map.js';
-import { BODY, surfaceAt } from '../core/physics.js';
+import { BODY } from '../core/physics.js';
 
 function nameSprite(text) {
   const canvas = document.createElement('canvas');
@@ -22,15 +22,6 @@ const mesh = (w, h, d, color, x = 0, y = 0, z = 0) => {
   m.position.set(x, y, z);
   return m;
 };
-
-/** 直方体の上の面を、当たり判定と同じ斜面にする。 */
-function slant({ geometry, position }, box) {
-  const at = geometry.attributes.position;
-  for (let i = 0; i < at.count; i++) {
-    if (at.getY(i) > 0) at.setY(i, surfaceAt(box, at.getX(i) + position.x, at.getZ(i) + position.z) - position.y);
-  }
-  geometry.computeVertexNormals();
-}
 
 function avatar(p) {
   const group = new THREE.Group();
@@ -85,7 +76,6 @@ export class Scene {
     for (const b of BOXES) {
       const [w, h, d] = [0, 1, 2].map((i) => b.max[i] - b.min[i]);
       const m = mesh(w, h, d, b.color, b.min[0] + w / 2, b.min[1] + h / 2, b.min[2] + d / 2);
-      if (b.ramp) slant(m, b);
       m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x1d2433 })));
       this.scene.add(m);
     }

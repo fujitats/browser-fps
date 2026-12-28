@@ -1,7 +1,7 @@
 // 参加者から部屋の親へ届くメッセージの検査。相手の画面は信用しない。
 import { HALF } from './map.js';
 
-export const PROTOCOL = 3; // 2: 姿勢(crouch, sliding)を足した 3: 高低差のあるマップに変えた(古い版とは地形が合わない)
+export const PROTOCOL = 4; // 2: 姿勢(crouch, sliding)、4: 高低差のあるマップ(古い版とは地形が合わない)
 
 const num = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 

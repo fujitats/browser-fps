@@ -24,7 +24,7 @@ function plan(bot, goal) {
   // 次の地点へ向かう途中なら、そこから先を引き直す。来た道へ戻る動きを防ぐ
   const next = brain.path[0];
   const via = next && Math.hypot(next.x - bot.x, next.z - bot.z) < 1.5 ? next : null;
-  const path = findPath(via ?? bot, goal) ?? [];
+  const path = findPath(via ?? bot, goal);
   brain.path = via ? [via, ...path.slice(1)] : path;
   brain.planAge = 0;
   if (!via) brain.stuck = 0;
@@ -80,12 +80,13 @@ export function thinkBot(world, bot, dt) {
     bot.pitch = Math.atan2(target.aimY - (bot.y + heights(bot.crouch).eye), Math.hypot(p.x - bot.x, p.z - bot.z));
     brain.strafeLeft -= dt;
     if (brain.strafeLeft <= 0) { brain.strafe = random() < 0.5 ? -1 : 1; brain.strafeLeft = 0.4 + random(); brain.hop = random() < 0.25; }
-    if (Math.abs(p.y - bot.y) > (brain.path.length ? 0.3 : 0.8)) { // 上り始めたら、坂の途中でやめない
-      // 高さが違う相手へは、撃ちながら坂や木箱を使って同じ高さへ向かう
-      if (!brain.path.length || brain.planAge > REPLAN_SECONDS) plan(bot, brain.lastSeen);
-      ({ velocity, jump } = follow(bot, dt) ?? { velocity, jump });
-    } else {
-      brain.path = [];
+    // 高さが違う相手へは、撃ちながら階段や木箱を使って同じ高さへ向かう。上り始めたら途中でやめない
+    const climbing = Math.abs(p.y - bot.y) > (brain.path.length ? 0.3 : 0.8);
+    if (!climbing) brain.path = [];
+    else if (brain.planAge > REPLAN_SECONDS) plan(bot, brain.lastSeen);
+    const step = climbing && follow(bot, dt);
+    if (step) ({ velocity, jump } = step);
+    else { // 同じ高さか、これ以上近づく道がないとき
       const forward = target.dist > 14 ? 0.6 : 0, side = brain.strafe * 0.5;
       velocity = {
         x: (Math.cos(bot.yaw) * side - Math.sin(bot.yaw) * forward) * RULES.walkSpeed,
