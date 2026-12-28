@@ -642,7 +642,8 @@ try {
   use(me, { life: me.life - 1, x: 9 }); me.alive = false; use(me, { x: 9 }); use({ ...me, id: 999 });
   const pose = { x: 1, y: 0, z: 1, yaw: 0, pitch: 0, crouch: 0, sliding: false, life: 1 };
   out.dead = w.takeEvents().length === 0 && me.x === 0 && [{ x: 999 }, { z: NaN }, { life: '1' }, { life: undefined }].every((bad) => parseGuestMessage({ type: 'scan', ...pose, ...bad }) === null)
-    && keys(parseGuestMessage({ type: 'scan', ...pose, wait: 0 })) === keys({ type: 'scan', ...pose });
+    && parseGuestMessage({ type: 'scan', ...pose, wait: 0 }).type === 'scan'
+    && keys(parseGuestMessage({ type: 'scan', ...pose, wait: 0 })) === keys(parseGuestMessage({ type: 'state', ...pose })); // 姿勢の項目は位置の知らせと同じで、余計な項目は残らない
   // 位置の知らせより先に使っても、使った位置から25mで決める。境目を内へも外へも越える。[知らせてある位置, 使った位置, 見つかるか]
   out.moved = [[-0.4, 0, true], [0, -0.4, false]].every(([told, now, found]) => {
     w = new World({ random: () => 0.5 }); const user = w.add('user'), other = w.add('other');
