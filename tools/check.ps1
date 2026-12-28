@@ -322,7 +322,7 @@ try {
   out.botPeek = Math.abs(aimY(peek) - 1.0) < 0.1;
 
   // 連射の拡散。撃った向きは、弾道の知らせ(shot)と狙いの角度の差で測る
-  const { RULES, Weapon } = await import('./js/core/rules.js');
+  const { RULES, Weapon, bulletDamage } = await import('./js/core/rules.js');
   const { spreadAngle } = await import('./js/core/spread.js');
   const { lookDir, rayPlayer: rayAt } = await import('./js/core/physics.js');
   const seeded = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -383,6 +383,14 @@ try {
     while (arrive[shotsSeen] <= i) { const before = judge.heat; if (!judge.tryFire(0.25) || Math.abs(before - sent[shotsSeen]) > 1e-9) equal = false; shotsSeen++; }
   }
   out.spreadJitter = equal && shotsSeen >= 30;
+  // スコープの一発も、連射の直後は散り、休んだ後はまっすぐ飛ぶ
+  const scopedOff = (heat) => {
+    const w = new World({ random: () => 0.5 }), a = w.add('a');
+    Object.assign(a, { x: -5, y: 0, z: -18 }); a.weapon.heat = heat;
+    w.fire(a.id, { ...east, scoped: true });
+    return off(w.takeEvents()[0], east);
+  };
+  out.spreadScoped = scopedOff(1) > 0.01 && scopedOff(0) < 1e-6;
   // ボットも同じ決まりで散る
   ({ w, a, b } = setup());
   const gunner = w.add('bot', { bot: true });
@@ -460,7 +468,6 @@ try {
   BOXES.splice(BOXES.indexOf(roof), 1);
 
   // ブリンク
-  const { RULES, Weapon, bulletDamage } = await import('./js/core/rules.js');
   const up = (keys = {}) => { const m = { ...start(), x: -10 }; run(m, 0.1, { forward: 0, jump: true }); run(m, 0.05, { forward: 0, ...keys }); return m; };
   m = up(); let bx = m.x; run(m, 0.15, { forward: 0, jump: true }); const ahead = near(m.x - bx, 3.6, 0.3) && !m.onGround;
   bx = m.x; run(m, 0.05, { forward: 0 }); run(m, 0.05, { forward: 0, jump: true }); const once = near(m.x, bx, 0.01);
@@ -530,7 +537,7 @@ try {
     botLow = 'ボットはしゃがんだ人を低く狙って当てる'; botPeek = 'ボットは木箱から出た頭を狙う'
     spreadGrow = '1発目はまっすぐ飛び、撃ち続けると決まった範囲の中で散り方が増える'; spreadRecover = '撃つのをやめると、0.7秒ほどで元に戻る'
     spreadStance = 'しゃがみで狭く空中で広く散り、滑りと箱の上は立ちと同じ'; spreadSame = '散った弾の命中と、画面に出す弾道が一致する'
-    spreadJitter = '射撃の届く間隔が揺れても、撃つ人の画面と判定する側の広がりが同じ'; spreadBot = 'ボットの弾も同じ決まりで散る'
+    spreadJitter = '射撃の届く間隔が揺れても、撃つ人の画面と判定する側の広がりが同じ'; spreadScoped = 'スコープの一発も、連射の直後だけ散る'; spreadBot =  'ボットの弾も同じ決まりで散る'
     speeds = '歩き6・ダッシュ9・しゃがみ3の速さ'; forwardOnly = '横だけの移動ではダッシュしない'; slide = 'ダッシュ中は滑り出し、減速して終わり、しゃがみになる'; standAfter = '離すと立ち上がる'; crouchOnly = 'ダッシュしていなければ滑らない'
     noSpam = '連打しても走るより速くならない'; air = '空中では勢いを保ち、着地で滑り出す'; slideJump = '滑っている途中で跳べる'; ceiling = '低い天井の下では立てず跳べず、出たら立つ'; slideUnder = '天井の下では離しても滑り続ける'
     airShift = '空中でShiftを離しても、勢いと着地の滑りが残る'; airCancel = '空中で前進を離すと滑らず、空中でダッシュは始まらない'
