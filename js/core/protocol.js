@@ -1,7 +1,7 @@
 // 参加者から部屋の親へ届くメッセージの検査。相手の画面は信用しない。
 import { BOXES, HALF } from './map.js';
 
-export const PROTOCOL = 3; // 2: 姿勢(crouch, sliding)、3: スコープの一発(scoped)と威力(amount)を足した
+export const PROTOCOL = 4; // 2: 姿勢(crouch, sliding)、3: スコープの一発(scoped)と威力(amount)、4: 高低差のあるマップと、段を上り下りする途中の目のずれ(stepOffset)
 
 const num = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 
@@ -14,8 +14,8 @@ export function cleanName(name) {
 function parsePose(m) {
   if (!num(m.x, -HALF, HALF) || !num(m.y, 0, 20) || !num(m.z, -HALF, HALF) ||
     !num(m.yaw, -1e6, 1e6) || !num(m.pitch, -1.6, 1.6) || !Number.isInteger(m.life) ||
-    !num(m.crouch, 0, 1) || typeof m.sliding !== 'boolean') return null;
-  return { x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch, crouch: m.crouch, sliding: m.sliding, life: m.life };
+    !num(m.crouch, 0, 1) || typeof m.sliding !== 'boolean' || !num(m.stepOffset ?? 0, -0.6, 0.6)) return null;
+  return { x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch, crouch: m.crouch, sliding: m.sliding, stepOffset: m.stepOffset ?? 0, life: m.life };
 }
 
 /** 正しければ必要な欄だけを写して返し、そうでなければ null。 */

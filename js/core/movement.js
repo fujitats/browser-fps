@@ -7,7 +7,7 @@ import { fits, stepBody } from './physics.js';
 const CRASH = Math.sin(Math.PI / 6) - 1e-6;
 
 export const newMotion = () => ({
-  vy: 0, onGround: true,
+  vy: 0, onGround: true, stepOffset: 0,
   crouch: 0, // 0 = 立っている、1 = しゃがみきっている
   sprinting: false, sliding: false,
   slideX: 0, slideZ: 0, slideSpeed: 0, slideWait: 0,

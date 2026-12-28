@@ -3,7 +3,7 @@
 import { RULES, Weapon, bulletDamage } from './rules.js';
 import { SPAWNS } from './map.js';
 import { scan } from './scan.js';
-import { heights, rayMap, rayPlayer } from './physics.js';
+import { eyeHeight, rayMap, rayPlayer } from './physics.js';
 import { scatter, spreadAngle } from './spread.js';
 import { createBrain, thinkBot } from './bots.js';
 
@@ -30,7 +30,7 @@ export class World {
       x: 0, y: 0, z: 0, vy: 0, onGround: true, yaw: 0, pitch: 0, crouch: 0, sliding: false,
       hp: RULES.maxHp, alive: true, kills: 0, deaths: 0, life: 0, respawnAt: 0, scanReadyAt: 0,
       weapon: new Weapon(bot ? 1 : 4),
-      brain: bot ? createBrain(this.random) : null,
+      brain: null,
     };
     this.players.set(id, player);
     this.spawn(player);
@@ -54,9 +54,10 @@ export class World {
     }
     Object.assign(player, {
       x: best[0], y: 0, z: best[1], vy: 0, onGround: true,
-      yaw: Math.atan2(best[0], best[1]), pitch: 0, crouch: 0, sliding: false,
+      yaw: Math.atan2(best[0], best[1]), pitch: 0, crouch: 0, sliding: false, stepOffset: 0,
       hp: RULES.maxHp, alive: true, life: player.life + 1,
     });
+    if (player.bot) player.brain = createBrain(); // 倒される前にたどっていた道は捨てる
     player.weapon.refill();
   }
 
@@ -65,7 +66,7 @@ export class World {
     const p = this.players.get(id);
     if (!p || !p.alive || s.life !== p.life) return;
     p.x = s.x; p.y = s.y; p.z = s.z; p.yaw = s.yaw; p.pitch = s.pitch;
-    p.crouch = s.crouch; p.sliding = s.sliding;
+    p.crouch = s.crouch; p.sliding = s.sliding; p.stepOffset = s.stepOffset ?? 0;
   }
 
   reload(id, life) {
@@ -111,7 +112,7 @@ export class World {
     if (!shooter?.alive) return false;
     const bullets = shooter.weapon.tryFire(0.25, scoped);
     if (!bullets) return false;
-    const origin = [shooter.x, shooter.y + heights(shooter.crouch).eye, shooter.z];
+    const origin = [shooter.x, eyeHeight(shooter), shooter.z];
     const dir = scatter(yaw, pitch, spreadAngle(shooter.weapon.shotHeat, shooter), this.random);
     const rewound = Math.max(this.time - MAX_REWIND, Math.min(this.time, viewTime));
     let dist = rayMap(origin, dir), victim = null, head = false;
