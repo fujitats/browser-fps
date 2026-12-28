@@ -10,21 +10,29 @@ export function cleanName(name) {
   return s || 'プレイヤー';
 }
 
+/** 位置・向き・何回目の命か。おかしな値があれば null。 */
+function parsePose(m) {
+  if (!num(m.x, -HALF, HALF) || !num(m.y, 0, 20) || !num(m.z, -HALF, HALF) ||
+    !num(m.yaw, -1e6, 1e6) || !num(m.pitch, -1.6, 1.6) || !Number.isInteger(m.life)) return null;
+  return { x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch, life: m.life };
+}
+
 /** 正しければ必要な欄だけを写して返し、そうでなければ null。 */
 export function parseGuestMessage(m) {
   if (!m || typeof m !== 'object') return null;
   switch (m.type) {
     case 'hello':
       return { type: 'hello', version: m.version, name: cleanName(m.name) };
-    case 'state':
-      if (!num(m.x, -HALF, HALF) || !num(m.y, 0, 20) || !num(m.z, -HALF, HALF) ||
-        !num(m.yaw, -1e6, 1e6) || !num(m.pitch, -1.6, 1.6) || !Number.isInteger(m.life)) return null;
-      return { type: 'state', x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch, life: m.life };
-    case 'fire':
-      if (!num(m.yaw, -1e6, 1e6) || !num(m.pitch, -1.6, 1.6) || !num(m.viewTime, 0, 1e9)) return null;
-      return { type: 'fire', yaw: m.yaw, pitch: m.pitch, viewTime: m.viewTime };
+    case 'state': {
+      const pose = parsePose(m);
+      return pose && { type: 'state', ...pose };
+    }
+    case 'fire': {
+      const pose = parsePose(m);
+      return pose && num(m.viewTime, 0, 1e9) ? { type: 'fire', ...pose, viewTime: m.viewTime } : null;
+    }
     case 'reload':
-      return { type: 'reload' };
+      return Number.isInteger(m.life) ? { type: 'reload', life: m.life } : null;
     default:
       return null;
   }

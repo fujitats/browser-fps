@@ -179,8 +179,14 @@ function Move-ToFrontSide($page, [double]$x) {
   Move-To $page $x -18
 }
 
+# 新しいコマが描かれるまで待つ。PC が混んでいると描画が一時的に止まり、古い画面を読んでしまうため
+function Wait-Frame($page) {
+  Invoke-Js $page 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))' | Out-Null
+}
+
 # 画面に映っている相手の胴を狙う
 function Set-AimAt($page, [int]$targetId) {
+  Wait-Frame $page
   Invoke-Js $page "(() => { const s = window.__debug.state(); const t = s.shown.find(p => p.id === $targetId); const dx = t.x - s.body.x, dz = t.z - s.body.z; window.__debug.aim(Math.atan2(-dx, -dz), Math.atan2(t.y + 0.9 - (s.body.y + 1.6), Math.hypot(dx, dz))); })()" | Out-Null
 }
 
@@ -237,19 +243,42 @@ try {
   let shots = 0;
   for (let i = 0; i < 20; i++) { if (w.fire(a.id, { yaw: 0, pitch: 1 })) shots++; w.update(0.2); }
   out.magazine = shots === 12;
-  w.reload(a.id); for (let i = 0; i < 90; i++) w.update(1 / 60);
+  w.reload(a.id, a.life); for (let i = 0; i < 90; i++) w.update(1 / 60);
   out.reload = a.weapon.ammo === 12;
   ({ w, a, b } = setup());
   const then = w.time;
   w.update(0.1); b.z = -15; w.update(0.1);
   w.fire(a.id, { ...level, viewTime: then }); out.rewind = b.hp === 75;
+  // 位置の知らせが届いていなくても、射撃に付いた位置から判定する(前の位置からは壁で当たらない)
+  ({ w, a, b } = setup());
+  Object.assign(a, { x: -8, z: 0 });
+  w.shootFrom(a.id, { ...level, x: -5, y: 0, z: -18, life: a.life, viewTime: w.time });
+  out.shotPosition = b.hp === 75 && a.x === -5 && a.z === -18;
+  // 倒される前の入力が復活の後に届いても、何も変わらない
+  ({ w, a, b } = setup());
+  const old = { ...level, x: -5, y: 0, z: -18, life: a.life };
+  w.damage(b, a, true); w.damage(b, a, true);
+  for (let i = 0; i < 200; i++) w.update(1 / 60);
+  Object.assign(a, { x: -5, z: -18 }); w.update(0.2);
+  const fresh = { ...old, life: a.life };
+  w.shootFrom(a.id, { ...fresh, yaw: 0, viewTime: w.time }); w.update(0.2);
+  const fired = w.shootFrom(a.id, { ...old, viewTime: w.time });
+  w.reload(a.id, old.life);
+  out.oldLife = a.life === old.life + 1 && !fired && a.weapon.ammo === 11 && !a.weapon.reloading && b.hp === 100;
+  w.shootFrom(a.id, { ...fresh, viewTime: w.time }); w.reload(a.id, fresh.life);
+  out.newLife = b.hp === 75 && a.weapon.ammo === 10 && a.weapon.reloading;
+  const pose = { x: 1, y: 0, z: 1, yaw: 0, pitch: 0, viewTime: 1 };
+  out.needLife = parseGuestMessage({ type: 'fire', ...pose }) === null && parseGuestMessage({ type: 'reload' }) === null
+    && parseGuestMessage({ type: 'fire', ...pose, life: 1, x: 999 }) === null
+    && parseGuestMessage({ type: 'fire', ...pose, life: 1 })?.life === 1 && parseGuestMessage({ type: 'reload', life: 1 })?.life === 1;
   out.reject = parseGuestMessage({ type: 'state', x: 999, y: 0, z: 0, yaw: 0, pitch: 0, life: 1 }) === null
-    && parseGuestMessage({ type: 'fire', yaw: NaN, pitch: 0, viewTime: 1 }) === null && parseGuestMessage('x') === null;
+    && parseGuestMessage({ type: 'fire', ...pose, life: 1, yaw: NaN }) === null && parseGuestMessage('x') === null;
   return out;
 })()
 '@
   $labels = @{ body = '胴に当たると体力が25減る'; head = '頭に当たると50減る'; kill = '体力0で撃破と被撃破が1増える'; respawn = '3秒後に復活する'
-    wall = '壁の向こうには当たらない'; magazine = '弾は12発で尽きる'; reload = 'リロードで12発に戻る'; rewind = '撃った人に見えていた位置で当たる'; reject = 'おかしな通信内容は捨てる' }
+    wall = '壁の向こうには当たらない'; magazine = '弾は12発で尽きる'; reload = 'リロードで12発に戻る'; rewind = '撃った人に見えていた位置で当たる'; reject = 'おかしな通信内容は捨てる'
+    shotPosition = '射撃に付いた位置から判定する'; oldLife = '復活前の射撃とリロードは捨てる'; newLife = '復活後の射撃とリロードは効く'; needLife = '命の番号や位置がおかしい射撃とリロードは捨てる' }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
 
   }
@@ -306,11 +335,16 @@ try {
   return 0;
 })()
 '@
-    if ($target) { Set-AimAt $a $target; Invoke-Click $a }
-    $damaged = Invoke-Js $a 'window.__debug.state().latest.players.some(p => p.bot && (p.hp < 100 || p.deaths > 0))'
-    Start-Sleep -Milliseconds 150
+    if ($target) {
+      # ボット同士の命中を数えないよう、この射撃の後に「自分」が「狙ったボット」へ当てた知らせだけを見る
+      $from = Invoke-Js $a 'window.__debug.events.length'
+      Set-AimAt $a $target; Invoke-Click $a
+      Start-Sleep -Milliseconds 100
+      $damaged = Invoke-Js $a "(() => { const s = window.__debug.state(); const t = s.latest.players.find(p => p.id === $target); return (t.hp < 100 || t.deaths > 0) && window.__debug.events.slice($from).some(e => e.type === 'hit' && e.by === s.myId && e.target === $target); })()"
+    }
+    Start-Sleep -Milliseconds 50
   }
-  Assert-That '撃つとボットの体力が減る' $damaged
+  Assert-That '自分が撃った弾で、狙ったボットの体力が減る' $damaged
   Assert-That 'ボットの弾で自分の体力が減る' (Wait-Js $a '(() => { const s = window.__debug.state(); return s.hp < 100 || s.latest.players.find(p => p.id === s.myId).deaths > 0; })()' 45)
   Save-Shot $a '2-solo'
   Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'
@@ -342,10 +376,11 @@ try {
   Move-ToFrontSide $a -8
   Move-ToFrontSide $b 8
   Start-Sleep -Milliseconds 500
+  Wait-Frame $a; Wait-Frame $b
   $pa = (Get-State $a).body; $pb = (Get-State $b).body
   $seenB = (Get-State $a).shown | Where-Object id -eq $idB
   $seenA = (Get-State $b).shown | Where-Object id -eq $idA
-  Assert-That '参加者の移動が親の画面に届く'([Math]::Abs($seenB.x - $pb.x) + [Math]::Abs($seenB.z - $pb.z) -lt 0.5)
+  Assert-That '参加者の移動が親の画面に届く'([Math]::Abs($seenB.x - $pb.x) + [Math]::Abs($seenB.z - $pb.z) -lt 0.5) "画面=($($seenB.x), $($seenB.z)) 実際=($($pb.x), $($pb.z))"
   Assert-That '親の移動が参加者の画面に届く' ([Math]::Abs($seenA.x - $pa.x) + [Math]::Abs($seenA.z - $pa.z) -lt 0.5)
 
   # 参加者 -> 親
@@ -378,6 +413,19 @@ try {
   $after = ((Get-State $a).latest.players | Where-Object id -eq $idB).hp
   Assert-That '横に動く相手にも映った位置で当たる' ($after -lt $before) "体力 $before -> $after"
   Save-Shot $a '5-host-view'
+
+  # 混雑のまね: 送信待ちが溜まっていることにすると、参加者の位置の知らせだけが捨てられる
+  Invoke-Js $b "Object.defineProperty(RTCDataChannel.prototype, 'bufferedAmount', { configurable: true, get: () => 100000 }); 1" | Out-Null
+  Start-Sleep -Milliseconds 300
+  Move-ToFrontSide $b 14
+  $real = (Get-State $b).body
+  $stale = (Get-State $a).latest.players | Where-Object id -eq $idB
+  Assert-That '混雑のまねで位置の知らせが止まる' ([Math]::Abs($stale.x - $real.x) -gt 3) "親が知る位置=$([Math]::Round($stale.x, 1)) 実際=$([Math]::Round($real.x, 1))"
+  $from = Invoke-Js $a 'window.__debug.events.length'
+  Set-AimAt $b $idA; Invoke-Click $b
+  $shot = "window.__debug.events.slice($from)"
+  Assert-That '混雑中でも撃った位置から判定して当たる' (Wait-Js $a "$shot.some(e => e.type === 'shot' && e.by === $idB && Math.abs(e.from[0] - $($real.x)) < 0.1) && $shot.some(e => e.type === 'hit' && e.by === $idB && e.target === $idA)" 5)
+  Invoke-Js $b "delete RTCDataChannel.prototype.bufferedAmount; 1" | Out-Null
 
   Invoke-Js $b 'document.exitPointerLock()' | Out-Null
   Send-Key $b 'Escape' 'keyDown'; Send-Key $b 'Escape' 'keyUp'
@@ -424,6 +472,24 @@ try {
 
   }
   if ($Part -eq 'basic') {
+  Write-Host '--- 名前を保存できないとき ---'
+  $blocked = [ordered]@{
+    '読み書きとも禁止' = "Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } });"
+    '書き込みだけ失敗' = "Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };"
+  }
+  foreach ($k in $blocked.Keys) {
+    $script = Send-Cdp $a 'Page.addScriptToEvaluateOnNewDocument' @{ source = $blocked[$k] }
+    $played = $false
+    try {
+      Open-Game $a
+      Invoke-Js $a "document.querySelector('#name').value = 'テスト'; 1" | Out-Null
+      Invoke-Click $a '#solo'
+      $played = Wait-Js $a "(() => { const s = window.__debug.state(); return !!s?.latest && s.latest.players.find(p => p.id === s.myId).name === 'テスト' && document.querySelector('#menu').hidden; })()" 5
+    } catch { Write-Host "  $_" }
+    Assert-That "名前を保存できなくても遊べる($k)" $played
+    Send-Cdp $a 'Page.removeScriptToEvaluateOnNewDocument' @{ identifier = $script.identifier } | Out-Null
+  }
+
   Write-Host '--- 通信の部品が読み込めないとき ---'
   $expected = $script:problems.Count
   Send-Cdp $b 'Network.setBlockedURLs' @{ urls = @('*peerjs*') } | Out-Null

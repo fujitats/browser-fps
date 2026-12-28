@@ -65,9 +65,17 @@ export class World {
     p.x = s.x; p.y = s.y; p.z = s.z; p.yaw = s.yaw; p.pitch = s.pitch;
   }
 
-  reload(id) {
+  reload(id, life) {
     const p = this.players.get(id);
-    if (p?.alive) p.weapon.startReload();
+    if (p?.alive && life === p.life) p.weapon.startReload();
+  }
+
+  /** 人が撃つ。撃った位置を射撃と一緒に受け取るので、位置の知らせが捨てられていても正しい場所から判定する。 */
+  shootFrom(id, shot) {
+    const p = this.players.get(id);
+    if (!p?.alive || shot.life !== p.life) return false;
+    this.move(id, shot);
+    return this.fire(id, shot);
   }
 
   positionAt(player, time) {

@@ -41,8 +41,8 @@ export async function createHostSession({ name, bots, online }) {
       events.forEach((e) => session.onEvent(e));
     },
     sendState(state) { world.move(me.id, state); },
-    fire(shot) { world.fire(me.id, shot); },
-    reload() { world.reload(me.id); },
+    fire(shot) { world.shootFrom(me.id, shot); },
+    reload(life) { world.reload(me.id, life); },
     leave() {
       for (const [link] of guests) { link.send({ type: 'bye' }); }
       guests.clear();
@@ -91,9 +91,9 @@ export async function createHostSession({ name, bots, online }) {
       } else if (m.type === 'state') {
         world.move(guest.id, m);
       } else if (m.type === 'fire') {
-        world.fire(guest.id, m);
+        world.shootFrom(guest.id, m);
       } else if (m.type === 'reload') {
-        world.reload(guest.id);
+        world.reload(guest.id, m.life);
       }
     };
   }
@@ -121,7 +121,7 @@ export async function createGuestSession({ name, code }) {
     },
     sendState(state) { link.send({ type: 'state', ...state }); },
     fire(shot) { link.send({ type: 'fire', ...shot }); },
-    reload() { link.send({ type: 'reload' }); },
+    reload(life) { link.send({ type: 'reload', life }); },
     leave() { ended = true; close(); },
   };
 

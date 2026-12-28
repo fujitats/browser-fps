@@ -39,6 +39,14 @@ function newGame(session) {
 
 const now = () => performance.now() / 1000;
 
+// 保存を禁じたブラウザでは localStorage に触るだけで例外になる。名前を覚えられないだけで、遊べるようにする
+function loadName() {
+  try { return localStorage.getItem('name') ?? ''; } catch { return ''; }
+}
+function saveName(name) {
+  try { localStorage.setItem('name', name); } catch { /* 覚えられなくても続ける */ }
+}
+
 function onSnapshot(g, snapshot) {
   g.buffer.push(snapshot, now());
   const me = snapshot.players.find((p) => p.id === g.session.myId);
@@ -56,6 +64,7 @@ function onSnapshot(g, snapshot) {
 }
 
 function onEvent(g, e) {
+  window.__debug?.events.push(e);
   const mine = e.by === g.session.myId;
   if (e.type === 'shot' && !mine) {
     scene.tracer(e.from, e.to, false);
@@ -94,7 +103,7 @@ async function start(makeSession, waiting) {
     return;
   }
   if (mine !== attempt) { session.leave(); return; }
-  localStorage.setItem('name', $('name').value);
+  saveName($('name').value);
   const g = game = newGame(session);
   hud.reset();
   session.onSnapshot = (s) => onSnapshot(g, s);
@@ -165,7 +174,7 @@ $('copy').onclick = async () => {
 };
 
 function reload() {
-  if (game?.alive && game.weapon.startReload()) { game.session.reload(); sounds.reload(); }
+  if (game?.alive && game.weapon.startReload()) { game.session.reload(game.life); sounds.reload(); }
 }
 
 function shoot() {
@@ -173,8 +182,7 @@ function shoot() {
   if (!g.alive) return;
   if (g.weapon.ammo === 0) { reload(); return; }
   if (!g.weapon.tryFire()) return;
-  g.session.sendState(state(g)); // 撃つ位置を先に届ける
-  g.session.fire({ yaw: g.yaw, pitch: g.pitch, viewTime: g.buffer.viewTime(now()) });
+  g.session.fire({ ...state(g), viewTime: g.buffer.viewTime(now()) });
   scene.muzzle();
   sounds.shot();
 }
@@ -251,7 +259,7 @@ function frame() {
     { reloading: g.weapon.reloading, showGun: g.alive });
 }
 
-$('name').value = localStorage.getItem('name') ?? '';
+$('name').value = loadName();
 const invited = normalizeCode(params.get('room'));
 if (invited) {
   $('code').value = invited;
@@ -259,6 +267,7 @@ if (invited) {
 }
 if (params.has('debug')) { // 自動確認用。狙いを合わせるときと状態を読むときに使う
   window.__debug = {
+    events: [],
     state: () => game && {
       myId: game.session.myId, code: game.session.code, body: { ...game.body }, yaw: game.yaw, pitch: game.pitch,
       ammo: game.weapon.ammo, reloading: game.weapon.reloading, alive: game.alive, hp: game.hp,
