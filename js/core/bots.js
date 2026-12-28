@@ -1,6 +1,7 @@
 // ボットの考え方。世界の中の自分の体を動かし、撃てるときは世界に射撃を頼む。
 import { WAYPOINTS } from './map.js';
-import { BODY, stepBody, rayMap } from './physics.js';
+import { RULES } from './rules.js';
+import { heights, stepBody, rayMap } from './physics.js';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
 
@@ -10,16 +11,21 @@ export function createBrain(random) {
 
 function visibleTarget(world, bot) {
   let best = null, bestDist = 35;
-  const eye = [bot.x, bot.y + BODY.eye, bot.z];
+  const eye = [bot.x, bot.y + heights(bot.crouch).eye, bot.z];
   for (const p of world.players.values()) {
     if (p === bot || !p.alive) continue;
-    const to = [p.x - eye[0], p.y + 1.1 - eye[1], p.z - eye[2]];
-    const dist = Math.hypot(...to);
-    if (dist >= bestDist) continue;
-    if (rayMap(eye, to.map((v) => v / dist)) < dist) continue;
-    best = p; bestDist = dist;
+    // 胴が見えれば胴を、隠れていて頭だけ見えていれば頭を狙う。低い姿勢ならその高さを狙う
+    const { neck } = heights(p.crouch);
+    for (const aim of [neck - 0.3, neck + 0.2]) {
+      const to = [p.x - eye[0], p.y + aim - eye[1], p.z - eye[2]];
+      const dist = Math.hypot(...to);
+      if (dist >= bestDist) break;
+      if (rayMap(eye, to.map((v) => v / dist)) < dist) continue;
+      best = { player: p, dist, aimY: p.y + aim }; bestDist = dist;
+      break;
+    }
   }
-  return best && { player: best, dist: bestDist };
+  return best;
 }
 
 export function thinkBot(world, bot, dt) {
@@ -32,7 +38,7 @@ export function thinkBot(world, bot, dt) {
     brain.seen += dt;
     const p = target.player;
     bot.yaw = Math.atan2(-(p.x - bot.x), -(p.z - bot.z));
-    bot.pitch = Math.atan2(p.y + 1.1 - (bot.y + BODY.eye), Math.hypot(p.x - bot.x, p.z - bot.z));
+    bot.pitch = Math.atan2(target.aimY - (bot.y + heights(bot.crouch).eye), Math.hypot(p.x - bot.x, p.z - bot.z));
     brain.strafeLeft -= dt;
     if (brain.strafeLeft <= 0) { brain.strafe = random() < 0.5 ? -1 : 1; brain.strafeLeft = 0.4 + random(); }
     const forward = target.dist > 14 ? 0.6 : 0;
@@ -63,7 +69,7 @@ export function thinkBot(world, bot, dt) {
   }
 
   const beforeX = bot.x, beforeZ = bot.z;
-  stepBody(bot, wish, !target && brain.stuck > 0.4, dt);
+  stepBody(bot, { x: wish.x * RULES.walkSpeed, z: wish.z * RULES.walkSpeed }, !target && brain.stuck > 0.4, dt);
   const moved = Math.hypot(bot.x - beforeX, bot.z - beforeZ);
   brain.stuck = !target && moved < dt ? brain.stuck + dt : 0;
 }

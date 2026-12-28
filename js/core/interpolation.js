@@ -40,6 +40,7 @@ export class SnapshotBuffer {
         ...p,
         x: q.x + (p.x - q.x) * k, y: q.y + (p.y - q.y) * k, z: q.z + (p.z - q.z) * k,
         yaw: q.yaw + turn * k, pitch: q.pitch + (p.pitch - q.pitch) * k,
+        crouch: q.crouch + (p.crouch - q.crouch) * k,
       };
     });
   }

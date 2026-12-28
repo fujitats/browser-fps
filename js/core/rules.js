@@ -11,6 +11,12 @@ export const RULES = Object.freeze({
   soloBots: 3,
   roomBots: 2,
   walkSpeed: 6,
+  sprintSpeed: 9,
+  crouchSpeed: 3,
+  crouchTime: 0.12, // 立つ・しゃがむの切り替えにかかる秒
+  slideSpeed: 10.5, // 滑り出しの速さ。slideFriction ずつ落ち、crouchSpeed まで落ちたら終わる
+  slideFriction: 7,
+  slideInterval: 1.5, // 続けて滑って走るより速くならないための間隔
   jumpSpeed: 7,
   gravity: 20,
   range: 100,

@@ -2,7 +2,7 @@
 // 1人遊びでは自分の画面で、オンラインでは部屋を作った人の画面で動く。
 import { RULES, Weapon } from './rules.js';
 import { SPAWNS } from './map.js';
-import { BODY, lookDir, rayMap, rayPlayer } from './physics.js';
+import { heights, lookDir, rayMap, rayPlayer } from './physics.js';
 import { createBrain, thinkBot } from './bots.js';
 
 const COLORS = [0xe2574c, 0x4c8fe2, 0x58c46b, 0xe2b44c, 0xb06ce0, 0x4cd0d0, 0xe27ab0, 0x9aa7bd];
@@ -25,7 +25,7 @@ export class World {
     const player = {
       id, name, bot,
       color: COLORS.find((c) => !used.has(c)) ?? COLORS[id % COLORS.length],
-      x: 0, y: 0, z: 0, vy: 0, onGround: true, yaw: 0, pitch: 0,
+      x: 0, y: 0, z: 0, vy: 0, onGround: true, yaw: 0, pitch: 0, crouch: 0, sliding: false,
       hp: RULES.maxHp, alive: true, kills: 0, deaths: 0, life: 0, respawnAt: 0,
       weapon: new Weapon(bot ? 1 : 4),
       brain: bot ? createBrain(this.random) : null,
@@ -52,17 +52,18 @@ export class World {
     }
     Object.assign(player, {
       x: best[0], y: 0, z: best[1], vy: 0, onGround: true,
-      yaw: Math.atan2(best[0], best[1]), pitch: 0,
+      yaw: Math.atan2(best[0], best[1]), pitch: 0, crouch: 0, sliding: false,
       hp: RULES.maxHp, alive: true, life: player.life + 1,
     });
     player.weapon.refill();
   }
 
-  /** 遠隔の人の位置と向き。復活前の古い知らせは life で捨てる。 */
+  /** 人の位置・向き・姿勢。復活前の古い知らせは life で捨てる。 */
   move(id, s) {
     const p = this.players.get(id);
     if (!p || !p.alive || s.life !== p.life) return;
     p.x = s.x; p.y = s.y; p.z = s.z; p.yaw = s.yaw; p.pitch = s.pitch;
+    p.crouch = s.crouch; p.sliding = s.sliding;
   }
 
   reload(id, life) {
@@ -88,16 +89,17 @@ export class World {
       if (!pa || pa.life !== player.life) return player;
       if (!pb || pb.life !== player.life) return pa;
       const k = (time - a.time) / (b.time - a.time || 1);
-      return { x: pa.x + (pb.x - pa.x) * k, y: pa.y + (pb.y - pa.y) * k, z: pa.z + (pb.z - pa.z) * k };
+      return { x: pa.x + (pb.x - pa.x) * k, y: pa.y + (pb.y - pa.y) * k, z: pa.z + (pb.z - pa.z) * k,
+        crouch: pa.crouch + (pb.crouch - pa.crouch) * k };
     }
     return player;
   }
 
-  /** viewTime は撃った人の画面に映っていた時刻。相手をその時点の位置に戻して判定する。 */
+  /** viewTime は撃った人の画面に映っていた時刻。相手をその時点の位置と姿勢に戻して判定する。 */
   fire(id, { yaw, pitch, viewTime = this.time }) {
     const shooter = this.players.get(id);
     if (!shooter?.alive || !shooter.weapon.tryFire(0.25)) return false;
-    const origin = [shooter.x, shooter.y + BODY.eye, shooter.z];
+    const origin = [shooter.x, shooter.y + heights(shooter.crouch).eye, shooter.z];
     const dir = lookDir(yaw, pitch);
     const rewound = Math.max(this.time - MAX_REWIND, Math.min(this.time, viewTime));
     let dist = rayMap(origin, dir), victim = null, head = false;
@@ -134,7 +136,7 @@ export class World {
     }
     this.history.push({
       time: this.time,
-      positions: new Map([...this.players.values()].map((p) => [p.id, { x: p.x, y: p.y, z: p.z, life: p.life }])),
+      positions: new Map([...this.players.values()].map((p) => [p.id, { x: p.x, y: p.y, z: p.z, crouch: p.crouch, life: p.life }])),
     });
     while (this.history.length && this.history[0].time < this.time - HISTORY_SECONDS) this.history.shift();
   }
@@ -150,7 +152,7 @@ export class World {
       time: this.time,
       players: [...this.players.values()].map((p) => ({
         id: p.id, name: p.name, bot: p.bot, color: p.color,
-        x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch,
+        x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, crouch: p.crouch, sliding: p.sliding,
         hp: p.hp, alive: p.alive, kills: p.kills, deaths: p.deaths, life: p.life,
         respawnIn: p.alive ? 0 : Math.max(0, p.respawnAt - this.time),
       })),
