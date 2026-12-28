@@ -8,6 +8,7 @@ import { createHostSession, createGuestSession } from './session.js';
 import { NetError, normalizeCode } from './net/peer.js';
 import { Scene, SCOPE_SENSITIVITY } from './view/scene.js';
 import { Hud } from './view/hud.js';
+import './view/reticle.js';
 import { sounds, unlockAudio } from './view/audio.js';
 
 const $ = (id) => document.getElementById(id);

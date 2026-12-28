@@ -677,6 +677,42 @@ try {
 '@
   # PC が混んでいるとコマが減るので、途中のコマは1つあればよいことにする
   Assert-That '連射の直後に覗いても、輪がそのコマの視野に合う' ($zoom.moving -ge 1 -and $zoom.widest -gt 60 -and $zoom.worst -lt 1) "途中=$($zoom.moving)コマ 最大の幅=$($zoom.widest)px 最大の差=$([Math]::Round($zoom.worst, 2))px"
+  # 照準の形: 一時停止の画面で十字に替える。腕の内側の端が散る範囲に合い、覗いている間は今までの輪だけを出す
+  $shapeOf = "(() => { const c = document.querySelector('#crosshair'); return [c.className, localStorage.getItem('reticle'), [...document.querySelectorAll('.reticle')].map(b => b.innerText.replace(/\s+/g, '')).join()].join(); })()"
+  $first = Invoke-Js $a $shapeOf
+  Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'
+  Invoke-Click $a '#pause .reticle'
+  $picked = Invoke-Js $a $shapeOf
+  Save-Shot $a '14-reticle-pause'
+  Invoke-Click $a '#resume'
+  Assert-That '照準を点から十字に切り替えられる' ($first -eq 'dot,,照準:点,照準:点' -and $picked -eq 'cross,cross,照準:十字,照準:十字') "$first -> $picked"
+  if (-not (Wait-Js $a 'window.__debug.state().ammo === 12 && window.__debug.state().spread === 0' 4)) { Invoke-Hold $a 'KeyR' 80; Wait-Js $a 'window.__debug.state().ammo === 12 && window.__debug.state().spread === 0' 4 | Out-Null }
+  Save-Shot $a '15-cross'
+  $cross = Invoke-Js $a @'
+(async () => {
+  const frame = () => new Promise((r) => requestAnimationFrame(r)), send = (type, button) => document.dispatchEvent(new MouseEvent(type, { button, bubbles: true }));
+  const c = document.querySelector('#crosshair'), ring = document.querySelector('#spread');
+  const read = () => {
+    const { spread, fov } = window.__debug.state(), r = c.getBoundingClientRect();
+    return { gap: r.width / 2 - 7, expected: Math.max(4, (Math.tan(spread) / Math.tan((fov * Math.PI) / 360)) * innerHeight / 2),
+      center: Math.hypot(r.x + r.width / 2 - innerWidth / 2, r.y + r.height / 2 - innerHeight / 2), ring: getComputedStyle(ring).visibility };
+  };
+  await frame();
+  const rest = read(); let worst = 0, widest = 0, off = 0, ringSeen = false;
+  send('mousedown', 0);
+  for (const end = performance.now() + 1300; performance.now() < end;) {
+    await frame(); const s = read();
+    worst = Math.max(worst, Math.abs(s.gap - s.expected)); widest = Math.max(widest, s.gap); off = Math.max(off, s.center); ringSeen ||= s.ring !== 'hidden';
+  }
+  send('mousedown', 2); await frame(); await frame();
+  const scoped = c.hidden && getComputedStyle(ring).visibility === 'visible' && ring.offsetWidth > 20;
+  send('mouseup', 2); send('mouseup', 0);
+  return { rest: rest.gap, worst, widest, off, ringSeen, scoped };
+})()
+'@
+  Assert-That '十字の腕が、連射で散る範囲に合わせて開く' ($cross.rest -eq 4 -and $cross.widest -gt 15 -and $cross.worst -lt 0.5 -and $cross.off -lt 0.5 -and -not $cross.ringSeen) "開き=$($cross.rest)px -> $([Math]::Round($cross.widest, 1))px 最大の差=$([Math]::Round($cross.worst, 2))px"
+  Assert-That '十字でも、覗いている間は十字を隠して輪を出す' $cross.scoped
+  Assert-That '撃つのをやめると十字が閉じる' (Wait-Js $a "document.querySelector('#crosshair').offsetWidth === 22" 2)
   # 空中でもう一度スペース
   Move-To $a 0 -18
   Invoke-Js $a $east | Out-Null
@@ -703,6 +739,15 @@ try {
   # ショートカットの直後は、ブラウザが keyup をページに渡さない。次のマウスの動きで、離したことが分かる
   Send-Cdp $a 'Input.dispatchMouseEvent' @{ type = 'mouseMoved'; x = 600; y = 300 } | Out-Null
   Assert-That 'Ctrlを離した後は確認を出さない' ($kept -and -not (Invoke-Js $a $asks))
+
+  # 選んだ照準は開き直しても残る。保存を禁じたブラウザでも切り替えはできる
+  Open-Game $a '?debug=1&bots=0'
+  $kept = Invoke-Js $a $shapeOf
+  Save-Shot $a '16-reticle-title'
+  Invoke-Js $a "Storage.prototype.setItem = () => { throw new Error('blocked'); }; 1" | Out-Null
+  Invoke-Click $a '#menu .reticle'
+  $back = Invoke-Js $a $shapeOf
+  Assert-That '選んだ照準は開き直しても残り、保存できなくても切り替えられる' ($kept -eq 'cross,cross,照準:十字,照準:十字' -and $back -eq 'dot,cross,照準:点,照準:点') "$kept -> $back"
 
   }
   if ($Part -eq 'solo') {
