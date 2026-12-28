@@ -2,7 +2,8 @@
 // 1人遊びでは自分の画面で、オンラインでは部屋を作った人の画面で動く。
 import { RULES, Weapon } from './rules.js';
 import { SPAWNS } from './map.js';
-import { heights, lookDir, rayMap, rayPlayer } from './physics.js';
+import { heights, rayMap, rayPlayer } from './physics.js';
+import { scatter, spreadAngle } from './spread.js';
 import { createBrain, thinkBot } from './bots.js';
 
 const COLORS = [0xe2574c, 0x4c8fe2, 0x58c46b, 0xe2b44c, 0xb06ce0, 0x4cd0d0, 0xe27ab0, 0x9aa7bd];
@@ -98,9 +99,11 @@ export class World {
   /** viewTime は撃った人の画面に映っていた時刻。相手をその時点の位置と姿勢に戻して判定する。 */
   fire(id, { yaw, pitch, viewTime = this.time }) {
     const shooter = this.players.get(id);
-    if (!shooter?.alive || !shooter.weapon.tryFire(0.25)) return false;
+    if (!shooter?.alive) return false;
+    const spread = spreadAngle(shooter.weapon.heat, shooter); // この弾で広がる前の値。休んだ後の1発目はまっすぐ飛ぶ
+    if (!shooter.weapon.tryFire(0.25)) return false;
     const origin = [shooter.x, shooter.y + heights(shooter.crouch).eye, shooter.z];
-    const dir = lookDir(yaw, pitch);
+    const dir = scatter(yaw, pitch, spread, this.random);
     const rewound = Math.max(this.time - MAX_REWIND, Math.min(this.time, viewTime));
     let dist = rayMap(origin, dir), victim = null, head = false;
     for (const p of this.players.values()) {

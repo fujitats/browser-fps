@@ -27,6 +27,12 @@ export class Hud {
   flashHit(head) { this.hit = 1; $('hitmarker').style.color = head ? '#ff7a5c' : '#fff'; }
   flashHurt() { this.hurt = 1; }
 
+  /** 弾が散る範囲を、照準のまわりの輪で示す。 */
+  spread(radius) {
+    $('spread').style.width = $('spread').style.height = `${radius * 2}px`;
+    $('spread').style.opacity = Math.min(1, radius / 6);
+  }
+
   update(me, weapon, players, dt) {
     $('healthValue').textContent = me.hp;
     $('healthBar').style.width = `${(me.hp / RULES.maxHp) * 100}%`;

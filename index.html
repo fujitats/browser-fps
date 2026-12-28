@@ -19,6 +19,7 @@
 
   <div id="hud" hidden>
     <div id="crosshair"></div>
+    <div id="spread"></div>
     <div id="hitmarker">✕</div>
     <div id="damage"></div>
     <div id="health"><span class="label">体力</span><span id="healthValue">100</span><div class="bar"><i id="healthBar"></i></div></div>
@@ -48,6 +49,7 @@
       <button class="fullscreen">全画面にする</button>
       <p class="help">WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / Space: ジャンプ / Esc: メニュー<br>
         Shift + 前進: ダッシュ / C か Ctrl: しゃがみ / ダッシュ中に C か Ctrl: スライディング<br>
+        撃ち続けると弾が散り、照準の輪が広がります。止めると戻り、しゃがむと散りにくくなります。<br>
         <b>Ctrl + W はブラウザのタブを閉じる操作と重なります。前に進みながらしゃがむときは C を使ってください。</b><br>
         パソコンのキーボードとマウスで遊びます。</p>
     </div>
@@ -64,7 +66,8 @@
         <button id="copy">招待URLをコピー</button>
       </div>
       <button class="fullscreen">全画面にする</button>
-      <p class="help">Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)</p>
+      <p class="help">Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)<br>
+        撃ち続けると弾が散ります。短く区切るか、しゃがんで撃つと当てやすくなります。</p>
       <button id="leave">退出してタイトルへ</button>
     </div>
   </div>

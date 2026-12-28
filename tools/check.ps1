@@ -317,6 +317,75 @@ try {
   out.botLow = open.hit && Math.abs(aimY(open) - 0.5) < 0.1;
   out.botPeek = Math.abs(aimY(peek) - 1.0) < 0.1;
 
+  // 連射の拡散。撃った向きは、弾道の知らせ(shot)と狙いの角度の差で測る
+  const { RULES, Weapon } = await import('./js/core/rules.js');
+  const { spreadAngle } = await import('./js/core/spread.js');
+  const { lookDir, rayPlayer: rayAt } = await import('./js/core/physics.js');
+  const seeded = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const off = (e, aim) => { // 狙いからのずれ(ラジアン)
+    const v = e.to.map((n, i) => n - e.from[i]), d = Math.hypot(...v), l = lookDir(aim.yaw, aim.pitch);
+    return Math.asin(Math.min(1, Math.hypot(v[1] * l[2] - v[2] * l[1], v[2] * l[0] - v[0] * l[2], v[0] * l[1] - v[1] * l[0]) / d));
+  };
+  // 12発を押しっぱなしの間隔で撃つ。1発ごとの、撃つ前の広がりと実際のずれ
+  const spray = (seed, aim, pose = {}) => {
+    const w = new World({ random: seeded(seed) }), a = w.add('a'), list = [];
+    for (let i = 0; i < 12; i++) {
+      Object.assign(a, { x: 0, y: 0, z: -18, ...pose });
+      const allowed = spreadAngle(a.weapon.heat, a);
+      w.fire(a.id, aim);
+      list.push({ allowed, off: off(w.takeEvents()[0], aim) });
+      w.update(0.2);
+    }
+    return { list, w, a };
+  };
+  const sprays = Array.from({ length: 60 }, (_, i) => spray(i + 1, { yaw: i, pitch: (i % 5) * 0.35 - 0.7 }).list);
+  const average = (n) => sprays.reduce((sum, list) => sum + list[n].off, 0) / sprays.length;
+  out.spreadGrow = sprays.every((list) => list[0].off < 1e-6 && list.every((s) => s.off <= s.allowed + 1e-6))
+    && average(2) > 0.003 && average(5) > average(2) * 1.5 && average(10) > average(5) * 1.2 && Math.abs(average(10) - RULES.spreadMax * 2 / 3) < 0.006;
+  const rested = spray(3, east);
+  const hot = rested.a.weapon.heat === 1;
+  for (let i = 0; i < 31; i++) rested.w.update(1 / 60); // 最後の1発から計0.72秒
+  rested.a.weapon.ammo = 1; rested.w.fire(rested.a.id, east);
+  out.spreadRecover = hot && off(rested.w.takeEvents()[0], east) < 1e-6;
+  const pose0 = { x: -18, y: 0, z: -18, crouch: 0, sliding: false }, full = (p) => Math.round((spreadAngle(1, { ...pose0, ...p }) / RULES.spreadMax) * 1e6) / 1e6;
+  const crate = (await import('./js/core/map.js')).BOXES.find((b) => b.max[1] === 1);
+  const onCrate = { x: crate.min[0], y: 1, z: crate.min[2] };
+  out.spreadStance = full({}) === 1 && full({ crouch: 1 }) === 0.6 && full({ crouch: 1, sliding: true }) === 1
+    && full({ y: 0.5 }) === 1.5 && full({ y: 0.5, crouch: 1 }) === 1.5 && full(onCrate) === 1 && full({ ...onCrate, y: 1.2 }) === 1.5
+    && spreadAngle(0, { ...pose0, y: 0.5 }) === 0;
+  // 命中は、知らせた弾道と必ず一致する。散って外れた弾も、散って当たった弾もある
+  let agree = true, hits = 0, misses = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const w = new World({ random: seeded(seed) }), a = w.add('a'), b = w.add('b');
+    for (let i = 0; i < 12; i++) {
+      Object.assign(a, { x: -9, y: 0, z: -18 }); Object.assign(b, { x: 9, y: 0, z: -18, hp: 100 });
+      w.update(0.2); w.takeEvents();
+      w.fire(a.id, { yaw: -Math.PI / 2, pitch: Math.atan2(-0.7, 18) });
+      const events = w.takeEvents(), { from, to } = events[0], v = to.map((n, j) => n - from[j]), d = Math.hypot(...v);
+      const crossed = rayAt(from, v.map((n) => n / d), b).dist <= d + 1e-6, hit = events.some((e) => e.type === 'hit');
+      if (crossed !== hit) agree = false;
+      if (hit) hits++; else misses++;
+    }
+  }
+  out.spreadSame = agree && hits > 100 && misses > 50;
+  // 射撃の届く間隔が最大0.1秒揺れても、撃った人の画面の広がりと、判定する側の広がりが同じになる
+  const jitter = seeded(11), mine = new Weapon(), judge = new Weapon(4), sent = [], arrive = [];
+  let equal = true, shotsSeen = 0;
+  for (let i = 0; i < 60 * 12; i++) {
+    mine.update(1 / 60); judge.update(1 / 60);
+    if (i % 240 < 130) { const before = mine.heat; if (mine.tryFire()) { sent.push(before); arrive.push(Math.max(arrive[arrive.length - 1] ?? 0, i + 3 + Math.floor(jitter() * 7))); } }
+    if (i % 240 === 135) { mine.startReload(); }
+    if (i % 240 === 145) { judge.startReload(); }
+    while (arrive[shotsSeen] <= i) { const before = judge.heat; if (!judge.tryFire(0.25) || Math.abs(before - sent[shotsSeen]) > 1e-9) equal = false; shotsSeen++; }
+  }
+  out.spreadJitter = equal && shotsSeen >= 30;
+  // ボットも同じ決まりで散る
+  ({ w, a, b } = setup());
+  const gunner = w.add('bot', { bot: true });
+  gunner.weapon.heat = 1; gunner.weapon.sinceShot = 0;
+  Object.assign(gunner, { x: -8, y: 0, z: -15 }); w.takeEvents(); w.fire(gunner.id, east);
+  out.spreadBot = off(w.takeEvents()[0], east) > 0.01;
+
   // 動き。東(+x)へ、z=-18 の何もない通り道を進む
   const { stepPlayer, newMotion } = await import('./js/core/movement.js');
   const { BOXES } = await import('./js/core/map.js');
@@ -412,6 +481,9 @@ try {
     shotPosition = '射撃に付いた位置から判定する'; oldLife = '復活前の射撃とリロードは捨てる'; newLife = '復活後の射撃とリロードは効く'; needLife = '命の番号や位置がおかしい射撃とリロードは捨てる'
     badStance = 'おかしな姿勢の知らせは捨てる'; crouchHit = 'しゃがむと当たり判定が下がる'; crouchRewind = '姿勢も撃った人に見えていた時点で判定する'; crouchShoot = 'しゃがむと低い位置から撃つ'
     botLow = 'ボットはしゃがんだ人を低く狙って当てる'; botPeek = 'ボットは木箱から出た頭を狙う'
+    spreadGrow = '1発目はまっすぐ飛び、撃ち続けると決まった範囲の中で散り方が増える'; spreadRecover = '撃つのをやめると、0.7秒ほどで元に戻る'
+    spreadStance = 'しゃがみで狭く空中で広く散り、滑りと箱の上は立ちと同じ'; spreadSame = '散った弾の命中と、画面に出す弾道が一致する'
+    spreadJitter = '射撃の届く間隔が揺れても、撃つ人の画面と判定する側の広がりが同じ'; spreadBot = 'ボットの弾も同じ決まりで散る'
     speeds = '歩き6・ダッシュ9・しゃがみ3の速さ'; forwardOnly = '横だけの移動ではダッシュしない'; slide = 'ダッシュ中は滑り出し、減速して終わり、しゃがみになる'; standAfter = '離すと立ち上がる'; crouchOnly = 'ダッシュしていなければ滑らない'
     noSpam = '連打しても走るより速くならない'; air = '空中では勢いを保ち、着地で滑り出す'; slideJump = '滑っている途中で跳べる'; ceiling = '低い天井の下では立てず跳べず、出たら立つ'; slideUnder = '天井の下では離しても滑り続ける'
     airShift = '空中でShiftを離しても、勢いと着地の滑りが残る'; airCancel = '空中で前進を離すと滑らず、空中でダッシュは始まらない'
@@ -587,6 +659,29 @@ try {
   $seenA = (Get-State $b).shown | Where-Object id -eq $idA
   Assert-That '参加者の移動が親の画面に届く'([Math]::Abs($seenB.x - $pb.x) + [Math]::Abs($seenB.z - $pb.z) -lt 0.5) "画面=($($seenB.x), $($seenB.z)) 実際=($($pb.x), $($pb.z))"
   Assert-That '親の移動が参加者の画面に届く' ([Math]::Abs($seenA.x - $pa.x) + [Math]::Abs($seenA.z - $pa.z) -lt 0.5)
+
+  # 連射の拡散: 参加者が誰もいない方へ撃ち続ける。弾道は両方の画面で同じで、参加者の画面に出ている輪の中に収まる
+  $fromA = Invoke-Js $a 'window.__debug.events.length'; $fromB = Invoke-Js $b 'window.__debug.events.length'
+  Invoke-Js $b "(() => { window.__debug.aim(0.5, 0.4); window.__ring = 0; const watch = () => { window.__ring = Math.max(window.__ring, window.__debug.state().spread); if (!window.__ringDone) requestAnimationFrame(watch); }; watch(); return 1; })()" | Out-Null
+  Send-Mouse $b 'mousePressed' 640 360; Start-Sleep -Milliseconds 1700
+  Save-Shot $b '11-spread'
+  $ring = Invoke-Js $b "document.querySelector('#spread').getBoundingClientRect().width"
+  Send-Mouse $b 'mouseReleased' 640 360; Start-Sleep -Milliseconds 300
+  $shotsOf = { param($page, $from) Invoke-Js $page "JSON.stringify(window.__debug.events.slice($from).filter(e => e.type === 'shot' && e.by === $idB).map(e => [e.from, e.to]))" }
+  $pathA = & $shotsOf $a $fromA; $pathB = & $shotsOf $b $fromB
+  $spread = Invoke-Js $b @"
+(async () => {
+  window.__ringDone = true;
+  const { lookDir } = await import('./js/core/physics.js'), l = lookDir(0.5, 0.4);
+  const off = ($pathB).map(([from, to]) => { const v = to.map((n, i) => n - from[i]), d = Math.hypot(...v); return Math.acos(Math.min(1, v.reduce((s, n, i) => s + n * l[i], 0) / d)); });
+  return { count: off.length, first: off[0], max: Math.max(...off), ring: window.__ring };
+})()
+"@
+  Assert-That '参加者が撃ち続けると散り、弾道が両方の画面で同じ' ($pathA -eq $pathB -and $spread.count -ge 5 -and $spread.first -lt 1e-4 -and $spread.max -gt 0.005) "$($spread.count)発 最大のずれ=$([Math]::Round($spread.max, 4))"
+  Assert-That '散った弾が、参加者の画面の輪の中に収まる' ($ring -gt 20 -and $spread.max -le $spread.ring + 1e-4) "輪=$([Math]::Round($spread.ring, 4)) 幅=$([Math]::Round($ring))px"
+  Assert-That '撃つのをやめると輪が消える' (Wait-Js $b "window.__debug.state().spread === 0 && document.querySelector('#spread').style.opacity === '0'" 2)
+  Invoke-Hold $b 'KeyR' 100
+  if (-not (Wait-Js $b 'window.__debug.state().ammo === 12' 5)) { throw '参加者のリロードが終わりません' }
 
   # 参加者 -> 親
   Set-AimAt $b $idA; Invoke-Click $b

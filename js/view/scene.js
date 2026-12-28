@@ -140,6 +140,11 @@ export class Scene {
     this.tracers.push({ line, life: 0.1 });
   }
 
+  /** 視線からの角度(ラジアン)が、画面の中心から何ピクセルになるか。 */
+  angleToPixels(angle) {
+    return (Math.tan(angle) / Math.tan((this.camera.fov * Math.PI) / 360)) * (innerHeight / 2);
+  }
+
   render(eye, yaw, pitch, dt, { reloading, showGun }) {
     this.camera.position.set(eye[0], eye[1], eye[2]);
     this.camera.rotation.set(pitch, yaw, 0);
