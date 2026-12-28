@@ -821,17 +821,6 @@ try {
   Disable-PointerLock $a
   $s0 = Get-State $a
   Assert-That 'ボットが3体いる' (@($s0.latest.players | Where-Object bot).Count -eq 3)
-  # サーチ。遠い角に出ると誰にも届かないことがあるので、近くにボットが来るまで待ってから使う
-  $near = Wait-Js $a "(() => { const s = window.__debug.state(); return s.alive && s.latest.players.some(p => p.bot && p.alive && Math.hypot(p.x - s.body.x, p.y - s.body.y, p.z - s.body.z) < 22); })()" 30
-  Invoke-Hold $a 'KeyE' 60
-  $shown = Wait-Js $a "window.__debug.scan().shown > 0 && document.querySelector('#scan').classList.contains('waiting') && document.querySelector('#found').textContent.includes('見つけました')" 2
-  Save-Shot $a '13-scan'
-  Assert-That 'Eで近くのボットの影が出て、待ち時間が画面に出る' ($near -and $shown) (Invoke-Js $a "document.querySelector('#scan').textContent")
-  $from = Invoke-Js $a 'window.__debug.events.length'
-  Invoke-Hold $a 'KeyE' 60
-  Assert-That '影は3秒ほどで消え、待っている間のEは効かない' ((Wait-Js $a 'window.__debug.scan().shown === 0' 4) -and (Invoke-Js $a "window.__debug.scan().wait > 5 && !window.__debug.events.slice($from).some(e => e.type === 'scan')"))
-  if (-not (Wait-Js $a 'window.__debug.state().alive' 8)) { throw '復活しません' }
-  $s0 = Get-State $a
   Invoke-Hold $a 'KeyW' 700
   $s1 = Get-State $a
   Assert-That 'Wで前に進む' ([Math]::Abs($s1.body.x - $s0.body.x) + [Math]::Abs($s1.body.z - $s0.body.z) -gt 1)
@@ -881,6 +870,15 @@ try {
   Assert-That '自分が撃った弾で、狙ったボットの体力が減る' $damaged
   Assert-That 'ボットの弾で自分の体力が減る' (Wait-Js $a '(() => { const s = window.__debug.state(); return s.hp < 100 || s.latest.players.find(p => p.id === s.myId).deaths > 0; })()' 45)
   Save-Shot $a '2-solo'
+  # サーチ。ボットに撃たれながら待つので、倒れても困らない最後に試す。遠い角に出ると誰にも届かないことがあるので、近くにボットが来るまで待ってから使う
+  $near = Wait-Js $a "(() => { const s = window.__debug.state(); return s.alive && s.hp > 50 && s.latest.players.some(p => p.bot && p.alive && Math.hypot(p.x - s.body.x, p.y - s.body.y, p.z - s.body.z) < 22); })()" 30
+  Invoke-Hold $a 'KeyE' 60
+  $shown = Wait-Js $a "window.__debug.scan().shown > 0 && document.querySelector('#scan').classList.contains('waiting') && document.querySelector('#found').textContent.includes('見つけました')" 2
+  Save-Shot $a '13-scan'
+  Assert-That 'Eで近くのボットの影が出て、待ち時間が画面に出る' ($near -and $shown) (Invoke-Js $a "document.querySelector('#scan').textContent")
+  $from = Invoke-Js $a 'window.__debug.events.length'
+  Invoke-Hold $a 'KeyE' 60
+  Assert-That '影は3秒ほどで消え、待っている間のEは効かない' ((Wait-Js $a 'window.__debug.scan().shown === 0' 4) -and (Invoke-Js $a "window.__debug.scan().wait > 5 && !window.__debug.events.slice($from).some(e => e.type === 'scan')"))
   Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'
   if (Invoke-Js $a "document.querySelector('#pause').hidden") { Invoke-Js $a 'document.exitPointerLock()' | Out-Null }
   Assert-That 'Escでメニューが出る' (Wait-Js $a "!document.querySelector('#pause').hidden" 3)
