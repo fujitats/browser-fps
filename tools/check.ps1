@@ -355,17 +355,23 @@ try {
   let cancelled = true; run(m, 0.8, { crouch: true }, (m) => { cancelled &&= !m.sliding; });
   m = run(start(), 0.1, {}); run(m, 0.1, { jump: true }); const x2 = m.x; run(m, 0.2, { sprint: true });
   out.airCancel = cancelled && near(m.x - x2, 1.2) && !m.onGround;
-  // 壁に当たった滑り。北(-z)の外壁へ、正面・45度・浅い角度で滑る
-  const crash = (degrees) => {
-    const yaw = -Math.PI / 2 + (degrees * Math.PI) / 180;
-    const m = { x: -15, y: 0, z: degrees < 20 ? -21.4 : -19.5, ...newMotion(), sprinting: true };
+  // 壁に当たった滑り。北(-z)の外壁か西(-x)の外壁へ、壁との角度を決めて滑る
+  const crash = (degrees, axis = 'z') => {
+    const angle = (degrees * Math.PI) / 180, near = degrees < 45 ? -21.4 : -19.5;
+    const yaw = axis === 'z' ? -Math.PI / 2 + angle : Math.PI - angle;
+    const m = { x: axis === 'z' ? -15 : near, y: 0, z: axis === 'z' ? near : -15, ...newMotion(), sprinting: true };
     let touched = -1, after = 0;
-    run(m, 1.2, { yaw, sprint: true, crouch: true }, (m, i) => { if (touched < 0 && m.z < -21.59) touched = i; else if (touched >= 0 && m.sliding) after++; });
+    run(m, 1.2, { yaw, sprint: true, crouch: true }, (m, i) => { if (touched < 0 && m[axis] < -21.59) touched = i; else if (touched >= 0 && m.sliding) after++; });
     return { touched: touched >= 0, after };
   };
   const front = crash(90), diagonal = crash(45), graze = crash(10);
   out.crash = front.touched && front.after === 0 && diagonal.touched && diagonal.after === 0;
   out.graze = graze.touched && graze.after > 20;
+  // 境目。30度ちょうどは終わり、直前は続く。どちらの向きの壁でも同じ
+  out.crashEdge = ['z', 'x'].every((axis) => {
+    const exact = crash(30, axis), below = crash(29.9, axis);
+    return exact.touched && exact.after === 0 && below.touched && below.after > 20;
+  });
   // 滑っている途中のジャンプ
   m = run(start(), 0.3, { sprint: true }); run(m, 0.2, { sprint: true, crouch: true }); run(m, 0.1, { sprint: true, jump: true });
   out.slideJump = !m.sliding && m.y > 0.3 && m.sprinting;
@@ -409,7 +415,7 @@ try {
     speeds = '歩き6・ダッシュ9・しゃがみ3の速さ'; forwardOnly = '横だけの移動ではダッシュしない'; slide = 'ダッシュ中は滑り出し、減速して終わり、しゃがみになる'; standAfter = '離すと立ち上がる'; crouchOnly = 'ダッシュしていなければ滑らない'
     noSpam = '連打しても走るより速くならない'; air = '空中では勢いを保ち、着地で滑り出す'; slideJump = '滑っている途中で跳べる'; ceiling = '低い天井の下では立てず跳べず、出たら立つ'; slideUnder = '天井の下では離しても滑り続ける'
     airShift = '空中でShiftを離しても、勢いと着地の滑りが残る'; airCancel = '空中で前進を離すと滑らず、空中でダッシュは始まらない'
-    crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; headMatches = '見た目の頭と頭の当たり判定が、どの姿勢でも合う'
+    crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; crashEdge = '壁に30度ちょうどで終わり、29.9度では続く(両方の軸)'; headMatches = '見た目の頭と頭の当たり判定が、どの姿勢でも合う'
   }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
 
@@ -689,6 +695,7 @@ try {
   Invoke-Click $a '#create'
   Assert-That '部屋を作れる' (Wait-Js $a "!document.querySelector('#invite').hidden && !!window.__debug.state()" 45) (Invoke-Js $a "document.querySelector('#status').textContent")
   $code = Invoke-Js $a "document.querySelector('#inviteCode').textContent"
+  if (-not $code) { throw '部屋を作れないので中断します(公開サーバーが混んでいるか、短時間に何度も確認して制限された可能性があります)' }
   # 満員: 親を含めて6人まで
   $extra = @()
   for ($i = 1; $i -le 5; $i++) {

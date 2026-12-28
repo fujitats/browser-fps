@@ -3,6 +3,9 @@
 import { RULES } from './rules.js';
 import { fits, stepBody } from './physics.js';
 
+// 壁に30度で当たったときの、壁へ向かう成分。ちょうど30度が丸め誤差で漏れないよう、わずかに緩める
+const CRASH = Math.sin(Math.PI / 6) - 1e-6;
+
 export const newMotion = () => ({
   vy: 0, onGround: true,
   crouch: 0, // 0 = 立っている、1 = しゃがみきっている
@@ -61,7 +64,7 @@ export function stepPlayer(body, input, dt) {
   if (body.sliding) {
     body.slideSpeed -= RULES.slideFriction * dt;
     // 壁に30度以上の角度で当たったら終わる。もっと浅い角度でこすったときは、壁に沿って滑り続ける
-    const crashed = (hit.x && Math.abs(body.slideX) >= 0.5) || (hit.z && Math.abs(body.slideZ) >= 0.5);
+    const crashed = (hit.x && Math.abs(body.slideX) >= CRASH) || (hit.z && Math.abs(body.slideZ) >= CRASH);
     if (body.slideSpeed <= RULES.crouchSpeed || crashed) body.sliding = false;
   }
 }
