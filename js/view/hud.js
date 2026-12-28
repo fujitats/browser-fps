@@ -11,6 +11,8 @@ export class Hud {
     this.hurt = 0;
     this.scoreKey = '';
     $('feed').replaceChildren();
+    $('kills').replaceChildren();
+    $('killer').replaceChildren();
     $('notice').textContent = '';
   }
 
@@ -29,6 +31,19 @@ export class Hud {
     while ($('feed').children.length > 5) $('feed').firstChild.remove();
     setTimeout(() => li.remove(), 6000);
   }
+
+  /** 自分が倒した相手。新しいものを下に足し、3人まで積む。 */
+  killed(name) {
+    const li = document.createElement('li'), b = document.createElement('b');
+    b.textContent = name;
+    li.append(b, ' を撃破');
+    li.onanimationend = () => li.remove();
+    $('kills').append(li);
+    while ($('kills').children.length > 3) $('kills').firstChild.remove();
+  }
+
+  /** 自分を倒した相手。復活を待つ間の表示に出る。 */
+  killedBy(name) { $('killer').textContent = name; }
 
   flashHit(head, amount) { this.hit = 1; $('hitAmount').textContent = amount; $('hitmarker').style.color = head ? '#ff7a5c' : '#fff'; }
   flashHurt() { this.hurt = 1; }

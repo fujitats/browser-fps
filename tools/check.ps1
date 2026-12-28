@@ -146,6 +146,24 @@ function Disable-PointerLock($page) {
   if (Invoke-Js $page "!document.querySelector('#pause').hidden && !!window.__debug.state()") { Invoke-Click $page '#resume' }
 }
 
+# 画面に出た「倒した相手」「倒された相手」と、届いた撃破の知らせを、この後の分だけ並べて残す
+function Watch-Kills($page) {
+  Invoke-Js $page @'
+(() => {
+  const el = (id) => document.getElementById(id), seen = window.__kills = { from: window.__debug.events.length, killed: [], by: [] };
+  new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) seen.killed.push(n.textContent); }).observe(el('kills'), { childList: true });
+  new MutationObserver(() => { if (!el('dead').hidden) seen.by.push(el('dead').textContent); }).observe(el('dead'), { attributes: true, attributeFilter: ['hidden'] });
+  // 知らせのうち自分に関わるものから、出るはずの文字を作って比べる。復活までの秒数は毎コマ変わるので比べない
+  window.__killsMatch = () => {
+    const me = window.__debug.state().myId, kills = window.__debug.events.slice(seen.from).filter((e) => e.type === 'kill');
+    const killed = kills.filter((e) => e.by === me).map((e) => `${e.targetName} を撃破`), by = kills.filter((e) => e.target === me).map((e) => `${e.byName} に倒されました。`);
+    return { ok: killed.join() === seen.killed.join() && by.length === seen.by.length && by.every((t, i) => seen.by[i].startsWith(t)), killed: killed.length, by: by.length, text: [...seen.killed, ...seen.by].join(' / ') };
+  };
+  return 1;
+})()
+'@ | Out-Null
+}
+
 function Get-State($page) { Invoke-Js $page 'window.__debug.state()' }
 
 function Send-Mouse($page, [string]$type, $x, $y, [string]$button = 'left') {
@@ -617,6 +635,20 @@ try {
   $s = Get-State $a
   Assert-That '覗いて撃つと12発を1発にまとめ、専用の音が鳴る' ($fired -eq '[[true,12]]' -and $s.ammo -eq 0 -and $s.reloading -and (Invoke-Js $a "window.__heard.join()") -eq 'heavyShot') $fired
   Send-Mouse $a 'mouseReleased' 640 360 'right'
+  # 続けて4人倒したとき: 新しい3人が下に積まれ、スコープの文字・体力・弾数に重ならず、しばらくで消える
+  $stack = Invoke-Js $a @'
+(async () => {
+  const { Hud } = await import('./js/view/hud.js'), hud = new Hud();
+  document.querySelector('#scope').hidden = false;
+  for (const name of ['1人目', '<i>2</i>', 'ながいなまえのプレイヤー', '4人目']) hud.killed(name);
+  const rect = (s) => document.querySelector(s).getBoundingClientRect(), k = rect('#kills');
+  const apart = ['#crosshair', '#scopeText', '#health', '#ammo', '#blink'].every((s) => { const r = rect(s); return r.right <= k.left || r.left >= k.right || r.bottom <= k.top || r.top >= k.bottom; });
+  return { text: [...document.querySelectorAll('#kills li')].map((li) => li.textContent).join(), apart, center: Math.abs((k.left + k.right) / 2 - innerWidth / 2) < 1 && k.top > innerHeight * 0.8 };
+})()
+'@
+  Save-Shot $a '13-kills'
+  Assert-That '続けて倒すと、名前が中央の下に3人まで積まれ、ほかの表示に重ならない' ($stack.text -eq '<i>2</i> を撃破,ながいなまえのプレイヤー を撃破,4人目 を撃破' -and $stack.apart -and $stack.center) $stack.text
+  Assert-That '倒した相手の名前は、しばらくで消える' (Wait-Js $a "document.querySelector('#kills').children.length === 0" 5)
   Assert-That '右クリックを離すと戻る' (Wait-Js $a "window.__debug.state().fov > 74 && document.querySelector('#scope').hidden" 2)
   # 連射の直後に覗いて戻す。視野が変わる途中のどのコマでも、輪の幅がそのコマの視野に合う
   if (-not (Wait-Js $a 'window.__debug.state().ammo === 12' 4)) { throw 'リロードが終わりません' }
@@ -721,8 +753,7 @@ try {
 })()
 '@ 10
   $damaged = $false; $end = (Get-Date).AddSeconds(45)
-  while (-not $damaged -and (Get-Date) -lt $end) {
-    $target = Invoke-Js $a @'
+  $findBot = @'
 (() => {
   const s = window.__debug.state(); if (!s.alive) return 0;
   const eye = [s.body.x, s.body.y + 1.6, s.body.z];
@@ -734,6 +765,8 @@ try {
   return 0;
 })()
 '@
+  while (-not $damaged -and (Get-Date) -lt $end) {
+    $target = Invoke-Js $a $findBot
     if ($target) {
       # ボット同士の命中を数えないよう、この射撃の後に「自分」が「狙ったボット」へ当てた知らせだけを見る
       $from = Invoke-Js $a 'window.__debug.events.length'
@@ -746,6 +779,21 @@ try {
   Assert-That '自分が撃った弾で、狙ったボットの体力が減る' $damaged
   Assert-That 'ボットの弾で自分の体力が減る' (Wait-Js $a '(() => { const s = window.__debug.state(); return s.hp < 100 || s.latest.players.find(p => p.id === s.myId).deaths > 0; })()' 45)
   Save-Shot $a '2-solo'
+
+  # スコープの一発でボットを倒し、ボットにも倒されるまで続け、出た名前を撃破の知らせと比べる
+  Watch-Kills $a
+  $end = (Get-Date).AddSeconds(90)
+  do {
+    $target = Invoke-Js $a $findBot
+    if ($target -and (Get-State $a).ammo -eq 12) {
+      Send-Mouse $a 'mousePressed' 640 360 'right'; Set-AimAt $a $target; Invoke-Click $a; Send-Mouse $a 'mouseReleased' 640 360 'right'
+    }
+    Start-Sleep -Milliseconds 50
+    $kills = Invoke-Js $a 'window.__killsMatch()'
+  } while (($kills.killed -eq 0 -or $kills.by -eq 0) -and (Get-Date) -lt $end)
+  Wait-Frame $a
+  $kills = Invoke-Js $a 'window.__killsMatch()'
+  Assert-That '倒したボットと、自分を倒したボットの名前が、撃破の記録どおりに出る' ($kills.ok -and $kills.killed -gt 0 -and $kills.by -gt 0) $kills.text
   Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'
   if (Invoke-Js $a "document.querySelector('#pause').hidden") { Invoke-Js $a 'document.exitPointerLock()' | Out-Null }
   Assert-That 'Escでメニューが出る' (Wait-Js $a "!document.querySelector('#pause').hidden" 3)
@@ -757,6 +805,7 @@ try {
   Write-Host '--- オンライン対戦 ---'
   Open-Game $a
   Disable-PointerLock $a
+  Invoke-Js $a "document.querySelector('#name').value = 'おや'; 1" | Out-Null
   Invoke-Click $a '#create'
   Assert-That '部屋を作れる' (Wait-Js $a "!document.querySelector('#pause').hidden && !document.querySelector('#invite').hidden" 30) (Invoke-Js $a "document.querySelector('#status').textContent")
   $code = Invoke-Js $a "document.querySelector('#inviteCode').textContent"
@@ -766,6 +815,7 @@ try {
   Invoke-Click $a '#resume'
   Open-Game $b "?debug=1&room=$code"
   Disable-PointerLock $b
+  Invoke-Js $b "document.querySelector('#name').value = 'さんか'; 1" | Out-Null
   Invoke-Click $b '#join'
   Assert-That 'URLから部屋に入れる' (Wait-Js $b '!!window.__debug.state()?.latest' 40) (Invoke-Js $b "document.querySelector('#status').textContent")
   if (-not (Invoke-Js $b '!!window.__debug.state()')) { throw '参加できないので中断します' }
@@ -814,6 +864,7 @@ try {
   $hpAonB = ((Get-State $b).latest.players | Where-Object id -eq $idA).hp
   Assert-That '体力が両画面で一致' ($hpA -eq $hpAonB) "親=$hpA 参加者の画面=$hpAonB"
   # 親 -> 参加者(倒すまで)
+  Watch-Kills $a; Watch-Kills $b
   for ($i = 0; $i -lt 8 -and (Get-State $b).alive; $i++) { Set-AimAt $a $idB; Invoke-Click $a; Start-Sleep -Milliseconds 300 }
   Assert-That '親が参加者を倒せる' (-not (Get-State $b).alive)
   Save-Shot $b '4-guest-dead'
@@ -890,6 +941,10 @@ try {
   $from = Invoke-Js $a 'window.__debug.events.length'
   Send-Mouse $b 'mousePressed' 640 360 'right'; Set-AimAt $b $idA; Invoke-Click $b; Send-Mouse $b 'mouseReleased' 640 360 'right'
   Assert-That '参加者のスコープの一発が、合算した威力で親に当たる' (Wait-Js $a "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.by === $idB && e.target === $idA && e.amount >= 290) && window.__heard.length === 1 && !window.__debug.state().alive" 3)
+  Wait-Frame $a; Wait-Frame $b
+  Save-Shot $a '14-host-dead'; Save-Shot $b '15-guest-kill'
+  $killsA = Invoke-Js $a 'window.__killsMatch()'; $killsB = Invoke-Js $b 'window.__killsMatch()'
+  Assert-That '倒した相手と倒された相手の名前が、親にも参加者にも正しく出る' ($killsA.ok -and $killsB.ok -and $killsA.text -like '*さんか を撃破*さんか に倒されました。*' -and $killsB.text -like '*おや を撃破*おや に倒されました。*') "親=$($killsA.text) 参加者=$($killsB.text)"
   if (-not (Wait-Js $a 'window.__debug.state().alive' 8)) { throw '親が復活しません' }
   Move-ToFrontSide $a -6
 
