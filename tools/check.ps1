@@ -398,7 +398,22 @@ try {
   m = up(); let bz = m.z; bx = m.x; run(m, 0.15, { forward: 0, side: 1, jump: true }); const sideways = near(Math.abs(m.z - bz), 3.6, 0.3) && near(m.x, bx, 0.2);
   m = start(); m.x = -10; run(m, 0.3, { forward: 0, jump: true }); const holding = near(m.x, -10, 0.01); // 押しっぱなしでは出ない
   out.blink = ahead && once && sideways && holding;
-  m = up(); run(m, 3, { forward: 0 }); run(m, 0.1, { forward: 0, jump: true }); run(m, 0.05, { forward: 0 }); bx = m.x; run(m, 0.15, { forward: 0, jump: true }); out.blinkAgain = m.x - bx > 3;
+  // 同じ体で続けて試す: 1回目は出る、1.9秒後は出ない、2.1秒後はまた出る
+  const press = (m) => { const x = m.x; run(m, 0.05, { forward: 0, jump: true }); run(m, 0.15, { forward: 0 }); return m.x - x; };
+  m = up(); const first = press(m); run(m, 1.55, { forward: 0 }); run(m, 0.1, { forward: 0, jump: true }); run(m, 0.05, { forward: 0 });
+  const early = press(m), flying = !m.onGround, second = press(m); out.blinkAgain = near(first, 3.6, 0.01) && early === 0 && flying && near(second, 3.6, 0.01);
+  // 更新の間隔が違っても、進む距離と終わり方は同じ。終わった後は歩きの速さに戻る
+  const step = (m, dt, keys) => stepPlayer(m, { forward: 0, side: 0, yaw: -Math.PI / 2, jump: false, sprint: false, crouch: false, ...keys }, dt);
+  out.blinkSteps = [[1 / 60], [0.016], [0.0165], [0.005], [0.001], [1 / 60, 0.0004, 0.011]].every((steps) => [0, 1].every((forward) => {
+    const m = up(), x = m.x; let t = 0;
+    for (let i = 0; t < 0.2; i++) { const dt = steps[i % steps.length]; step(m, dt, { forward, jump: true }); t += dt; }
+    return near(m.x - x, 3.6 + forward * RULES.walkSpeed * (t - RULES.blinkTime), 0.001) && m.blinkLeft === 0;
+  }));
+  // 内側の遮蔽物・塔・高い木箱に向けても、手前の面で止まる。[x, z, 向き, 止まる軸, 止まる位置]
+  out.blinkBlocks = [[2, -12.5, Math.PI, 'z', -10.9], [-12.5, 0, -Math.PI / 2, 'x', -10.9], [0, 4, 0, 'z', 2.4], [-16.5, -13, -Math.PI / 2, 'x', -14.9]].every(([x, z, yaw, axis, stop]) => {
+    const m = { ...start(), x, z }; run(m, 0.1, { forward: 0, yaw, jump: true }); run(m, 0.05, { forward: 0, yaw });
+    const y = m.y; run(m, 0.2, { forward: 0, yaw, jump: true }); return y > 0.5 && m.blinkWait > 0 && near(m[axis], stop, 0.001);
+  });
   m = { ...start(), x: 19.5 }; run(m, 0.1, { forward: 0, jump: true }); run(m, 0.05, { forward: 0 }); run(m, 0.3, { forward: 0, jump: true }); out.blinkWall = m.x < 21.61 && m.x > 21.5;
 
   // 距離減衰
@@ -447,7 +462,7 @@ try {
     speeds = '歩き6・ダッシュ9・しゃがみ3の速さ'; forwardOnly = '横だけの移動ではダッシュしない'; slide = 'ダッシュ中は滑り出し、減速して終わり、しゃがみになる'; standAfter = '離すと立ち上がる'; crouchOnly = 'ダッシュしていなければ滑らない'
     noSpam = '連打しても走るより速くならない'; air = '空中では勢いを保ち、着地で滑り出す'; slideJump = '滑っている途中で跳べる'; ceiling = '低い天井の下では立てず跳べず、出たら立つ'; slideUnder = '天井の下では離しても滑り続ける'
     airShift = '空中でShiftを離しても、勢いと着地の滑りが残る'; airCancel = '空中で前進を離すと滑らず、空中でダッシュは始まらない'
-    crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; crashEdge = '壁に30度ちょうどで終わり、29.9度では続く(両方の軸)'; blink = '空中でスペースを押し直すと、移動の向きか正面へ一瞬加速する'; blinkAgain = '間を空ければまたブリンクできる'; blinkWall = 'ブリンクで壁を抜けない'
+    crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; crashEdge = '壁に30度ちょうどで終わり、29.9度では続く(両方の軸)'; blink = '空中でスペースを押し直すと、移動の向きか正面へ一瞬加速する'; blinkAgain = '同じ体で、2秒たつまではブリンクできず、過ぎればまたできる'; blinkSteps = '更新の間隔が変わっても、ブリンクの距離と終わり方は同じ'; blinkBlocks = '内側の壁や塔や木箱もブリンクで抜けない'; blinkWall = 'ブリンクで壁を抜けない'
     falloff = '遠いほど威力が下がる'; scoped = 'スコープの一発は残弾の威力を合わせ、弾を使い切る'
     headMatches = '見た目の頭と頭の当たり判定が、どの姿勢でも合う'
   }
@@ -518,6 +533,7 @@ try {
   Invoke-Hold $a 'Space' 80; Start-Sleep -Milliseconds 80; Invoke-Hold $a 'Space' 80; Start-Sleep -Milliseconds 200
   $s = Get-State $a
   Assert-That '空中のスペースでブリンクする' ($s.body.x - $x0 -gt 3 -and (Invoke-Js $a "window.__heard.includes('blink')")) "移動=$([Math]::Round($s.body.x - $x0, 1))m"
+  Assert-That 'ブリンクの後は視野が元に戻る' (Wait-Js $a 'window.__debug.state().body.blinkLeft === 0 && Math.abs(window.__debug.state().fov - 75) < 0.1' 2)
 
   # Ctrl+W: 画面なしの Edge でも本当にタブを閉じようとする。確認が出て、キャンセルすれば続けられる
   Send-Key $a 'ControlLeft' 'keyDown' 2
@@ -542,6 +558,14 @@ try {
 
   }
   if ($Part -eq 'solo') {
+  Write-Host '--- 確認用のボット数の指定 ---'
+  foreach ($case in @(@('0', 0), @('50', 3), @('-1', 3))) {
+    Open-Game $a "?debug=1&bots=$($case[0])"
+    Invoke-Click $a '#solo'
+    $ready = Wait-Js $a '!!window.__debug.state()?.latest'
+    $count = Invoke-Js $a 'window.__debug.state().latest.players.filter(p => p.bot).length'
+    Assert-That "bots=$($case[0]) ならボットは$($case[1])体" ($ready -and $count -eq $case[1]) "${count}体"
+  }
   Write-Host '--- 1人で遊ぶ ---'
   Open-Game $a
   Save-Shot $a '1-title'

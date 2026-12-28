@@ -172,8 +172,8 @@ document.addEventListener('fullscreenchange', () => {
 
 const playing = () => game && $('pause').hidden;
 
-// 自動確認では ?debug=1&bots=0 で、ボットのいない1人用にできる
-const soloBots = params.has('debug') && params.has('bots') ? Number(params.get('bots')) : RULES.soloBots;
+// 自動確認では ?debug=1&bots=0 で、ボットのいない1人用にできる。0 以外の値は使わない
+const soloBots = params.has('debug') && params.get('bots') === '0' ? 0 : RULES.soloBots;
 $('solo').onclick = () => start(() => createHostSession({ name: $('name').value, bots: soloBots, online: false }), '準備しています…');
 $('create').onclick = () => start(() => createHostSession({ name: $('name').value, bots: $('withBots').checked ? RULES.roomBots : 0, online: true }), '部屋を作っています…');
 $('join').onclick = () => {

@@ -61,17 +61,19 @@ export function stepPlayer(body, input, dt) {
   else body.sprinting = body.sprinting && forward > 0; // 勢いは踏み切ったときに決まり、前進を押していれば着地まで続く
 
   let vx, vz;
-  if (body.blinkLeft > 1e-6) { // 丸め誤差で1回余分に進まないようにする
-    body.blinkLeft = Math.max(0, body.blinkLeft - dt);
-    vx = body.blinkX * RULES.blinkSpeed;
-    vz = body.blinkZ * RULES.blinkSpeed;
-  } else if (body.sliding) {
+  if (body.sliding) {
     vx = body.slideX * body.slideSpeed;
     vz = body.slideZ * body.slideSpeed;
   } else {
     const speed = body.sprinting ? RULES.sprintSpeed : low && body.onGround && !jump ? RULES.crouchSpeed : RULES.walkSpeed;
     vx = wishX * speed;
     vz = wishZ * speed;
+  }
+  if (body.blinkLeft > 0) { // 加速は残り時間の分だけ。更新の間隔が変わっても、進む距離は同じになる
+    const share = Math.min(1, body.blinkLeft / dt);
+    vx += (body.blinkX * RULES.blinkSpeed - vx) * share;
+    vz += (body.blinkZ * RULES.blinkSpeed - vz) * share;
+    body.blinkLeft = body.blinkLeft - dt > 1e-6 ? body.blinkLeft - dt : 0; // 丸め誤差のかすかな残りは消す
   }
 
   const change = dt / RULES.crouchTime;
