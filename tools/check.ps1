@@ -117,7 +117,10 @@ function Wait-Js($page, [string]$expression, [int]$seconds = 20) {
   $false
 }
 
-function Open-Game($page, [string]$query = '?debug=1') {
+# -public を付けると PeerJS の公開サーバーを使う。付けなければこのPCの中の接続サーバーを使う
+function Open-Game($page, [string]$query = '?debug=1', [switch]$public) {
+  if (-not $public) { $query += "&signal=$($Port + 500)" }
+  Invoke-Js $page 'window.__booted = false; 1' | Out-Null # 移動が終わる前に、古いページを「起動済み」と見ないようにする
   Send-Cdp $page 'Page.navigate' @{ url = "$base$query" } | Out-Null
   if (-not (Wait-Js $page 'window.__booted === true')) { throw "ページが起動しません ($($page.label))" }
 }
@@ -132,8 +135,8 @@ function Disable-PointerLock($page) {
 
 function Get-State($page) { Invoke-Js $page 'window.__debug.state()' }
 
-function Send-Mouse($page, [string]$type, $x, $y) {
-  Send-Cdp $page 'Input.dispatchMouseEvent' @{ type = $type; x = $x; y = $y; button = 'left'; clickCount = 1 } | Out-Null
+function Send-Mouse($page, [string]$type, $x, $y, [string]$button = 'left') {
+  Send-Cdp $page 'Input.dispatchMouseEvent' @{ type = $type; x = $x; y = $y; button = $button; clickCount = 1 } | Out-Null
 }
 
 function Invoke-Click($page, [string]$selector = '#view') {
@@ -203,9 +206,10 @@ function Set-AimAt($page, [int]$targetId, [double]$height = 0.9) {
   Invoke-Js $page "(() => { const s = window.__debug.state(); const t = s.shown.find(p => p.id === $targetId); const dx = t.x - s.body.x, dz = t.z - s.body.z; window.__debug.aim(Math.atan2(-dx, -dz), Math.atan2(t.y + $height - (s.body.y + 1.6), Math.hypot(dx, dz))); })()" | Out-Null
 }
 
-$server = $null; $edgeA = $null; $edgeB = $null
+$server = $null; $signal = $null; $edgeA = $null; $edgeB = $null
 try {
   $server = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\serve.ps1`" -Port $Port"
+  if ($Part -in 'online', 'room', 'relay') { $signal = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\signal.ps1`" -Port $($Port + 500)" }
   for ($i = 0; $i -lt 50; $i++) { try { Invoke-WebRequest $base -UseBasicParsing | Out-Null; break } catch { Start-Sleep -Milliseconds 200 } }
   $edgeA = Start-Edge ($Port + 1000) 'a'
   $a = New-Page $edgeA 'A'
@@ -270,7 +274,7 @@ try {
   // 倒される前の入力が復活の後に届いても、何も変わらない
   ({ w, a, b } = setup());
   const old = { ...level, x: -5, y: 0, z: -18, crouch: 0, sliding: false, life: a.life };
-  w.damage(b, a, true); w.damage(b, a, true);
+  w.damage(b, a, true, 50); w.damage(b, a, true, 50);
   for (let i = 0; i < 200; i++) w.update(1 / 60);
   Object.assign(a, { x: -5, z: -18 }); w.update(0.2);
   const fresh = { ...old, life: a.life };
@@ -280,7 +284,7 @@ try {
   out.oldLife = a.life === old.life + 1 && !fired && a.weapon.ammo === 11 && !a.weapon.reloading && b.hp === 100;
   w.shootFrom(a.id, { ...fresh, viewTime: w.time }); w.reload(a.id, fresh.life);
   out.newLife = b.hp === 75 && a.weapon.ammo === 10 && a.weapon.reloading;
-  const pose = { x: 1, y: 0, z: 1, yaw: 0, pitch: 0, crouch: 0, sliding: false, viewTime: 1 };
+  const pose = { x: 1, y: 0, z: 1, yaw: 0, pitch: 0, crouch: 0, sliding: false, viewTime: 1, scoped: false };
   out.needLife = parseGuestMessage({ type: 'fire', ...pose }) === null && parseGuestMessage({ type: 'reload' }) === null
     && parseGuestMessage({ type: 'fire', ...pose, life: 1, x: 999 }) === null
     && parseGuestMessage({ type: 'fire', ...pose, life: 1 })?.life === 1 && parseGuestMessage({ type: 'reload', life: 1 })?.life === 1;
@@ -312,7 +316,7 @@ try {
     for (let i = 0; i < 1200 && p.hp === 100; i++) { w.update(1 / 60); aimed ??= bot.brain.targetId && bot.pitch; }
     return { hit: p.hp < 100, aimed, dist: Math.hypot(px - bx, pz - bz) };
   };
-  const open = botShoots(5, -18, -5, -18), peek = botShoots(8, 17, 8, 5);
+  const open = botShoots(5, -18, -5, -18), peek = botShoots(8, 17, 8, 8);
   const aimY = (r) => 1.6 + Math.tan(r.aimed) * r.dist;
   out.botLow = open.hit && Math.abs(aimY(open) - 0.5) < 0.1;
   out.botPeek = Math.abs(aimY(peek) - 1.0) < 0.1;
@@ -386,6 +390,49 @@ try {
   run(m, 1.2, {}, (m) => { through ||= m.sliding && m.x > -13; }); out.slideUnder = through;
   BOXES.splice(BOXES.indexOf(roof), 1);
 
+  // ブリンク
+  const { RULES, Weapon, bulletDamage } = await import('./js/core/rules.js');
+  const up = (keys = {}) => { const m = { ...start(), x: -10 }; run(m, 0.1, { forward: 0, jump: true }); run(m, 0.05, { forward: 0, ...keys }); return m; };
+  m = up(); let bx = m.x; run(m, 0.15, { forward: 0, jump: true }); const ahead = near(m.x - bx, 3.6, 0.3) && !m.onGround;
+  bx = m.x; run(m, 0.05, { forward: 0 }); run(m, 0.05, { forward: 0, jump: true }); const once = near(m.x, bx, 0.01);
+  m = up(); let bz = m.z; bx = m.x; run(m, 0.15, { forward: 0, side: 1, jump: true }); const sideways = near(Math.abs(m.z - bz), 3.6, 0.3) && near(m.x, bx, 0.2);
+  m = start(); m.x = -10; run(m, 0.3, { forward: 0, jump: true }); const holding = near(m.x, -10, 0.01); // 押しっぱなしでは出ない
+  out.blink = ahead && once && sideways && holding;
+  // 同じ体で続けて試す: 1回目は出る、1.9秒後は出ない、2.1秒後はまた出る
+  const press = (m) => { const x = m.x; run(m, 0.05, { forward: 0, jump: true }); run(m, 0.15, { forward: 0 }); return m.x - x; };
+  m = up(); const first = press(m); run(m, 1.55, { forward: 0 }); run(m, 0.1, { forward: 0, jump: true }); run(m, 0.05, { forward: 0 });
+  const early = press(m), flying = !m.onGround, second = press(m); out.blinkAgain = near(first, 3.6, 0.01) && early === 0 && flying && near(second, 3.6, 0.01);
+  // 更新の間隔が違っても、進む距離と終わり方は同じ。終わった後は歩きの速さに戻る
+  const step = (m, dt, keys) => stepPlayer(m, { forward: 0, side: 0, yaw: -Math.PI / 2, jump: false, sprint: false, crouch: false, ...keys }, dt);
+  out.blinkSteps = [[1 / 60], [0.016], [0.0165], [0.005], [0.001], [1 / 60, 0.0004, 0.011]].every((steps) => [0, 1].every((forward) => {
+    const m = up(), x = m.x; let t = 0;
+    for (let i = 0; t < 0.2; i++) { const dt = steps[i % steps.length]; step(m, dt, { forward, jump: true }); t += dt; }
+    return near(m.x - x, 3.6 + forward * RULES.walkSpeed * (t - RULES.blinkTime), 0.001) && m.blinkLeft === 0;
+  }));
+  // 内側の遮蔽物・塔・高い木箱に向けても、手前の面で止まる。[x, z, 向き, 止まる軸, 止まる位置]
+  out.blinkBlocks = [[2, -12.5, Math.PI, 'z', -10.9], [-12.5, 0, -Math.PI / 2, 'x', -10.9], [0, 4, 0, 'z', 2.4], [-16.5, -13, -Math.PI / 2, 'x', -14.9]].every(([x, z, yaw, axis, stop]) => {
+    const m = { ...start(), x, z }; run(m, 0.1, { forward: 0, yaw, jump: true }); run(m, 0.05, { forward: 0, yaw });
+    const y = m.y; run(m, 0.2, { forward: 0, yaw, jump: true }); return y > 0.5 && m.blinkWait > 0 && near(m[axis], stop, 0.001);
+  });
+  m = { ...start(), x: 19.5 }; run(m, 0.1, { forward: 0, jump: true }); run(m, 0.05, { forward: 0 }); run(m, 0.3, { forward: 0, jump: true }); out.blinkWall = m.x < 21.61 && m.x > 21.5;
+
+  // 距離減衰
+  const falls = [0, 15, 27.5, 40, 90].map((d) => bulletDamage(false, d));
+  ({ w, a, b } = setup());
+  Object.assign(a, { x: -15 }); Object.assign(b, { x: 15 }); w.update(0.2);
+  w.fire(a.id, { yaw: -Math.PI / 2, pitch: Math.atan2(-0.7, 30) });
+  out.falloff = falls.join() === '25,25,18,10,10' && bulletDamage(true, 5) === 50 && b.hp === 100 - bulletDamage(false, 29.6);
+
+  // スコープの一発: 残弾の威力を合わせる。1発分の弾数だけでは撃てない
+  ({ w, a, b } = setup());
+  a.weapon.ammo = 3;
+  w.fire(a.id, { ...level, scoped: true });
+  const three = b.hp === 25 && a.weapon.ammo === 0, shotEvent = w.takeEvents().find((e) => e.type === 'shot');
+  w.update(0.3); const emptyShot = w.fire(a.id, { ...level, scoped: true });
+  ({ w, a, b } = setup()); w.fire(a.id, { ...level, scoped: true });
+  out.scoped = three && shotEvent.scoped && shotEvent.bullets === 3 && !emptyShot && !b.alive && w.takeEvents().find((e) => e.type === 'hit').amount === 300
+    && parseGuestMessage({ type: 'fire', ...pose, life: 1, scoped: 'yes' }) === null;
+
   // 見た目の頭の前・後ろ・中心を真横から撃つと、どの姿勢でも頭に当たる
   const THREE = await import('three');
   const { Scene } = await import('./js/view/scene.js');
@@ -415,23 +462,24 @@ try {
     speeds = '歩き6・ダッシュ9・しゃがみ3の速さ'; forwardOnly = '横だけの移動ではダッシュしない'; slide = 'ダッシュ中は滑り出し、減速して終わり、しゃがみになる'; standAfter = '離すと立ち上がる'; crouchOnly = 'ダッシュしていなければ滑らない'
     noSpam = '連打しても走るより速くならない'; air = '空中では勢いを保ち、着地で滑り出す'; slideJump = '滑っている途中で跳べる'; ceiling = '低い天井の下では立てず跳べず、出たら立つ'; slideUnder = '天井の下では離しても滑り続ける'
     airShift = '空中でShiftを離しても、勢いと着地の滑りが残る'; airCancel = '空中で前進を離すと滑らず、空中でダッシュは始まらない'
-    crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; crashEdge = '壁に30度ちょうどで終わり、29.9度では続く(両方の軸)'; headMatches = '見た目の頭と頭の当たり判定が、どの姿勢でも合う'
+    crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; crashEdge = '壁に30度ちょうどで終わり、29.9度では続く(両方の軸)'; blink = '空中でスペースを押し直すと、移動の向きか正面へ一瞬加速する'; blinkAgain = '同じ体で、2秒たつまではブリンクできず、過ぎればまたできる'; blinkSteps = '更新の間隔が変わっても、ブリンクの距離と終わり方は同じ'; blinkBlocks = '内側の壁や塔や木箱もブリンクで抜けない'; blinkWall = 'ブリンクで壁を抜けない'
+    falloff = '遠いほど威力が下がる'; scoped = 'スコープの一発は残弾の威力を合わせ、弾を使い切る'
+    headMatches = '見た目の頭と頭の当たり判定が、どの姿勢でも合う'
   }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
 
   }
   if ($Part -eq 'move') {
   Write-Host '--- ダッシュ・しゃがみ・スライディングの操作 ---'
-  Open-Game $a
+  Open-Game $a '?debug=1&bots=0' # ボットのいない1人用で試す
   Disable-PointerLock $a
   Invoke-Click $a '#menu .fullscreen'
   $full = Wait-Js $a "!!document.fullscreenElement && document.querySelector('#menu .fullscreen').textContent === '全画面をやめる'" 3
   Start-Sleep -Milliseconds 300
   Invoke-Click $a '#menu .fullscreen'
   Assert-That '全画面の切り替えができる' ($full -and (Wait-Js $a "!document.fullscreenElement && document.querySelector('#menu .fullscreen').textContent === '全画面にする'" 3))
-  Invoke-Click $a '#create' # ボットのいない部屋で試す
-  if (-not (Wait-Js $a "!document.querySelector('#invite').hidden && !!window.__debug.state()" 45)) { throw '部屋を作れません' }
-  Invoke-Click $a '#resume'
+  Invoke-Click $a '#solo'
+  if (-not (Wait-Js $a '!!window.__debug.state()?.latest' 10)) { throw '始まりません' }
   Move-ToFrontSide $a -17
   $east = 'window.__debug.aim(-Math.PI / 2, 0)'; $west = 'window.__debug.aim(Math.PI / 2, 0)'
   Invoke-Js $a $east | Out-Null
@@ -465,6 +513,28 @@ try {
   Send-Key $a 'KeyW' 'keyUp'; Send-Key $a 'ShiftLeft' 'keyUp'
   Assert-That '撃っている間は歩きの速さになる' ($ammo -lt 12 -and $firing -lt 7) "速さ=$([Math]::Round($firing, 1))"
   Assert-That 'ダッシュしながらリロードできる' ($reloading -and $speed -gt 8) "速さ=$([Math]::Round($speed, 1))"
+  # スコープ
+  Send-Key $a 'KeyR' 'keyDown'; Send-Key $a 'KeyR' 'keyUp'; Wait-Js $a 'window.__debug.state().ammo === 12' 4 | Out-Null
+  Invoke-Js $a "(async () => { const { sounds } = await import('./js/view/audio.js'); window.__heard = []; for (const k of ['shot', 'heavyShot', 'blink']) { const play = sounds[k]; sounds[k] = (v) => { window.__heard.push(k); play(v); }; } return 1; })()" | Out-Null
+  Send-Mouse $a 'mousePressed' 640 360 'right'
+  Assert-That '右クリックの間スコープを覗く' (Wait-Js $a "window.__debug.state().fov < 26 && !document.querySelector('#scope').hidden" 2)
+  Save-Shot $a '12-scope'
+  $from = Invoke-Js $a 'window.__debug.events.length'
+  Invoke-Click $a; Start-Sleep -Milliseconds 200
+  $fired = Invoke-Js $a "JSON.stringify(window.__debug.events.slice($from).filter(e => e.type === 'shot').map(e => [e.scoped, e.bullets]))"
+  $s = Get-State $a
+  Assert-That '覗いて撃つと12発を1発にまとめ、専用の音が鳴る' ($fired -eq '[[true,12]]' -and $s.ammo -eq 0 -and $s.reloading -and (Invoke-Js $a "window.__heard.join()") -eq 'heavyShot') $fired
+  Send-Mouse $a 'mouseReleased' 640 360 'right'
+  Assert-That '右クリックを離すと戻る' (Wait-Js $a "window.__debug.state().fov > 74 && document.querySelector('#scope').hidden" 2)
+  # 空中でもう一度スペース
+  Move-To $a 0 -18
+  Invoke-Js $a $east | Out-Null
+  $x0 = (Get-State $a).body.x
+  Invoke-Hold $a 'Space' 80; Start-Sleep -Milliseconds 80; Invoke-Hold $a 'Space' 80; Start-Sleep -Milliseconds 200
+  $s = Get-State $a
+  Assert-That '空中のスペースでブリンクする' ($s.body.x - $x0 -gt 3 -and (Invoke-Js $a "window.__heard.includes('blink')")) "移動=$([Math]::Round($s.body.x - $x0, 1))m"
+  Assert-That 'ブリンクの後は視野が元に戻る' (Wait-Js $a 'window.__debug.state().body.blinkLeft === 0 && Math.abs(window.__debug.state().fov - 75) < 0.1' 2)
+
   # Ctrl+W: 画面なしの Edge でも本当にタブを閉じようとする。確認が出て、キャンセルすれば続けられる
   Send-Key $a 'ControlLeft' 'keyDown' 2
   Send-Cdp $a 'Input.dispatchKeyEvent' @{ type = 'rawKeyDown'; code = 'KeyW'; key = 'w'; windowsVirtualKeyCode = 87; nativeVirtualKeyCode = 87; modifiers = 2 } | Out-Null
@@ -488,6 +558,14 @@ try {
 
   }
   if ($Part -eq 'solo') {
+  Write-Host '--- 確認用のボット数の指定 ---'
+  foreach ($case in @(@('0', 0), @('50', 3), @('-1', 3))) {
+    Open-Game $a "?debug=1&bots=$($case[0])"
+    Invoke-Click $a '#solo'
+    $ready = Wait-Js $a '!!window.__debug.state()?.latest'
+    $count = Invoke-Js $a 'window.__debug.state().latest.players.filter(p => p.bot).length'
+    Assert-That "bots=$($case[0]) ならボットは$($case[1])体" ($ready -and $count -eq $case[1]) "${count}体"
+  }
   Write-Host '--- 1人で遊ぶ ---'
   Open-Game $a
   Save-Shot $a '1-title'
@@ -578,8 +656,8 @@ try {
   Assert-That '両方の画面に2人いる' ((Wait-Js $a 'window.__debug.state().latest.players.length === 2' 5) -and (Wait-Js $b 'window.__debug.state().latest.players.length === 2' 5))
   $idA = (Get-State $a).myId; $idB = (Get-State $b).myId
 
-  Move-ToFrontSide $a -8
-  Move-ToFrontSide $b 8
+  Move-ToFrontSide $a -6
+  Move-ToFrontSide $b 6
   Start-Sleep -Milliseconds 500
   Wait-Frame $a; Wait-Frame $b
   $pa = (Get-State $a).body; $pb = (Get-State $b).body
@@ -606,7 +684,7 @@ try {
   Assert-That '参加者が復活する' (Wait-Js $b 'window.__debug.state().alive && window.__debug.state().hp === 100' 8)
 
   # 動いている相手への命中(画面に映った位置を撃つ)
-  Move-ToFrontSide $b 8
+  Move-ToFrontSide $b 6
   Start-Sleep -Milliseconds 500
   $before = ((Get-State $a).latest.players | Where-Object id -eq $idB).hp
   Invoke-Js $b 'window.__debug.aim(0, 0)' | Out-Null
@@ -620,7 +698,7 @@ try {
   Save-Shot $a '5-host-view'
 
   # 姿勢の同期: 参加者がしゃがむ -> 親の画面で低くなり、立った頭の高さの弾は外れ、低い胴には当たる
-  Move-ToFrontSide $b 8
+  Move-ToFrontSide $b 6
   Invoke-Js $b 'window.__debug.aim(Math.PI / 2, 0)' | Out-Null
   Send-Key $b 'KeyC' 'keyDown'
   Assert-That '参加者のしゃがみが親の画面に届く' (Wait-Js $a "window.__debug.state().shown.find(p => p.id === $idB).crouch === 1" 3)
@@ -660,14 +738,24 @@ try {
   Send-Key $b 'KeyW' 'keyDown'; Send-Key $b 'ShiftLeft' 'keyDown' 8; Start-Sleep -Milliseconds 200; Send-Key $b 'KeyC' 'keyDown'
   Assert-That '横に滑る相手の頭に、映った位置で当たる' (Wait-Js $a "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.head && e.target === $idB)" 3)
   foreach ($key in 'KeyW', 'ShiftLeft', 'KeyC') { Send-Key $b $key 'keyUp' }
-  Move-To $a 8 -18; Move-To $a -8 -18
+  Move-To $a 8 -18; Move-To $a -6 -18
   Send-Key $a 'KeyC' 'keyDown'
   Assert-That '親のしゃがみが参加者の画面に届く' (Wait-Js $b "window.__debug.state().shown.find(p => p.id === $idA).crouch === 1" 3)
   Send-Key $a 'KeyC' 'keyUp'
 
+  # 参加者のスコープの一発: 親が威力を決め、親の画面でも専用の音が鳴る
+  if (-not (Wait-Js $b 'window.__debug.state().alive && window.__debug.state().ammo === 12' 8)) { throw '参加者が復活しません' }
+  Move-ToFrontSide $b 6
+  Invoke-Js $a "(async () => { const { sounds } = await import('./js/view/audio.js'); window.__heard = []; const play = sounds.heavyShot; sounds.heavyShot = (v) => { window.__heard.push('heavyShot'); play(v); }; return 1; })()" | Out-Null
+  $from = Invoke-Js $a 'window.__debug.events.length'
+  Send-Mouse $b 'mousePressed' 640 360 'right'; Set-AimAt $b $idA; Invoke-Click $b; Send-Mouse $b 'mouseReleased' 640 360 'right'
+  Assert-That '参加者のスコープの一発が、合算した威力で親に当たる' (Wait-Js $a "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.by === $idB && e.target === $idA && e.amount >= 290) && window.__heard.length === 1 && !window.__debug.state().alive" 3)
+  if (-not (Wait-Js $a 'window.__debug.state().alive' 8)) { throw '親が復活しません' }
+  Move-ToFrontSide $a -6
+
   # 上の命中で倒れていることがある。位置の知らせを8秒止めると切断と見なされるので、復活と移動を先に済ませる
   if (-not (Wait-Js $b 'window.__debug.state().alive && window.__debug.state().hp === 100' 8)) { throw '参加者が復活しません' }
-  Move-ToFrontSide $b 8
+  Move-ToFrontSide $b 6
 
   # 混雑のまね: 送信待ちが溜まっていることにすると、参加者の位置の知らせだけが捨てられる
   Invoke-Js $b "Object.defineProperty(RTCDataChannel.prototype, 'bufferedAmount', { configurable: true, get: () => 100000 }); 1" | Out-Null
@@ -761,6 +849,16 @@ try {
 
   }
   if ($Part -eq 'relay') {
+  Write-Host '--- PeerJS の公開サーバー(1回だけつなぐ) ---'
+  Open-Game $a -public
+  Invoke-Click $a '#create'
+  $made = Wait-Js $a "!document.querySelector('#invite').hidden && !!window.__debug.state()" 45
+  $code = Invoke-Js $a "document.querySelector('#inviteCode').textContent"
+  if ($made) { Open-Game $b "?debug=1&room=$code" -public; Invoke-Click $b '#join' }
+  Assert-That '公開サーバーで部屋を作って入れる' ($made -and (Wait-Js $b '!!window.__debug.state()?.latest' 45)) "$(Invoke-Js $a "document.querySelector('#status').textContent") $(Invoke-Js $b "document.querySelector('#status')?.textContent")"
+  # 混んでいて1回目を断られても(429 など)、ゲームがやり直してつながれば正常。つながらなければ上の項目が失敗になる
+  $script:problems | Where-Object { $_ -match '0\.peerjs\.com' } | ForEach-Object { Write-Host "  参考(公開サーバーに断られた記録): $_" }
+  $script:problems = @($script:problems | Where-Object { $_ -notmatch '0\.peerjs\.com' })
   Write-Host '--- 中継サーバー経由(直接つながらない回線の想定) ---'
   $mark = $script:problems.Count
   Open-Game $a '?debug=1&relay=1'
@@ -775,7 +873,7 @@ try {
   $script:problems = @($script:problems | Select-Object -First $mark)
   }
 }
-catch { Assert-That '最後まで実行できる' $false "$_" }
+catch { Assert-That '最後まで実行できる' $false "$_ $($_.Exception.GetBaseException().Message) ($($_.InvocationInfo.ScriptLineNumber) 行目)" }
 finally {
   foreach ($edge in $edgeA, $edgeB) {
     if ($edge) {
@@ -783,6 +881,7 @@ finally {
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     }
   }
+  if ($signal) { Stop-Process -Id $signal.Id -Force -ErrorAction SilentlyContinue }
   if ($server) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
   Write-Host '--- コンソールのエラーと警告 ---'
   if ($script:problems.Count) { $script:problems | ForEach-Object { Write-Host $_ } } else { Write-Host 'なし' }

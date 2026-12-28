@@ -1,6 +1,6 @@
 // 試合の正本。命中・体力・得点・復活を決めるのはここだけ。
 // 1人遊びでは自分の画面で、オンラインでは部屋を作った人の画面で動く。
-import { RULES, Weapon } from './rules.js';
+import { RULES, Weapon, bulletDamage } from './rules.js';
 import { SPAWNS } from './map.js';
 import { heights, lookDir, rayMap, rayPlayer } from './physics.js';
 import { createBrain, thinkBot } from './bots.js';
@@ -95,10 +95,12 @@ export class World {
     return player;
   }
 
-  /** viewTime は撃った人の画面に映っていた時刻。相手をその時点の位置と姿勢に戻して判定する。 */
-  fire(id, { yaw, pitch, viewTime = this.time }) {
+  /** scoped なら残弾をすべて使い、その威力を合わせた1発を撃つ。viewTime は撃った人の画面に映っていた時刻。相手をその時点の位置と姿勢に戻して判定する。 */
+  fire(id, { yaw, pitch, viewTime = this.time, scoped = false }) {
     const shooter = this.players.get(id);
-    if (!shooter?.alive || !shooter.weapon.tryFire(0.25)) return false;
+    if (!shooter?.alive) return false;
+    const bullets = shooter.weapon.tryFire(0.25, scoped);
+    if (!bullets) return false;
     const origin = [shooter.x, shooter.y + heights(shooter.crouch).eye, shooter.z];
     const dir = lookDir(yaw, pitch);
     const rewound = Math.max(this.time - MAX_REWIND, Math.min(this.time, viewTime));
@@ -108,14 +110,14 @@ export class World {
       const hit = rayPlayer(origin, dir, this.positionAt(p, rewound));
       if (hit.dist < dist) { dist = hit.dist; victim = p; head = hit.head; }
     }
-    this.events.push({ type: 'shot', by: id, from: origin, to: origin.map((v, i) => v + dir[i] * dist) });
-    if (victim) this.damage(shooter, victim, head);
+    this.events.push({ type: 'shot', by: id, from: origin, to: origin.map((v, i) => v + dir[i] * dist), scoped, bullets });
+    if (victim) this.damage(shooter, victim, head, bulletDamage(head, dist) * bullets);
     return true;
   }
 
-  damage(shooter, victim, head) {
-    victim.hp = Math.max(0, victim.hp - (head ? RULES.headDamage : RULES.bodyDamage));
-    this.events.push({ type: 'hit', by: shooter.id, target: victim.id, head });
+  damage(shooter, victim, head, amount) {
+    victim.hp = Math.max(0, victim.hp - amount);
+    this.events.push({ type: 'hit', by: shooter.id, target: victim.id, head, amount });
     if (victim.hp > 0) return;
     victim.alive = false;
     victim.deaths += 1;
