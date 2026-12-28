@@ -62,6 +62,7 @@ export class Hud {
     $('ammoMax').textContent = `/ ${RULES.magazine}`;
     $('reloading').hidden = !weapon.reloading;
     $('dead').hidden = me.alive;
+    if (me.alive) $('killer').textContent = ''; // 次に倒されたとき、前の相手の名前を出さない
     $('respawnIn').textContent = me.alive ? '' : `${Math.ceil(me.respawnIn)}秒後に復活します。`;
     this.hit = Math.max(0, this.hit - dt * 5);
     this.hurt = Math.max(0, this.hurt - dt * 2);
