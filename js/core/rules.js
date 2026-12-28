@@ -27,6 +27,12 @@ export const RULES = Object.freeze({
   blinkInterval: 2,
   gravity: 20,
   range: 100,
+  spreadMax: 0.05, // 撃ち続けたときに弾が散る半径(ラジアン)。10m 先で約50cm
+  spreadPerShot: 1 / 8, // 1発ごとの広がり。8発で最大になる
+  spreadDelay: 0.3, // 最後に撃ってから戻り始めるまでの秒。fireInterval より長くし、射撃の届く間隔が揺れても連射中は戻さない
+  spreadRecovery: 2.5, // 1秒に戻る割合。最大からは0.4秒で戻りきる
+  spreadCrouch: 0.6, // しゃがみきったときの倍率
+  spreadAir: 1.5, // 空中の倍率
 });
 
 /** 弾1発の威力。distance は撃った場所から当たった場所まで。 */
@@ -46,12 +52,18 @@ export class Weapon {
     this.ammo = RULES.magazine;
     this.reloadLeft = 0;
     this.credit = this.burst;
+    this.heat = 0; // 連射の度合い。0 = まっすぐ飛ぶ、1 = 最も散る
+    this.shotHeat = 0; // 今撃った弾に効く度合い(その弾で増える前の heat)
+    this.sinceShot = Infinity;
   }
 
   get reloading() { return this.reloadLeft > 0; }
 
   update(dt) {
     this.credit = Math.min(this.burst, this.credit + dt / RULES.fireInterval);
+    this.sinceShot += dt;
+    const cooling = Math.min(dt, this.sinceShot - RULES.spreadDelay); // この dt のうち、戻り始めてからの分
+    if (cooling > 0) this.heat = Math.max(0, this.heat - cooling * RULES.spreadRecovery);
     if (this.reloadLeft > 0) {
       this.reloadLeft -= dt;
       if (this.reloadLeft <= 0) { this.reloadLeft = 0; this.ammo = RULES.magazine; }
@@ -65,6 +77,9 @@ export class Weapon {
     const bullets = all ? this.ammo : 1;
     this.credit -= 1;
     this.ammo -= bullets;
+    this.shotHeat = this.heat;
+    this.heat = Math.min(1, this.heat + RULES.spreadPerShot);
+    this.sinceShot = 0;
     return bullets;
   }
 
