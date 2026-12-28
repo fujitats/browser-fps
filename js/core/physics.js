@@ -20,6 +20,11 @@ function overlaps(pos, box, crouch = pos.crouch) {
 /** その姿勢で、今の場所に収まるか。 */
 export const fits = (pos, crouch) => !BOXES.some((b) => overlaps(pos, b, crouch));
 
+/** 足が床か箱の上に着いているか。位置だけで決まるので、撃つ人の画面と判定する側で同じ答えになる。 */
+export const standsOnGround = (pos) => pos.y <= 1e-3 || BOXES.some((b) => Math.abs(pos.y - b.max[1]) <= 1e-3 &&
+  pos.x + BODY.radius > b.min[0] && pos.x - BODY.radius < b.max[0] &&
+  pos.z + BODY.radius > b.min[2] && pos.z - BODY.radius < b.max[2]);
+
 /** body = {x,y,z,vy,onGround,crouch}。velocity は水平の速さ(m/秒)。壁に止められた軸を返す。 */
 export function stepBody(body, velocity, jump, dt) {
   if (jump && body.onGround) { body.vy = RULES.jumpSpeed; body.onGround = false; }

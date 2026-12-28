@@ -27,6 +27,7 @@
     <div id="ammo"><span id="ammoValue">12</span><span class="label" id="ammoMax">/ 12</span><div id="reloading" hidden>リロード中…</div></div>
     <table id="scores"><thead><tr><th>名前</th><th>撃破</th><th>被撃破</th></tr></thead><tbody></tbody></table>
     <ul id="feed"></ul>
+    <div id="spread"></div>
     <div id="roomInfo" hidden>招待コード <b id="roomCode"></b></div>
     <div id="notice"></div>
     <div id="dead" hidden>倒されました。<span id="respawnIn"></span></div>
@@ -52,6 +53,7 @@
         右クリックを押している間: スコープ(撃つと残弾をすべて使う強力な一発) / 空中で Space: ブリンク<br>
         Shift + 前進: ダッシュ / C か Ctrl: しゃがみ / ダッシュ中に C か Ctrl: スライディング<br>
         <b>Ctrl + W はブラウザのタブを閉じる操作と重なります。前に進みながらしゃがむときは C を使ってください。</b><br>
+        撃ち続けると弾が散り、照準の輪が広がります。止めると戻り、しゃがむと散りにくくなります。<br>
         パソコンのキーボードとマウスで遊びます。</p>
     </div>
   </div>
@@ -67,7 +69,8 @@
         <button id="copy">招待URLをコピー</button>
       </div>
       <button class="fullscreen">全画面にする</button>
-      <p class="help">Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)</p>
+      <p class="help">Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)<br>
+        撃ち続けると弾が散ります。短く区切るか、しゃがんで撃つと当てやすくなります。</p>
       <button id="leave">退出してタイトルへ</button>
     </div>
   </div>
