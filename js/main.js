@@ -299,12 +299,13 @@ function frame() {
   const latest = g.buffer.latest;
   const me = latest?.players.find((p) => p.id === g.session.myId);
   if (!me) return;
-  hud.spread(g.alive ? scene.angleToPixels(spreadAngle(g.weapon.heat, g.body)) : 0);
   scene.setPlayers(g.players, g.session.myId);
   const scoped = g.alive && scoping;
   hud.update(me, g.weapon, latest.players, dt, { scoped, blinkWait: g.body.blinkWait });
   scene.render([g.body.x, g.body.y + (g.alive ? heights(g.body.crouch).eye : 0.4), g.body.z], g.yaw, g.pitch, dt,
     { reloading: g.weapon.reloading, showGun: g.alive, scoped, blinking: g.body.blinkLeft > 0 });
+  // render が視野の角度を変えるので、輪の大きさはその後に決める
+  hud.spread(g.alive ? scene.angleToPixels(spreadAngle(g.weapon.heat, g.body)) : 0);
 }
 
 $('name').value = loadName();

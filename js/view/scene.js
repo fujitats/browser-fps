@@ -135,6 +135,7 @@ export class Scene {
 
   muzzle(heavy = false) { this.kick = heavy ? 2.5 : 1; }
 
+  /** 弾道の線。着弾点 to は判定したまま。自分の弾は、目の位置から描くと点に重なって見えないので、銃口から描く。 */
   tracer(from, to, own, heavy = false) {
     const start = new THREE.Vector3(...from);
     if (own) start.copy(this.flash.getWorldPosition(new THREE.Vector3()));

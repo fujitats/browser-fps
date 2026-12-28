@@ -45,7 +45,8 @@ function Start-Edge([int]$debugPort, [string]$label) {
   $exe = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1
   $userData = Join-Path $env:TEMP "blockarena-edge-$label-$PID"
-  $process = Start-Process $exe -PassThru -ArgumentList "--headless=new --remote-debugging-port=$debugPort --user-data-dir=`"$userData`" --no-first-run --mute-audio --window-size=1280,720 about:blank"
+  # 拡張機能と同期を止める。止めないと、このPCの Edge の拡張機能が後から入り、その案内のタブが前面に開いて、ゲームの代わりに Ctrl+W などを受けてしまう
+  $process = Start-Process $exe -PassThru -ArgumentList "--headless=new --disable-extensions --disable-sync --remote-debugging-port=$debugPort --user-data-dir=`"$userData`" --no-first-run --mute-audio --window-size=1280,720 about:blank"
   for ($i = 0; $i -lt 50; $i++) {
     try { Invoke-RestMethod "http://127.0.0.1:$debugPort/json/version" | Out-Null; break } catch { Start-Sleep -Milliseconds 200 }
   }
@@ -118,6 +119,18 @@ function Wait-Js($page, [string]$expression, [int]$seconds = 20) {
 }
 
 # -public を付けると PeerJS の公開サーバーを使う。付けなければこのPCの中の接続サーバーを使う
+# ページを閉じるかの確認が合わせて $count 回になり、ゲームが続いているか。知らせは命令の応答を読むときにだけ数えられるので、読みながら待つ
+function Wait-LeaveDialog($page, [int]$count, [int]$seconds = 5) {
+  $end = (Get-Date).AddSeconds($seconds)
+  do {
+    $playing = Invoke-Js $page '!!window.__debug.state()'
+    $seen = @($script:dialogs | Where-Object { $_ -eq 'beforeunload' }).Count
+    if ($seen -ge $count) { return $playing -and $seen -eq $count }
+    Start-Sleep -Milliseconds 100
+  } while ((Get-Date) -lt $end)
+  $false
+}
+
 function Open-Game($page, [string]$query = '?debug=1', [switch]$public) {
   if (-not $public) { $query += "&signal=$($Port + 500)" }
   Invoke-Js $page 'window.__booted = false; 1' | Out-Null # 移動が終わる前に、古いページを「起動済み」と見ないようにする
@@ -357,7 +370,7 @@ try {
   out.spreadStance = full({}) === 1 && full({ crouch: 1 }) === 0.6 && full({ crouch: 1, sliding: true }) === 1
     && full({ y: 0.5 }) === 1.5 && full({ y: 0.5, crouch: 1 }) === 1.5 && full(onCrate) === 1 && full({ ...onCrate, y: 1.2 }) === 1.5
     && spreadAngle(0, { ...pose0, y: 0.5 }) === 0;
-  // 命中は、知らせた弾道と必ず一致する。散って外れた弾も、散って当たった弾もある
+  // 命中は、知らせた撃った位置と着弾点を結ぶ線と必ず一致する。散って外れた弾も、散って当たった弾もある
   let agree = true, hits = 0, misses = 0;
   for (let seed = 1; seed <= 40; seed++) {
     const w = new World({ random: seeded(seed) }), a = w.add('a'), b = w.add('b');
@@ -536,7 +549,7 @@ try {
     badStance = 'おかしな姿勢の知らせは捨てる'; crouchHit = 'しゃがむと当たり判定が下がる'; crouchRewind = '姿勢も撃った人に見えていた時点で判定する'; crouchShoot = 'しゃがむと低い位置から撃つ'
     botLow = 'ボットはしゃがんだ人を低く狙って当てる'; botPeek = 'ボットは木箱から出た頭を狙う'
     spreadGrow = '1発目はまっすぐ飛び、撃ち続けると決まった範囲の中で散り方が増える'; spreadRecover = '撃つのをやめると、0.7秒ほどで元に戻る'
-    spreadStance = 'しゃがみで狭く空中で広く散り、滑りと箱の上は立ちと同じ'; spreadSame = '散った弾の命中と、画面に出す弾道が一致する'
+    spreadStance = 'しゃがみで狭く空中で広く散り、滑りと箱の上は立ちと同じ'; spreadSame = '散った弾の命中と、画面に知らせる着弾点が一致する'
     spreadJitter = '射撃の届く間隔が揺れても、撃つ人の画面と判定する側の広がりが同じ'; spreadScoped = 'スコープの一発も、連射の直後だけ散る'; spreadBot =  'ボットの弾も同じ決まりで散る'
     speeds = '歩き6・ダッシュ9・しゃがみ3の速さ'; forwardOnly = '横だけの移動ではダッシュしない'; slide = 'ダッシュ中は滑り出し、減速して終わり、しゃがみになる'; standAfter = '離すと立ち上がる'; crouchOnly = 'ダッシュしていなければ滑らない'
     noSpam = '連打しても走るより速くならない'; air = '空中では勢いを保ち、着地で滑り出す'; slideJump = '滑っている途中で跳べる'; ceiling = '低い天井の下では立てず跳べず、出たら立つ'; slideUnder = '天井の下では離しても滑り続ける'
@@ -605,6 +618,33 @@ try {
   Assert-That '覗いて撃つと12発を1発にまとめ、専用の音が鳴る' ($fired -eq '[[true,12]]' -and $s.ammo -eq 0 -and $s.reloading -and (Invoke-Js $a "window.__heard.join()") -eq 'heavyShot') $fired
   Send-Mouse $a 'mouseReleased' 640 360 'right'
   Assert-That '右クリックを離すと戻る' (Wait-Js $a "window.__debug.state().fov > 74 && document.querySelector('#scope').hidden" 2)
+  # 連射の直後に覗いて戻す。視野が変わる途中のどのコマでも、輪の幅がそのコマの視野に合う
+  if (-not (Wait-Js $a 'window.__debug.state().ammo === 12' 4)) { throw 'リロードが終わりません' }
+  $zoom = Invoke-Js $a @'
+(async () => {
+  const frame = () => new Promise((r) => requestAnimationFrame(r)), send = (type, button) => document.dispatchEvent(new MouseEvent(type, { button, bubbles: true }));
+  let worst = 0, moving = 0, widest = 0;
+  const watch = async (until) => {
+    for (let i = 0; i < 180; i++) {
+      await frame(); // ゲームの描画の後に呼ばれる
+      const { spread, fov } = window.__debug.state(), width = document.querySelector('#spread').offsetWidth;
+      const expected = (Math.tan(spread) / Math.tan((fov * Math.PI) / 360)) * innerHeight;
+      if (spread > 0.01) { // offsetWidth は整数に丸まる
+        worst = Math.max(worst, Math.abs(width - expected)); widest = Math.max(widest, width);
+        if (fov > 26 && fov < 74) moving++;
+      }
+      if (until(fov)) return;
+    }
+  };
+  await frame();
+  send('mousedown', 0); await new Promise((r) => setTimeout(r, 1300));
+  send('mousedown', 2); await watch((fov) => fov < 25.5);
+  send('mouseup', 2); send('mouseup', 0); await watch((fov) => fov > 74.5);
+  return { worst, moving, widest };
+})()
+'@
+  # PC が混んでいるとコマが減るので、途中のコマは1つあればよいことにする
+  Assert-That '連射の直後に覗いても、輪がそのコマの視野に合う' ($zoom.moving -ge 1 -and $zoom.widest -gt 60 -and $zoom.worst -lt 1) "途中=$($zoom.moving)コマ 最大の幅=$($zoom.widest)px 最大の差=$([Math]::Round($zoom.worst, 2))px"
   # 空中でもう一度スペース
   Move-To $a 0 -18
   Invoke-Js $a $east | Out-Null
@@ -615,18 +655,15 @@ try {
   Assert-That 'ブリンクの後は視野が元に戻る' (Wait-Js $a 'window.__debug.state().body.blinkLeft === 0 && Math.abs(window.__debug.state().fov - 75) < 0.1' 2)
 
   # Ctrl+W: 画面なしの Edge でも本当にタブを閉じようとする。確認が出て、キャンセルすれば続けられる
+  $asked = @($script:dialogs | Where-Object { $_ -eq 'beforeunload' }).Count
+  Send-Cdp $a 'Page.bringToFront' | Out-Null # 閉じられるのは前面のタブ
   Send-Key $a 'ControlLeft' 'keyDown' 2
   Send-Cdp $a 'Input.dispatchKeyEvent' @{ type = 'rawKeyDown'; code = 'KeyW'; key = 'w'; windowsVirtualKeyCode = 87; nativeVirtualKeyCode = 87; modifiers = 2 } | Out-Null
-  $alive = Wait-Js $a '!!window.__debug.state()' 2
-  Start-Sleep -Milliseconds 300
-  Assert-That 'Ctrl+Wで閉じかけると確認が出て、続けられる' ($alive -and $script:dialogs -contains 'beforeunload' -and (Invoke-Js $a '!!window.__debug.state()'))
+  Assert-That 'Ctrl+Wで閉じかけると確認が出て、続けられる' (Wait-LeaveDialog $a ($asked + 1))
   # Ctrl を押し続けたまま、もう一度 W
   Send-Key $a 'KeyW' 'keyUp' 2
   Send-Cdp $a 'Input.dispatchKeyEvent' @{ type = 'rawKeyDown'; code = 'KeyW'; key = 'w'; windowsVirtualKeyCode = 87; nativeVirtualKeyCode = 87; modifiers = 2 } | Out-Null
-  Start-Sleep -Milliseconds 500
-  $alive = try { Invoke-Js $a '!!window.__debug.state()' } catch { $false }
-  Assert-That 'Ctrlを押したままもう一度Wを押しても確認が出る' ($alive -and @($script:dialogs | Where-Object { $_ -eq 'beforeunload' }).Count -eq 2)
-  if (-not $alive) { throw 'タブが閉じました' }
+  Assert-That 'Ctrlを押したままもう一度Wを押しても確認が出る' (Wait-LeaveDialog $a ($asked + 2))
   $asks = "(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()"
   Invoke-Js $a "dispatchEvent(new Event('blur')); 1" | Out-Null
   $kept = Invoke-Js $a $asks
@@ -745,12 +782,12 @@ try {
   Assert-That '参加者の移動が親の画面に届く'([Math]::Abs($seenB.x - $pb.x) + [Math]::Abs($seenB.z - $pb.z) -lt 0.5) "画面=($($seenB.x), $($seenB.z)) 実際=($($pb.x), $($pb.z))"
   Assert-That '親の移動が参加者の画面に届く' ([Math]::Abs($seenA.x - $pa.x) + [Math]::Abs($seenA.z - $pa.z) -lt 0.5)
 
-  # 連射の拡散: 参加者が誰もいない方へ撃ち続ける。弾道は両方の画面で同じで、参加者の画面に出ている輪の中に収まる
+  # 連射の拡散: 参加者が誰もいない方へ撃ち続ける。同じ射撃の知らせ(撃った位置と着弾点)が両方に届き、参加者の画面に出ている輪の中に収まる
   $fromA = Invoke-Js $a 'window.__debug.events.length'; $fromB = Invoke-Js $b 'window.__debug.events.length'
   Invoke-Js $b "(() => { window.__debug.aim(0.5, 0.4); window.__ring = 0; const watch = () => { window.__ring = Math.max(window.__ring, window.__debug.state().spread); if (!window.__ringDone) requestAnimationFrame(watch); }; watch(); return 1; })()" | Out-Null
   Send-Mouse $b 'mousePressed' 640 360; Start-Sleep -Milliseconds 1700
   # 弾が尽きて輪が縮む前に、写しより先に測る。幅は、視野の角度75度から求めた値と比べる
-  $ring = Invoke-Js $b "({ width: document.querySelector('#spread').getBoundingClientRect().width, expected: Math.tan(window.__debug.state().spread) / Math.tan(37.5 * Math.PI / 180) * innerHeight })"
+  $ring = Invoke-Js $b "new Promise((r) => requestAnimationFrame(r)).then(() => ({ width: document.querySelector('#spread').getBoundingClientRect().width, expected: Math.tan(window.__debug.state().spread) / Math.tan(37.5 * Math.PI / 180) * innerHeight }))"
   Save-Shot $b '11-spread'
   Send-Mouse $b 'mouseReleased' 640 360; Start-Sleep -Milliseconds 300
   $shotsOf = { param($page, $from) Invoke-Js $page "JSON.stringify(window.__debug.events.slice($from).filter(e => e.type === 'shot' && e.by === $idB).map(e => [e.from, e.to]))" }
@@ -763,7 +800,7 @@ try {
   return { count: off.length, first: off[0], max: Math.max(...off), ring: window.__ring };
 })()
 "@
-  Assert-That '参加者が撃ち続けると散り、弾道が両方の画面で同じ' ($pathA -eq $pathB -and $spread.count -ge 5 -and $spread.first -lt 1e-4 -and $spread.max -gt 0.005) "$($spread.count)発 最大のずれ=$([Math]::Round($spread.max, 4))"
+  Assert-That '参加者が撃ち続けると散り、同じ着弾点が両方の画面に届く' ($pathA -eq $pathB -and $spread.count -ge 5 -and $spread.first -lt 1e-4 -and $spread.max -gt 0.005) "$($spread.count)発 最大のずれ=$([Math]::Round($spread.max, 4))"
   Assert-That '散った弾が、参加者の画面の輪の中に収まる' ($ring.width -gt 20 -and [Math]::Abs($ring.width - $ring.expected) -lt 6 -and $spread.max -le $spread.ring + 1e-4) "輪=$([Math]::Round($spread.ring, 4)) 幅=$([Math]::Round($ring.width))px 式=$([Math]::Round($ring.expected))px"
   Assert-That '撃つのをやめると輪が消える' (Wait-Js $b "window.__debug.state().spread === 0 && document.querySelector('#spread').style.opacity === '0'" 2)
   Invoke-Hold $b 'KeyR' 100
