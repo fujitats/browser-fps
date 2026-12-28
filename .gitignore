@@ -1,0 +1,12 @@
+# OS / エディター
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# 手元だけのもの
+*.log
+.env
+.env.*
+.claude/
