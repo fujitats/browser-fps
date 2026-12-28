@@ -17,6 +17,7 @@ export const RULES = Object.freeze({
   walkSpeed: 6,
   sprintSpeed: 9,
   crouchSpeed: 3,
+  stepHeight: 0.45, // 跳ばずに上り下りできる段差
   crouchTime: 0.12, // 立つ・しゃがむの切り替えにかかる秒
   slideSpeed: 10.5, // 滑り出しの速さ。slideFriction ずつ落ち、crouchSpeed まで落ちたら終わる
   slideFriction: 7,
