@@ -40,6 +40,7 @@ export class Weapon {
     this.reloadLeft = 0;
     this.credit = this.burst;
     this.heat = 0; // 連射の度合い。0 = まっすぐ飛ぶ、1 = 最も散る
+    this.shotHeat = 0; // 今撃った弾に効く度合い(その弾で増える前の heat)
     this.sinceShot = Infinity;
   }
 
@@ -62,6 +63,7 @@ export class Weapon {
     if (this.reloading || this.ammo <= 0 || this.credit < 1) return false;
     this.credit -= 1;
     this.ammo -= 1;
+    this.shotHeat = this.heat;
     this.heat = Math.min(1, this.heat + RULES.spreadPerShot);
     this.sinceShot = 0;
     return true;

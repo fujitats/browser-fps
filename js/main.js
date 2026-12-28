@@ -284,9 +284,9 @@ function frame() {
   const latest = g.buffer.latest;
   const me = latest?.players.find((p) => p.id === g.session.myId);
   if (!me) return;
+  hud.spread(g.alive ? scene.angleToPixels(spreadAngle(g.weapon.heat, g.body)) : 0);
   scene.setPlayers(g.players, g.session.myId);
   hud.update(me, g.weapon, latest.players, dt);
-  hud.spread(g.alive ? scene.angleToPixels(spreadAngle(g.weapon.heat, g.body)) : 0);
   scene.render([g.body.x, g.body.y + (g.alive ? heights(g.body.crouch).eye : 0.4), g.body.z], g.yaw, g.pitch, dt,
     { reloading: g.weapon.reloading, showGun: g.alive });
 }
@@ -303,8 +303,8 @@ if (params.has('debug')) { // 自動確認用。狙いを合わせるときと�
     state: () => game && {
       myId: game.session.myId, code: game.session.code, body: { ...game.body }, yaw: game.yaw, pitch: game.pitch,
       ammo: game.weapon.ammo, reloading: game.weapon.reloading, alive: game.alive, hp: game.hp,
-      spread: spreadAngle(game.weapon.heat, game.body),
       shown: game.players, latest: game.buffer.latest,
+      spread: spreadAngle(game.weapon.heat, game.body),
     },
     aim: (yaw, pitch) => { game.yaw = yaw; game.pitch = pitch; },
   };

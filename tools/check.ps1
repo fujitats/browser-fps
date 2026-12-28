@@ -664,8 +664,9 @@ try {
   $fromA = Invoke-Js $a 'window.__debug.events.length'; $fromB = Invoke-Js $b 'window.__debug.events.length'
   Invoke-Js $b "(() => { window.__debug.aim(0.5, 0.4); window.__ring = 0; const watch = () => { window.__ring = Math.max(window.__ring, window.__debug.state().spread); if (!window.__ringDone) requestAnimationFrame(watch); }; watch(); return 1; })()" | Out-Null
   Send-Mouse $b 'mousePressed' 640 360; Start-Sleep -Milliseconds 1700
+  # 弾が尽きて輪が縮む前に、写しより先に測る。幅は、視野の角度75度から求めた値と比べる
+  $ring = Invoke-Js $b "({ width: document.querySelector('#spread').getBoundingClientRect().width, expected: Math.tan(window.__debug.state().spread) / Math.tan(37.5 * Math.PI / 180) * innerHeight })"
   Save-Shot $b '11-spread'
-  $ring = Invoke-Js $b "document.querySelector('#spread').getBoundingClientRect().width"
   Send-Mouse $b 'mouseReleased' 640 360; Start-Sleep -Milliseconds 300
   $shotsOf = { param($page, $from) Invoke-Js $page "JSON.stringify(window.__debug.events.slice($from).filter(e => e.type === 'shot' && e.by === $idB).map(e => [e.from, e.to]))" }
   $pathA = & $shotsOf $a $fromA; $pathB = & $shotsOf $b $fromB
@@ -678,7 +679,7 @@ try {
 })()
 "@
   Assert-That '参加者が撃ち続けると散り、弾道が両方の画面で同じ' ($pathA -eq $pathB -and $spread.count -ge 5 -and $spread.first -lt 1e-4 -and $spread.max -gt 0.005) "$($spread.count)発 最大のずれ=$([Math]::Round($spread.max, 4))"
-  Assert-That '散った弾が、参加者の画面の輪の中に収まる' ($ring -gt 20 -and $spread.max -le $spread.ring + 1e-4) "輪=$([Math]::Round($spread.ring, 4)) 幅=$([Math]::Round($ring))px"
+  Assert-That '散った弾が、参加者の画面の輪の中に収まる' ($ring.width -gt 20 -and [Math]::Abs($ring.width - $ring.expected) -lt 6 -and $spread.max -le $spread.ring + 1e-4) "輪=$([Math]::Round($spread.ring, 4)) 幅=$([Math]::Round($ring.width))px 式=$([Math]::Round($ring.expected))px"
   Assert-That '撃つのをやめると輪が消える' (Wait-Js $b "window.__debug.state().spread === 0 && document.querySelector('#spread').style.opacity === '0'" 2)
   Invoke-Hold $b 'KeyR' 100
   if (-not (Wait-Js $b 'window.__debug.state().ammo === 12' 5)) { throw '参加者のリロードが終わりません' }

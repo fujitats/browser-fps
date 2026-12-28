@@ -16,6 +16,12 @@ export class Hud {
 
   notice(text) { if ($('notice').textContent !== text) $('notice').textContent = text; }
 
+  /** 弾が散る範囲を、照準のまわりの輪で示す。 */
+  spread(radius) {
+    $('spread').style.width = $('spread').style.height = `${radius * 2}px`;
+    $('spread').style.opacity = Math.min(1, radius / 6);
+  }
+
   feed(text) {
     const li = document.createElement('li');
     li.textContent = text;
@@ -26,12 +32,6 @@ export class Hud {
 
   flashHit(head) { this.hit = 1; $('hitmarker').style.color = head ? '#ff7a5c' : '#fff'; }
   flashHurt() { this.hurt = 1; }
-
-  /** 弾が散る範囲を、照準のまわりの輪で示す。 */
-  spread(radius) {
-    $('spread').style.width = $('spread').style.height = `${radius * 2}px`;
-    $('spread').style.opacity = Math.min(1, radius / 6);
-  }
 
   update(me, weapon, players, dt) {
     $('healthValue').textContent = me.hp;
