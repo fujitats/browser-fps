@@ -2,11 +2,48 @@
 import { WAYPOINTS } from './map.js';
 import { RULES } from './rules.js';
 import { heights, stepBody, rayMap } from './physics.js';
+import { TRAVEL_SPEED, arrived, findPath, prepare, toward } from './nav.js';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
 
-export function createBrain(random) {
-  return { goal: pick(WAYPOINTS, random), stuck: 0, seen: 0, strafe: 1, strafeLeft: 0, targetId: null };
+const REPLAN_SECONDS = 0.5; // 動く相手への道を引き直す間隔
+
+export function createBrain() {
+  prepare();
+  return {
+    seen: 0, strafe: 1, strafeLeft: 0, hop: false, targetId: null,
+    lastSeen: null, blocked: false, // 最後に見た相手の位置と、直前に何かに止められたか
+    path: [], planAge: 0, stuck: 0, // 今たどっている道
+  };
+}
+
+const patrolPoint = (random) => { const [x, z, y = 0] = pick(WAYPOINTS, random); return { x, y, z }; };
+
+function plan(bot, goal) {
+  const brain = bot.brain;
+  // 次の地点へ向かう途中なら、そこから先を引き直す。来た道へ戻る動きを防ぐ
+  const next = brain.path[0];
+  const via = next && Math.hypot(next.x - bot.x, next.z - bot.z) < 1.5 ? next : null;
+  const path = findPath(via ?? bot, goal) ?? [];
+  brain.path = via ? [via, ...path.slice(1)] : path;
+  brain.planAge = 0;
+  if (!via) brain.stuck = 0;
+}
+
+/** 道の次の地点へ1歩ぶん進む向きと、跳ぶかどうか。着いたか、進めずにあきらめたら null。 */
+function follow(bot, dt) {
+  const brain = bot.brain;
+  while (brain.path.length && arrived(bot, brain.path[0])) { brain.path.shift(); brain.stuck = 0; }
+  const next = brain.path[0];
+  if (!next) return null;
+  brain.stuck += dt;
+  if (brain.stuck > 1.5) { brain.path = []; return null; }
+  return { velocity: toward(bot, next, TRAVEL_SPEED, dt), jump: next.jump && next.y - bot.y > RULES.stepHeight };
+}
+
+function turnTo(bot, yaw, dt) {
+  const turn = Math.atan2(Math.sin(yaw - bot.yaw), Math.cos(yaw - bot.yaw));
+  bot.yaw += turn * Math.min(1, dt * 10);
 }
 
 function visibleTarget(world, bot) {
@@ -31,21 +68,33 @@ function visibleTarget(world, bot) {
 export function thinkBot(world, bot, dt) {
   const brain = bot.brain, random = world.random;
   const target = visibleTarget(world, bot);
-  let wish = { x: 0, z: 0 };
+  let velocity = { x: 0, z: 0 }, jump = false;
+  brain.planAge += dt;
 
   if (target) {
     if (brain.targetId !== target.player.id) { brain.targetId = target.player.id; brain.seen = 0; }
     brain.seen += dt;
     const p = target.player;
+    brain.lastSeen = { x: p.x, y: p.y, z: p.z };
     bot.yaw = Math.atan2(-(p.x - bot.x), -(p.z - bot.z));
     bot.pitch = Math.atan2(target.aimY - (bot.y + heights(bot.crouch).eye), Math.hypot(p.x - bot.x, p.z - bot.z));
     brain.strafeLeft -= dt;
-    if (brain.strafeLeft <= 0) { brain.strafe = random() < 0.5 ? -1 : 1; brain.strafeLeft = 0.4 + random(); }
-    const forward = target.dist > 14 ? 0.6 : 0;
-    wish = {
-      x: Math.cos(bot.yaw) * brain.strafe * 0.5 - Math.sin(bot.yaw) * forward,
-      z: -Math.sin(bot.yaw) * brain.strafe * 0.5 - Math.cos(bot.yaw) * forward,
-    };
+    if (brain.strafeLeft <= 0) { brain.strafe = random() < 0.5 ? -1 : 1; brain.strafeLeft = 0.4 + random(); brain.hop = random() < 0.25; }
+    if (Math.abs(p.y - bot.y) > (brain.path.length ? 0.3 : 0.8)) { // 上り始めたら、坂の途中でやめない
+      // 高さが違う相手へは、撃ちながら坂や木箱を使って同じ高さへ向かう
+      if (!brain.path.length || brain.planAge > REPLAN_SECONDS) plan(bot, brain.lastSeen);
+      ({ velocity, jump } = follow(bot, dt) ?? { velocity, jump });
+    } else {
+      brain.path = [];
+      const forward = target.dist > 14 ? 0.6 : 0, side = brain.strafe * 0.5;
+      velocity = {
+        x: (Math.cos(bot.yaw) * side - Math.sin(bot.yaw) * forward) * RULES.walkSpeed,
+        z: (-Math.sin(bot.yaw) * side - Math.cos(bot.yaw) * forward) * RULES.walkSpeed,
+      };
+      // ときどき跳んで狙いを外す。近づく途中で木箱などに止められたら跳び越える
+      jump = brain.hop || (forward > 0 && brain.blocked);
+      if (bot.onGround) brain.hop = false;
+    }
     // 見つけてから反応するまで少し待ち、狙いをぶらして、間隔を空けて撃つ
     if (brain.seen > 0.5 && random() < dt * 3) {
       const spread = 0.07;
@@ -56,20 +105,18 @@ export function thinkBot(world, bot, dt) {
     }
     if (bot.weapon.ammo === 0) bot.weapon.startReload();
   } else {
-    brain.targetId = null;
-    const dx = brain.goal[0] - bot.x, dz = brain.goal[1] - bot.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist < 1 || brain.stuck > 0.8) { brain.goal = pick(WAYPOINTS, random); brain.stuck = 0; }
-    else {
-      wish = { x: (dx / dist) * 0.7, z: (dz / dist) * 0.7 };
-      bot.yaw = Math.atan2(-dx, -dz);
+    if (brain.targetId !== null) { brain.targetId = null; plan(bot, brain.lastSeen); } // 見失ったら、最後に見た所まで追う
+    const step = follow(bot, dt);
+    if (step) {
+      ({ velocity, jump } = step);
+      turnTo(bot, Math.atan2(-velocity.x, -velocity.z), dt);
       bot.pitch = 0;
+    } else {
+      plan(bot, patrolPoint(random)); // 着いても見つからなければ、巡回に戻る
     }
     if (bot.weapon.ammo < 4) bot.weapon.startReload();
   }
 
-  const beforeX = bot.x, beforeZ = bot.z;
-  stepBody(bot, { x: wish.x * RULES.walkSpeed, z: wish.z * RULES.walkSpeed }, !target && brain.stuck > 0.4, dt);
-  const moved = Math.hypot(bot.x - beforeX, bot.z - beforeZ);
-  brain.stuck = !target && moved < dt ? brain.stuck + dt : 0;
+  const hit = stepBody(bot, velocity, jump, dt);
+  brain.blocked = hit.x || hit.z;
 }

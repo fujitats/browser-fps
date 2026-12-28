@@ -28,7 +28,7 @@ export class World {
       x: 0, y: 0, z: 0, vy: 0, onGround: true, yaw: 0, pitch: 0, crouch: 0, sliding: false,
       hp: RULES.maxHp, alive: true, kills: 0, deaths: 0, life: 0, respawnAt: 0,
       weapon: new Weapon(bot ? 1 : 4),
-      brain: bot ? createBrain(this.random) : null,
+      brain: null,
     };
     this.players.set(id, player);
     this.spawn(player);
@@ -55,6 +55,7 @@ export class World {
       yaw: Math.atan2(best[0], best[1]), pitch: 0, crouch: 0, sliding: false,
       hp: RULES.maxHp, alive: true, life: player.life + 1,
     });
+    if (player.bot) player.brain = createBrain(); // 倒される前にたどっていた道は捨てる
     player.weapon.refill();
   }
 

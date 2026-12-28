@@ -19,6 +19,7 @@ export const RULES = Object.freeze({
   slideInterval: 1.5, // 続けて滑って走るより速くならないための間隔
   jumpSpeed: 7,
   gravity: 20,
+  stepHeight: 0.4, // 跳ばずに歩いて上り下りできる段の高さ
   range: 100,
 });
 
