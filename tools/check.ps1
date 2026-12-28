@@ -500,9 +500,9 @@ try {
 
   // ブリンク
   const up = (keys = {}) => { const m = { ...start(), x: -10 }; run(m, 0.1, { forward: 0, jump: true }); run(m, 0.05, { forward: 0, ...keys }); return m; };
-  m = up(); let bx = m.x; run(m, 0.15, { forward: 0, jump: true }); const ahead = near(m.x - bx, 3.6, 0.3) && !m.onGround;
+  m = up(); let bx = m.x; run(m, 0.15, { forward: 0, jump: true }); const ahead = near(m.x - bx, 3.6, 0.01) && !m.onGround;
   bx = m.x; run(m, 0.05, { forward: 0 }); run(m, 0.05, { forward: 0, jump: true }); const once = near(m.x, bx, 0.01);
-  m = up(); let bz = m.z; bx = m.x; run(m, 0.15, { forward: 0, side: 1, jump: true }); const sideways = near(Math.abs(m.z - bz), 3.6, 0.3) && near(m.x, bx, 0.2);
+  m = up(); let bz = m.z; bx = m.x; run(m, 0.15, { forward: 0, side: 1, jump: true }); const sideways = near(Math.abs(m.z - bz), 3.6, 0.01) && near(m.x, bx, 0.01);
   m = start(); m.x = -10; run(m, 0.3, { forward: 0, jump: true }); const holding = near(m.x, -10, 0.01); // 押しっぱなしでは出ない
   out.blink = ahead && once && sideways && holding;
   // 同じ体で続けて試す: 1回目は出る、1.9秒後は出ない、2.1秒後はまた出る
@@ -521,6 +521,50 @@ try {
     const m = { ...start(), x, z }; run(m, 0.1, { forward: 0, yaw, jump: true }); run(m, 0.05, { forward: 0, yaw });
     const y = m.y; run(m, 0.2, { forward: 0, yaw, jump: true }); return y > 0.5 && m.blinkWait > 0 && near(m[axis], stop, 0.001);
   });
+  // 上下: 見ている角度のとおりに進み、終わった後は少しだけ勢いが残る。更新の間隔にもよらない
+  out.blinkPitch = [-0.12, 0.6, 1.2, 1.5].every((pitch) => [[1 / 60], [0.0165], [0.005], [1 / 60, 0.0004, 0.011]].every((steps) => {
+    const m = { ...up(), y: 3 }, { x, y } = m; let t = 0;
+    for (let i = 0; t < 0.2; i++) { const dt = steps[i % steps.length]; step(m, dt, { pitch, jump: true }); t += dt; }
+    const rest = t - RULES.blinkTime, carry = Math.max(-RULES.blinkCarry, Math.min(RULES.blinkCarry, Math.sin(pitch) * 24));
+    return near(m.x - x, 3.6 * Math.cos(pitch), 0.001) && near(m.y - y, 3.6 * Math.sin(pitch) + carry * rest - 10 * rest * rest, 0.02);
+  }));
+  // 移動キーで前後左右、視線で上下の角度が決まる。東を向いているので、前は +x、右は +z。後ろや横でも、上を向けば上がる
+  out.blinkKeys = [[1, 0, 1, 0], [-1, 0, -1, 0], [0, 1, 0, 1], [0, -1, 0, -1], [-1, 1, -Math.SQRT1_2, Math.SQRT1_2]].every(([forward, side, dx, dz]) => [0, 0.8, -0.5].every((pitch) => {
+    const m = { ...up(), y: 3 }, { x, y, z } = m; for (let i = 0; i < 9; i++) step(m, 1 / 60, { forward, side, pitch, jump: true });
+    const flat = 3.6 * Math.cos(pitch);
+    return near(m.x - x, dx * flat, 0.001) && near(m.z - z, dz * flat, 0.001) && near(m.y - y, 3.6 * Math.sin(pitch), 0.001);
+  }));
+  // 上昇の上限: 地面から真上に使っても、更新の間隔と押す時機によらず5m未満。着地まで連打しても1度しか使えない
+  const tops = [];
+  for (const steps of [[1 / 60], [0.0165], [0.016], [0.0125], [0.01], [0.005], [0.001], [1 / 60, 0.0004, 0.011], [0.0165, 0.003]]) for (const wait of [0.25, 0.3, 0.33, 0.35, 0.37, 0.4]) {
+    m = start(); let t = 0, top = 0, count = 0, left = 0, n = 0; const tick = (jump) => { const dt = steps[n++ % steps.length]; step(m, dt, { pitch: 1.5, jump }); t += dt; top = Math.max(top, m.y); if (m.blinkWait > left) count++; left = m.blinkWait; };
+    while (t < wait) tick(true);
+    for (let i = 0; !m.onGround && t < 5; i++) tick(i % 2 === 1);
+    tops.push(count === 1 && m.onGround && m.blinkWait > 0.3 ? top : Infinity);
+  }
+  out.blinkOnce = Math.max(...tops) < 5 && Math.min(...tops) > 4.6; out.blinkTop = [Math.min(...tops), Math.max(...tops)].map((v) => v.toFixed(3)).join('~');
+  // 下: 床に当たると止まり、埋まらず、残りは床に沿う
+  m = up(); bx = m.x; run(m, 0.15, { forward: 0, pitch: -0.8, jump: true }); out.blinkDown = m.y === 0 && m.onGround && m.vy === 0 && near(m.x - bx, 3.6 * Math.cos(0.8), 0.01);
+  m = up(); run(m, 0.15, { forward: 0, pitch: -1.5, jump: true }); out.blinkDown &&= m.y === 0 && m.onGround;
+  const { fits } = await import('./js/core/physics.js');
+  // 建物(屋上の高さ3.3、継ぎ目のある2枚の屋根)。壁の前で上を向くと壁を伝って屋上に乗れ、中からは天井で止まる
+  const slab = (x0, x1, y0, y1) => ({ min: [x0, y0, -20], max: [x1, y1, -16] });
+  const house = [slab(-12, -11.6, 0, 3), slab(-12, -9, 3, 3.3), slab(-9, -5, 3, 3.3)]; BOXES.push(...house);
+  out.blinkClimb = [0.9, 1.2, 1.5].every((pitch) => { const m = { ...start(), x: -12.6 }; run(m, 0.3, { forward: 0, jump: true }); run(m, 1 / 60, { forward: 0 });
+    run(m, 0.15, { forward: 0, pitch, jump: true }); run(m, 0.7, { pitch }); return near(m.y, 3.3, 0.001) && m.onGround && m.x > -12; });
+  out.blinkCeiling = [0.3, 0.8, 1.2, 1.5].every((pitch) => [0, 0.3, 0.5, 1].every((crouch) => [-9, -9.3, -8.7].every((x) => { // 継ぎ目の下でも、しゃがみかけの姿勢でも抜けない
+    const m = { ...start(), x, y: 0.5, onGround: false, crouch }; let inside = true;
+    run(m, 0.6, { forward: 0, pitch, jump: true, crouch: crouch > 0 }, (m) => { inside &&= fits(m, m.crouch) && (m.y < 2 || m.x > -4.7); });
+    return inside && m.blinkWait > 0;
+  })));
+  BOXES.splice(BOXES.length - house.length, house.length);
+  // 実際のマップのどこで、どの向きに使っても、物に埋まらず外にも出ない
+  let seed4 = 9; const rnd = () => (seed4 = (seed4 * 16807) % 2147483647) / 2147483647; let used = 0; out.blinkAnywhere = true;
+  for (let i = 0; i < 4000; i++) {
+    const m = { ...start(), x: rnd() * 43 - 21.5, y: rnd() * 5, z: rnd() * 43 - 21.5, onGround: false }; if (!fits(m, 0)) continue; used++;
+    run(m, 0.4, { yaw: rnd() * 6.3, pitch: rnd() * 3 - 1.5, jump: true }, (m) => { if (!fits(m, m.crouch) || m.y < 0 || m.y > 9 || Math.abs(m.x) > 21.6001 || Math.abs(m.z) > 21.6001) out.blinkAnywhere = false; });
+  }
+  out.blinkAnywhere &&= used > 2000;
   m = { ...start(), x: 19.5 }; run(m, 0.1, { forward: 0, jump: true }); run(m, 0.05, { forward: 0 }); run(m, 0.3, { forward: 0, jump: true }); out.blinkWall = m.x < 21.61 && m.x > 21.5;
 
   // 距離減衰
@@ -572,11 +616,11 @@ try {
     speeds = '歩き6・ダッシュ9・しゃがみ3の速さ'; forwardOnly = '横だけの移動ではダッシュしない'; slide = 'ダッシュ中は滑り出し、減速して終わり、しゃがみになる'; standAfter = '離すと立ち上がる'; crouchOnly = 'ダッシュしていなければ滑らない'
     noSpam = '連打しても走るより速くならない'; air = '空中では勢いを保ち、着地で滑り出す'; slideJump = '滑っている途中で跳べる'; ceiling = '低い天井の下では立てず跳べず、出たら立つ'; slideUnder = '天井の下では離しても滑り続ける'
     airShift = '空中でShiftを離しても、勢いと着地の滑りが残る'; airCancel = '空中で前進を離すと滑らず、空中でダッシュは始まらない'
-    crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; crashEdge = '壁に30度ちょうどで終わり、29.9度では続く(両方の軸)'; blink = '空中でスペースを押し直すと、移動の向きか正面へ一瞬加速する'; blinkAgain = '同じ体で、2秒たつまではブリンクできず、過ぎればまたできる'; blinkSteps = '更新の間隔が変わっても、ブリンクの距離と終わり方は同じ'; blinkBlocks = '内側の壁や塔や木箱もブリンクで抜けない'; blinkWall = 'ブリンクで壁を抜けない'
+    crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; crashEdge = '壁に30度ちょうどで終わり、29.9度では続く(両方の軸)'; blink = '空中でスペースを押し直すと、移動キーの向きか正面へ一瞬加速する'; blinkPitch = 'ブリンクは見ている角度のとおりに上下へも進む'; blinkKeys = '前後左右と斜めへブリンクでき、どの向きでも視線の角度だけ上下する'; blinkOnce = '真上へのブリンクは更新の間隔によらず5m未満で、1回の空中で1度だけ'; blinkDown = '下へのブリンクは床で止まり、埋まらない'; blinkClimb = '壁の前で上を向いてブリンクすると、高さ3.3mの屋上に乗れる'; blinkCeiling = '天井の下から上へブリンクしても抜けない'; blinkAnywhere = 'マップのどこで使っても、物に埋まらず外に出ない'; blinkAgain = '同じ体で、2秒たつまではブリンクできず、過ぎればまたできる'; blinkSteps = '更新の間隔が変わっても、ブリンクの距離と終わり方は同じ'; blinkBlocks = '内側の壁や塔や木箱もブリンクで抜けない'; blinkWall = 'ブリンクで壁を抜けない'
     falloff = '遠いほど威力が下がる'; scoped = 'スコープの一発は残弾の威力を合わせ、弾を使い切る'
     headMatches = '見た目の頭と頭の当たり判定が、どの姿勢でも合う'
   }
-  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
+  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k $(if ($k -eq 'blinkOnce') { "最高点=$($rules.blinkTop)m" }) }
 
   }
   if ($Part -eq 'move') {
@@ -730,6 +774,27 @@ try {
   Invoke-Hold $a 'Space' 80; Start-Sleep -Milliseconds 80; Invoke-Hold $a 'Space' 80; Start-Sleep -Milliseconds 200
   $s = Get-State $a
   Assert-That '空中のスペースでブリンクする' ($s.body.x - $x0 -gt 3 -and (Invoke-Js $a "window.__heard.includes('blink')")) "移動=$([Math]::Round($s.body.x - $x0, 1))m"
+  # 見上げて(上)・S(後ろ)・A(左)。進んだ向きと、画面に残った最高の高さを見る
+  Invoke-Js $a "(() => { const top = () => { const s = window.__debug.state(); if (s) window.__top = Math.max(window.__top ?? 0, s.body.y); setTimeout(top, 5); }; top(); return 1; })()" | Out-Null
+  $tries = @{}
+  foreach ($t in @(@('up', '', 1.3), @('back', 'KeyS', 0), @('left', 'KeyA', 0), @('backUp', 'KeyS', 0.8))) {
+    if (-not (Wait-Js $a 'window.__debug.state().body.blinkWait === 0 && window.__debug.state().body.onGround' 4)) { throw 'ブリンクが使えるようになりません' }
+    Invoke-Js $a "window.__debug.aim(-Math.PI / 2, $($t[2])); window.__top = 0" | Out-Null
+    $p = (Get-State $a).body
+    Invoke-Hold $a 'Space' 80; Start-Sleep -Milliseconds 60
+    if ($t[1]) { Send-Key $a $t[1] 'keyDown' }
+    Invoke-Hold $a 'Space' 80; Start-Sleep -Milliseconds 80
+    if ($t[1]) { Send-Key $a $t[1] 'keyUp' }
+    Start-Sleep -Milliseconds 200
+    if ($t[0] -eq 'up') { Save-Shot $a '13-blink-up' }
+    $q = (Get-State $a).body
+    $tries[$t[0]] = @{ x = $q.x - $p.x; z = $q.z - $p.z; top = (Invoke-Js $a 'window.__top') }
+  }
+  $say = { param($k) "x=$([Math]::Round($tries[$k].x, 1)) z=$([Math]::Round($tries[$k].z, 1)) 高さ=$([Math]::Round($tries[$k].top, 1))" }
+  Assert-That '上を向くとブリンクで高く上がる' ($tries.up.top -gt 3.4 -and $tries.up.top -lt 5) (& $say 'up')
+  Assert-That 'Sで後ろへブリンクする' ($tries.back.x -lt -3 -and [Math]::Abs($tries.back.z) -lt 0.1 -and $tries.back.top -lt 1.3) (& $say 'back')
+  Assert-That 'Aで左へブリンクする' ($tries.left.z -lt -3 -and [Math]::Abs($tries.left.x) -lt 0.1) (& $say 'left')
+  Assert-That '上を向いてSを押すと、後ろへ上がる' ($tries.backUp.x -lt -2 -and $tries.backUp.top -gt 2.4) (& $say 'backUp')
   Assert-That 'ブリンクの後は視野が元に戻る' (Wait-Js $a 'window.__debug.state().body.blinkLeft === 0 && Math.abs(window.__debug.state().fov - 75) < 0.1' 2)
 
   # Ctrl+W: 画面なしの Edge でも本当にタブを閉じようとする。確認が出て、キャンセルすれば続けられる
@@ -886,6 +951,13 @@ try {
   $seenA = (Get-State $b).shown | Where-Object id -eq $idA
   Assert-That '参加者の移動が親の画面に届く'([Math]::Abs($seenB.x - $pb.x) + [Math]::Abs($seenB.z - $pb.z) -lt 0.5) "画面=($($seenB.x), $($seenB.z)) 実際=($($pb.x), $($pb.z))"
   Assert-That '親の移動が参加者の画面に届く' ([Math]::Abs($seenA.x - $pa.x) + [Math]::Abs($seenA.z - $pa.z) -lt 0.5)
+
+  # 参加者が真上へブリンクすると、親の画面でも高く上がり、着地まで見える
+  Invoke-Js $a "(() => { window.__top = 0; window.__watch = setInterval(() => { const p = window.__debug.state().shown.find((p) => p.id === $idB); if (p) window.__top = Math.max(window.__top, p.y); }, 10); return 1; })()" | Out-Null
+  Invoke-Js $b 'window.__debug.aim(0, 1.5)' | Out-Null
+  Invoke-Hold $b 'Space' 80; Start-Sleep -Milliseconds 80; Invoke-Hold $b 'Space' 80; Start-Sleep -Milliseconds 1200
+  $top = Invoke-Js $a 'clearInterval(window.__watch), window.__top'
+  Assert-That '参加者の上へのブリンクが、親の画面でも高く上がって見える' ($top -gt 3.4 -and $top -lt 5 -and (Wait-Js $a "window.__debug.state().shown.find((p) => p.id === $idB).y < 0.01" 2)) "高さ=$([Math]::Round($top, 1))"
 
   # 連射の拡散: 参加者が誰もいない方へ撃ち続ける。同じ射撃の知らせ(撃った位置と着弾点)が両方に届き、参加者の画面に出ている輪の中に収まる
   $fromA = Invoke-Js $a 'window.__debug.events.length'; $fromB = Invoke-Js $b 'window.__debug.events.length'

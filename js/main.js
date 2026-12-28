@@ -266,7 +266,7 @@ function tick(dt) {
     const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
     const blinkWait = g.body.blinkWait;
     stepPlayer(g.body, {
-      forward, side, yaw: g.yaw, jump: held('Space'),
+      forward, side, yaw: g.yaw, pitch: g.pitch, jump: held('Space'),
       sprint: held('ShiftLeft', 'ShiftRight') && !firing && !scoping, // 撃っている間と覗いている間は歩きに戻る
       crouch: held('ControlLeft', 'ControlRight', 'KeyC'),
     }, dt);
