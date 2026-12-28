@@ -25,15 +25,31 @@ const mesh = (w, h, d, color, x = 0, y = 0, z = 0) => {
 
 function avatar(p) {
   const group = new THREE.Group();
-  group.add(mesh(0.7, 0.75, 0.45, p.color, 0, 1.02, 0));
-  group.add(mesh(0.24, 0.65, 0.3, 0x2b3345, -0.18, 0.33, 0), mesh(0.24, 0.65, 0.3, 0x2b3345, 0.18, 0.33, 0));
+  const upper = new THREE.Group(); // 胴から上。しゃがむと丸ごと下がる
+  const torso = new THREE.Group(); // 滑るときに反るのは胴だけ。頭は当たり判定と同じ、足元の真上に置く
+  torso.add(mesh(0.7, 0.75, 0.45, p.color, 0, 1.02, 0));
+  const legs = new THREE.Group(); // 付け根を軸に、しゃがむと前へ折れる
+  legs.add(mesh(0.24, 0.65, 0.3, 0x2b3345, -0.18, -0.33, 0), mesh(0.24, 0.65, 0.3, 0x2b3345, 0.18, -0.33, 0));
   const head = new THREE.Group();
   head.position.y = BODY.eye;
   head.add(mesh(0.45, 0.4, 0.45, 0xf0c7a0), mesh(0.36, 0.1, 0.05, 0x1b2030, 0, 0.03, -0.24));
   head.add(mesh(0.12, 0.14, 0.7, 0x222831, 0.3, -0.3, -0.35));
-  group.add(head, nameSprite(p.name));
-  group.userData.head = head;
+  upper.add(torso, head, nameSprite(p.name));
+  group.add(upper, legs);
+  group.userData = { head, torso, upper, legs };
+  setPose(group, p);
   return group;
+}
+
+/** 当たり判定と同じだけ体を下げる。滑っているときは足を前に投げ出し、胴を少し後ろに反らす。 */
+function setPose(avatar, { crouch, sliding, pitch }) {
+  const { head, torso, upper, legs } = avatar.userData;
+  upper.position.y = -BODY.crouchDrop * crouch;
+  torso.rotation.x = sliding ? 0.15 * crouch : 0;
+  legs.position.y = 0.66 - 0.5 * crouch;
+  legs.rotation.x = (Math.PI / 2) * crouch;
+  legs.scale.y = sliding ? 1.3 : 1 - 0.35 * crouch;
+  head.rotation.x = pitch;
 }
 
 export class Scene {
@@ -97,7 +113,7 @@ export class Scene {
       a.visible = p.alive;
       a.position.set(p.x, p.y, p.z);
       a.rotation.y = p.yaw;
-      a.userData.head.rotation.x = p.pitch;
+      setPose(a, p);
     }
     for (const [id, a] of this.avatars) if (!seen.has(id)) { this.dispose(a); this.avatars.delete(id); }
   }

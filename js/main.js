@@ -1,6 +1,7 @@
 // 画面の組み立てと操作。
 import { RULES, Weapon } from './core/rules.js';
-import { BODY, stepBody } from './core/physics.js';
+import { heights } from './core/physics.js';
+import { newMotion, stepPlayer } from './core/movement.js';
 import { SnapshotBuffer } from './core/interpolation.js';
 import { createHostSession, createGuestSession } from './session.js';
 import { NetError, normalizeCode } from './net/peer.js';
@@ -29,7 +30,7 @@ function newGame(session) {
   return {
     session,
     buffer: new SnapshotBuffer(),
-    body: { x: 0, y: 0, z: 0, vy: 0, onGround: true },
+    body: { x: 0, y: 0, z: 0, ...newMotion() },
     yaw: 0, pitch: 0, life: 0, hp: RULES.maxHp, alive: false,
     weapon: new Weapon(),
     sinceState: 0,
@@ -52,7 +53,7 @@ function onSnapshot(g, snapshot) {
   const me = snapshot.players.find((p) => p.id === g.session.myId);
   if (!me) return;
   if (me.life !== g.life) { // 出現・復活: 親が決めた位置に移る
-    Object.assign(g.body, { x: me.x, y: me.y, z: me.z, vy: 0, onGround: true });
+    Object.assign(g.body, { x: me.x, y: me.y, z: me.z, ...newMotion() });
     g.yaw = me.yaw; g.pitch = 0; g.life = me.life;
     g.weapon.refill();
   } else if (me.hp < g.hp) {
@@ -155,6 +156,19 @@ function resume() {
   try { $('view').requestPointerLock()?.catch(() => {}); } catch { /* 同上 */ }
 }
 
+/** 全画面にし、できるブラウザでは Ctrl+W(前進しながらしゃがむ)をゲームに渡してもらう。 */
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    await document.documentElement.requestFullscreen();
+    await navigator.keyboard?.lock(['KeyW', 'Escape']);
+  } catch { /* 使えないブラウザでも、C キーでしゃがめる */ }
+}
+for (const button of document.querySelectorAll('.fullscreen')) button.onclick = toggleFullscreen;
+document.addEventListener('fullscreenchange', () => {
+  for (const button of document.querySelectorAll('.fullscreen')) button.textContent = document.fullscreenElement ? '全画面をやめる' : '全画面にする';
+});
+
 const playing = () => game && $('pause').hidden;
 
 $('solo').onclick = () => start(() => createHostSession({ name: $('name').value, bots: RULES.soloBots, online: false }), '準備しています…');
@@ -187,14 +201,19 @@ function shoot() {
   sounds.shot();
 }
 
-const state = (g) => ({ x: g.body.x, y: g.body.y, z: g.body.z, yaw: g.yaw, pitch: g.pitch, life: g.life });
+const state = (g) => ({ x: g.body.x, y: g.body.y, z: g.body.z, yaw: g.yaw, pitch: g.pitch,
+  crouch: g.body.crouch, sliding: g.body.sliding, life: g.life });
+
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyC', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight']);
+const held = (...codes) => codes.some((code) => keys.has(code));
 
 addEventListener('keydown', (e) => {
   if (!playing()) return;
   if (e.code === 'Escape') { document.exitPointerLock(); showPause(); return; }
-  if (e.code === 'Space') e.preventDefault();
+  // Ctrl+R(再読み込み)や Ctrl+D(お気に入り)などが、しゃがみながらの操作で動かないようにする
+  if (GAME_KEYS.has(e.code)) e.preventDefault();
   keys.add(e.code);
-  if (e.code === 'KeyR') reload();
+  if (e.code === 'KeyR' && !e.repeat) reload();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); firing = false; });
@@ -210,6 +229,15 @@ addEventListener('mousemove', (e) => {
   game.pitch = Math.max(-1.5, Math.min(1.5, game.pitch - e.movementY * 0.0022));
 });
 document.addEventListener('pointerlockchange', () => { if (game && !document.pointerLockElement) showPause(); });
+// Ctrl+W はページからは止められないので、Ctrl を押している間に閉じようとしたときだけ確かめる
+// 確認の間やほかの窓にいる間は keyup が届かないので、操作用の keys とは別に、入力が来るたびに今の状態へ合わせる
+let ctrlDown = false;
+for (const type of ['keydown', 'keyup', 'mousedown', 'mousemove']) addEventListener(type, (e) => { ctrlDown = e.ctrlKey; }, true);
+addEventListener('beforeunload', (e) => {
+  if (!game || !ctrlDown) return;
+  e.preventDefault();
+  setTimeout(() => keys.clear()); // 確認の間に離したキーが、押されたままにならないようにする
+});
 addEventListener('pagehide', () => game?.session.leave());
 
 /** 操作と通信。画面が裏に回っても止めないよう、描画とは別の時計で動かす。 */
@@ -220,9 +248,11 @@ function tick(dt) {
   if (g.alive) {
     const forward = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
     const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-    const length = Math.hypot(forward, side) || 1;
-    const sin = Math.sin(g.yaw), cos = Math.cos(g.yaw);
-    stepBody(g.body, { x: (-sin * forward + cos * side) / length, z: (-cos * forward - sin * side) / length }, keys.has('Space'), dt);
+    stepPlayer(g.body, {
+      forward, side, yaw: g.yaw, jump: held('Space'),
+      sprint: held('ShiftLeft', 'ShiftRight') && !firing, // 撃っている間は歩きに戻る
+      crouch: held('ControlLeft', 'ControlRight', 'KeyC'),
+    }, dt);
     if (firing) shoot();
   }
   g.sinceState += dt;
@@ -255,7 +285,7 @@ function frame() {
   if (!me) return;
   scene.setPlayers(g.players, g.session.myId);
   hud.update(me, g.weapon, latest.players, dt);
-  scene.render([g.body.x, g.body.y + (g.alive ? BODY.eye : 0.4), g.body.z], g.yaw, g.pitch, dt,
+  scene.render([g.body.x, g.body.y + (g.alive ? heights(g.body.crouch).eye : 0.4), g.body.z], g.yaw, g.pitch, dt,
     { reloading: g.weapon.reloading, showGun: g.alive });
 }
 

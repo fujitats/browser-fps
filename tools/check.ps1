@@ -1,8 +1,8 @@
 ﻿# 開発用の通し確認。Edge を画面なしで起動し、キーとマウスの入力を送って確かめる。
-# 何も付けないと、独立した5組(basic / solo / online / room / relay)を同時に走らせる。-Part で1組だけにできる。
+# 何も付けないと、独立した6組(basic / move / solo / online / room / relay)を同時に走らせる。-Part で1組だけにできる。
 # 使い方: powershell -ExecutionPolicy Bypass -File tools\check.ps1
 # オンラインの確認には、インターネットと PeerJS の公開サーバーが要る。
-param([ValidateSet('all', 'basic', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'))
+param([ValidateSet('all', 'basic', 'move', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'))
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -11,7 +11,7 @@ New-Item -ItemType Directory -Force $Shots | Out-Null
 
 if ($Part -eq 'all') {
   $n = 0
-  $jobs = foreach ($name in 'basic', 'solo', 'online', 'room', 'relay') {
+  $jobs = foreach ($name in 'basic', 'move', 'solo', 'online', 'room', 'relay') {
     $n++
     $log = Join-Path $Shots "$name.log"
     $p = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Part $name -Port $($Port + $n) -Shots `"$Shots`""
@@ -26,12 +26,13 @@ if ($Part -eq 'all') {
     Get-Content $job.log, "$($job.log).err" | ForEach-Object { Write-Host $_ }
   }
   if ($failed) { Write-Host "失敗した組: $($failed -join ', ')"; exit 1 }
-  Write-Host "5組すべて成功 / 画面の写し: $Shots"
+  Write-Host "6組すべて成功 / 画面の写し: $Shots"
   exit 0
 }
 
 $script:results = @()
 $script:problems = @()
+$script:dialogs = @()
 
 function Assert-That([string]$name, $ok, [string]$detail = '') {
   $mark = if ($ok) { 'OK ' } else { 'NG ' }
@@ -78,6 +79,12 @@ function Send-Cdp($page, [string]$method, $params = @{}) {
       $stream.Write($buffer, 0, $task.Result.Count)
     } while (-not $task.Result.EndOfMessage)
     $message = [Text.Encoding]::UTF8.GetString($stream.ToArray()) | ConvertFrom-Json
+    if ($message.method -eq 'Page.javascriptDialogOpening') {
+      # 開いたままだと次の命令が返ってこないので、すぐ「キャンセル」で閉じる
+      $script:dialogs += $message.params.type
+      $cancel = [Text.Encoding]::UTF8.GetBytes('{"id":999999,"method":"Page.handleJavaScriptDialog","params":{"accept":false}}')
+      $page.socket.SendAsync((New-Object ArraySegment[byte] -ArgumentList @(, $cancel)), 'Text', $true, [Threading.CancellationToken]::None).Wait()
+    }
     if ($message.method -eq 'Runtime.exceptionThrown') {
       $d = $message.params.exceptionDetails
       $script:problems += "[$($page.label)] 例外: $($d.text) $($d.exception.description)"
@@ -139,12 +146,18 @@ function Invoke-Click($page, [string]$selector = '#view') {
   Send-Mouse $page 'mouseReleased' $x $y
 }
 
-$keyInfo = @{ KeyW = @('w', 87); KeyA = @('a', 65); KeyS = @('s', 83); KeyD = @('d', 68); KeyR = @('r', 82); Space = @(' ', 32); Escape = @('Escape', 27) }
-function Send-Key($page, [string]$code, [string]$type) {
-  Send-Cdp $page 'Input.dispatchKeyEvent' @{ type = $type; code = $code; key = $keyInfo[$code][0]; windowsVirtualKeyCode = $keyInfo[$code][1] } | Out-Null
+$keyInfo = @{ KeyW = @('w', 87); KeyA = @('a', 65); KeyS = @('s', 83); KeyD = @('d', 68); KeyR = @('r', 82); Space = @(' ', 32); Escape = @('Escape', 27)
+  KeyC = @('c', 67); ShiftLeft = @('Shift', 16); ControlLeft = @('Control', 17) }
+function Send-Key($page, [string]$code, [string]$type, [int]$modifiers = 0) {
+  Send-Cdp $page 'Input.dispatchKeyEvent' @{ type = $type; code = $code; key = $keyInfo[$code][0]; windowsVirtualKeyCode = $keyInfo[$code][1]; modifiers = $modifiers } | Out-Null
 }
 function Invoke-Hold($page, [string]$code, [int]$ms) {
   Send-Key $page $code 'keyDown'; Start-Sleep -Milliseconds $ms; Send-Key $page $code 'keyUp'
+}
+
+# 実際に進む速さ(m/秒)
+function Get-Speed($page) {
+  Invoke-Js $page "(async () => { const at = () => ({ ...window.__debug.state().body, t: performance.now() }); const a = at(); await new Promise((r) => setTimeout(r, 400)); const b = at(); return Math.hypot(b.x - a.x, b.z - a.z) / (b.t - a.t) * 1000; })()"
 }
 
 function Save-Shot($page, [string]$name) {
@@ -185,9 +198,9 @@ function Wait-Frame($page) {
 }
 
 # 画面に映っている相手の胴を狙う
-function Set-AimAt($page, [int]$targetId) {
+function Set-AimAt($page, [int]$targetId, [double]$height = 0.9) {
   Wait-Frame $page
-  Invoke-Js $page "(() => { const s = window.__debug.state(); const t = s.shown.find(p => p.id === $targetId); const dx = t.x - s.body.x, dz = t.z - s.body.z; window.__debug.aim(Math.atan2(-dx, -dz), Math.atan2(t.y + 0.9 - (s.body.y + 1.6), Math.hypot(dx, dz))); })()" | Out-Null
+  Invoke-Js $page "(() => { const s = window.__debug.state(); const t = s.shown.find(p => p.id === $targetId); const dx = t.x - s.body.x, dz = t.z - s.body.z; window.__debug.aim(Math.atan2(-dx, -dz), Math.atan2(t.y + $height - (s.body.y + 1.6), Math.hypot(dx, dz))); })()" | Out-Null
 }
 
 $server = $null; $edgeA = $null; $edgeB = $null
@@ -252,11 +265,11 @@ try {
   // 位置の知らせが届いていなくても、射撃に付いた位置から判定する(前の位置からは壁で当たらない)
   ({ w, a, b } = setup());
   Object.assign(a, { x: -8, z: 0 });
-  w.shootFrom(a.id, { ...level, x: -5, y: 0, z: -18, life: a.life, viewTime: w.time });
+  w.shootFrom(a.id, { ...level, x: -5, y: 0, z: -18, crouch: 0, sliding: false, life: a.life, viewTime: w.time });
   out.shotPosition = b.hp === 75 && a.x === -5 && a.z === -18;
   // 倒される前の入力が復活の後に届いても、何も変わらない
   ({ w, a, b } = setup());
-  const old = { ...level, x: -5, y: 0, z: -18, life: a.life };
+  const old = { ...level, x: -5, y: 0, z: -18, crouch: 0, sliding: false, life: a.life };
   w.damage(b, a, true); w.damage(b, a, true);
   for (let i = 0; i < 200; i++) w.update(1 / 60);
   Object.assign(a, { x: -5, z: -18 }); w.update(0.2);
@@ -267,19 +280,211 @@ try {
   out.oldLife = a.life === old.life + 1 && !fired && a.weapon.ammo === 11 && !a.weapon.reloading && b.hp === 100;
   w.shootFrom(a.id, { ...fresh, viewTime: w.time }); w.reload(a.id, fresh.life);
   out.newLife = b.hp === 75 && a.weapon.ammo === 10 && a.weapon.reloading;
-  const pose = { x: 1, y: 0, z: 1, yaw: 0, pitch: 0, viewTime: 1 };
+  const pose = { x: 1, y: 0, z: 1, yaw: 0, pitch: 0, crouch: 0, sliding: false, viewTime: 1 };
   out.needLife = parseGuestMessage({ type: 'fire', ...pose }) === null && parseGuestMessage({ type: 'reload' }) === null
     && parseGuestMessage({ type: 'fire', ...pose, life: 1, x: 999 }) === null
     && parseGuestMessage({ type: 'fire', ...pose, life: 1 })?.life === 1 && parseGuestMessage({ type: 'reload', life: 1 })?.life === 1;
   out.reject = parseGuestMessage({ type: 'state', x: 999, y: 0, z: 0, yaw: 0, pitch: 0, life: 1 }) === null
     && parseGuestMessage({ type: 'fire', ...pose, life: 1, yaw: NaN }) === null && parseGuestMessage('x') === null;
+  out.badStance = parseGuestMessage({ type: 'state', ...pose, life: 1 })?.crouch === 0
+    && [{ crouch: 2 }, { crouch: -1 }, { crouch: undefined }, { sliding: 1 }].every((bad) => parseGuestMessage({ type: 'state', ...pose, life: 1, ...bad }) === null);
+
+  // 姿勢と当たり判定。a から見て、立った人の頭の高さ・しゃがんだ人の頭と胴の高さを撃つ
+  const at = (y, eye = 1.6) => ({ yaw: -Math.PI / 2, pitch: Math.atan2(y - eye, 10) });
+  ({ w, a, b } = setup());
+  b.crouch = 1; w.update(0.2);
+  w.fire(a.id, at(1.6)); const over = b.hp === 100;
+  w.update(0.2); w.fire(a.id, at(0.5)); const body = b.hp === 75;
+  w.update(0.2); w.fire(a.id, at(1.0)); out.crouchHit = over && body && b.hp === 25;
+  ({ w, a, b } = setup());
+  const stood = w.time;
+  b.crouch = 1; w.update(0.2); w.fire(a.id, { ...at(1.6), viewTime: stood }); out.crouchRewind = b.hp === 50;
+  ({ w, a, b } = setup());
+  a.crouch = 1; w.fire(a.id, at(0.9, 1.1)); out.crouchShoot = w.takeEvents()[0].from[1] === 1.1 && b.hp === 75;
+
+  // ボット: しゃがんだ人も低い高さを狙って当てる。高さ1の木箱の陰で頭だけ出ている人は頭を狙う
+  const { thinkBot } = await import('./js/core/bots.js');
+  const botShoots = (px, pz, bx, bz) => {
+    let seed = 7; const w = new World({ random: () => (seed = (seed * 16807) % 2147483647) / 2147483647 });
+    const p = w.add('p'), bot = w.add('bot', { bot: true });
+    Object.assign(p, { x: px, y: 0, z: pz, crouch: 1 }); Object.assign(bot, { x: bx, y: 0, z: bz });
+    let aimed = null;
+    for (let i = 0; i < 1200 && p.hp === 100; i++) { w.update(1 / 60); aimed ??= bot.brain.targetId && bot.pitch; }
+    return { hit: p.hp < 100, aimed, dist: Math.hypot(px - bx, pz - bz) };
+  };
+  const open = botShoots(5, -18, -5, -18), peek = botShoots(8, 17, 8, 5);
+  const aimY = (r) => 1.6 + Math.tan(r.aimed) * r.dist;
+  out.botLow = open.hit && Math.abs(aimY(open) - 0.5) < 0.1;
+  out.botPeek = Math.abs(aimY(peek) - 1.0) < 0.1;
+
+  // 動き。東(+x)へ、z=-18 の何もない通り道を進む
+  const { stepPlayer, newMotion } = await import('./js/core/movement.js');
+  const { BOXES } = await import('./js/core/map.js');
+  const start = () => ({ x: -18, y: 0, z: -18, ...newMotion() });
+  const run = (m, seconds, keys, each) => {
+    for (let i = 0; i < Math.round(seconds * 60); i++) {
+      stepPlayer(m, { forward: 1, side: 0, yaw: -Math.PI / 2, jump: false, sprint: false, crouch: false, ...keys }, 1 / 60);
+      each?.(m, i);
+    }
+    return m;
+  };
+  const near = (a, b, e = 0.1) => Math.abs(a - b) < e;
+  out.speeds = near(run(start(), 1, {}).x, -12) && near(run(start(), 1, { sprint: true }).x, -9) && near(run(start(), 1, { crouch: true }).x, -15);
+  out.forwardOnly = near(run(start(), 1, { sprint: true, forward: 0, side: -1, yaw: Math.PI }).x, -12);
+  let m = run(start(), 0.5, { sprint: true }), last = Infinity, slowing = true, slid = 0, from = m.x;
+  run(m, 2, { sprint: true, crouch: true }, (m) => { if (!m.sliding) return; slid++; if (m.slideSpeed >= last) slowing = false; last = m.slideSpeed; if (slid === 6) out.fast = near((m.x - from) * 10, 10.5, 0.6); });
+  out.slide = out.fast && slowing && slid > 45 && slid < 90 && !m.sliding && m.crouch === 1;
+  delete out.fast;
+  run(m, 0.3, {}); out.standAfter = m.crouch === 0;
+  m = run(start(), 0.3, {}); let any = false; run(m, 0.5, { crouch: true }, (m) => { any ||= m.sliding; }); out.crouchOnly = !any && m.crouch === 1;
+  // 続けて押しても、走るより目立って速くはならない
+  m = start(); for (let i = 0; i < 18; i++) { run(m, 0.05, { sprint: true, crouch: true }); run(m, 0.1, { sprint: true }); } out.noSpam = (m.x + 18) / 2.7 < 9.5;
+  // 空中
+  m = run(start(), 0.3, { sprint: true }); run(m, 0.1, { sprint: true, jump: true });
+  let airSlide = false; const x0 = m.x; run(m, 0.3, { sprint: true, crouch: true }, (m) => { airSlide ||= m.sliding; });
+  const kept = near(m.x - x0, 2.7) && !m.onGround && m.crouch === 1 && !airSlide;
+  let landed = false; run(m, 0.6, { sprint: true, crouch: true }, (m) => { landed ||= m.sliding && m.onGround; });
+  out.air = kept && landed;
+  // 空中で Shift だけ離しても、勢いと着地の滑りは残る。前進を離すと消える。空中でダッシュは始まらない
+  const airborne = () => run(run(start(), 0.3, { sprint: true }), 0.1, { sprint: true, jump: true });
+  m = airborne(); run(m, 0.1, { sprint: true, crouch: true });
+  const x1 = m.x; run(m, 0.2, { crouch: true }); const keeps = near(m.x - x1, 1.8) && !m.onGround;
+  landed = false; run(m, 0.6, { crouch: true }, (m) => { landed ||= m.sliding && m.onGround; });
+  out.airShift = keeps && landed;
+  m = airborne(); run(m, 0.1, { sprint: true, crouch: true }); run(m, 0.05, { sprint: true, crouch: true, forward: 0 });
+  let cancelled = true; run(m, 0.8, { crouch: true }, (m) => { cancelled &&= !m.sliding; });
+  m = run(start(), 0.1, {}); run(m, 0.1, { jump: true }); const x2 = m.x; run(m, 0.2, { sprint: true });
+  out.airCancel = cancelled && near(m.x - x2, 1.2) && !m.onGround;
+  // 壁に当たった滑り。北(-z)の外壁か西(-x)の外壁へ、壁との角度を決めて滑る
+  const crash = (degrees, axis = 'z') => {
+    const angle = (degrees * Math.PI) / 180, near = degrees < 45 ? -21.4 : -19.5;
+    const yaw = axis === 'z' ? -Math.PI / 2 + angle : Math.PI - angle;
+    const m = { x: axis === 'z' ? -15 : near, y: 0, z: axis === 'z' ? near : -15, ...newMotion(), sprinting: true };
+    let touched = -1, after = 0;
+    run(m, 1.2, { yaw, sprint: true, crouch: true }, (m, i) => { if (touched < 0 && m[axis] < -21.59) touched = i; else if (touched >= 0 && m.sliding) after++; });
+    return { touched: touched >= 0, after };
+  };
+  const front = crash(90), diagonal = crash(45), graze = crash(10);
+  out.crash = front.touched && front.after === 0 && diagonal.touched && diagonal.after === 0;
+  out.graze = graze.touched && graze.after > 20;
+  // 境目。30度ちょうどは終わり、直前は続く。どちらの向きの壁でも同じ
+  out.crashEdge = ['z', 'x'].every((axis) => {
+    const exact = crash(30, axis), below = crash(29.9, axis);
+    return exact.touched && exact.after === 0 && below.touched && below.after > 20;
+  });
+  // 滑っている途中のジャンプ
+  m = run(start(), 0.3, { sprint: true }); run(m, 0.2, { sprint: true, crouch: true }); run(m, 0.1, { sprint: true, jump: true });
+  out.slideJump = !m.sliding && m.y > 0.3 && m.sprinting;
+  // 低い天井の下
+  const roof = { min: [-14, 1.3, -20], max: [-10, 3, -16] };
+  BOXES.push(roof);
+  m = run(start(), 0.5, {}); run(m, 2, {}); const wall = near(m.x, -14.4);
+  run(m, 1, { crouch: true }); const under = m.x > -13 && m.x < -11;
+  run(m, 0.3, { forward: 0, jump: true }); const low = m.crouch === 1 && m.y === 0;
+  run(m, 2, {}); out.ceiling = wall && under && low && m.x > -9 && m.crouch === 0;
+  m = run({ ...start(), x: -17.6 }, 0.2, { sprint: true }); run(m, 0.25, { sprint: true, crouch: true }); let through = false;
+  run(m, 1.2, {}, (m) => { through ||= m.sliding && m.x > -13; }); out.slideUnder = through;
+  BOXES.splice(BOXES.indexOf(roof), 1);
+
+  // 見た目の頭の前・後ろ・中心を真横から撃つと、どの姿勢でも頭に当たる
+  const THREE = await import('three');
+  const { Scene } = await import('./js/view/scene.js');
+  const { rayPlayer } = await import('./js/core/physics.js');
+  const view = new Scene(document.createElement('canvas'));
+  out.headMatches = true;
+  for (const [crouch, sliding] of [[0, false], [1, false], [0.5, true], [1, true]]) {
+    const p = { id: 1, name: 'a', color: 0, alive: true, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch, sliding };
+    view.setPlayers([p], 0);
+    view.scene.updateMatrixWorld(true);
+    const skull = new THREE.Box3().setFromObject(view.avatars.get(1).userData.head.children[0]);
+    const c = skull.getCenter(new THREE.Vector3());
+    for (const z of [skull.min.z + 0.01, c.z, skull.max.z - 0.01]) {
+      const hit = rayPlayer([-5, c.y, z], [1, 0, 0], p);
+      if (!hit.head || !Number.isFinite(hit.dist)) out.headMatches = false;
+    }
+  }
+  view.clear(); view.renderer.dispose();
   return out;
 })()
 '@
   $labels = @{ body = '胴に当たると体力が25減る'; head = '頭に当たると50減る'; kill = '体力0で撃破と被撃破が1増える'; respawn = '3秒後に復活する'
     wall = '壁の向こうには当たらない'; magazine = '弾は12発で尽きる'; reload = 'リロードで12発に戻る'; rewind = '撃った人に見えていた位置で当たる'; reject = 'おかしな通信内容は捨てる'
-    shotPosition = '射撃に付いた位置から判定する'; oldLife = '復活前の射撃とリロードは捨てる'; newLife = '復活後の射撃とリロードは効く'; needLife = '命の番号や位置がおかしい射撃とリロードは捨てる' }
+    shotPosition = '射撃に付いた位置から判定する'; oldLife = '復活前の射撃とリロードは捨てる'; newLife = '復活後の射撃とリロードは効く'; needLife = '命の番号や位置がおかしい射撃とリロードは捨てる'
+    badStance = 'おかしな姿勢の知らせは捨てる'; crouchHit = 'しゃがむと当たり判定が下がる'; crouchRewind = '姿勢も撃った人に見えていた時点で判定する'; crouchShoot = 'しゃがむと低い位置から撃つ'
+    botLow = 'ボットはしゃがんだ人を低く狙って当てる'; botPeek = 'ボットは木箱から出た頭を狙う'
+    speeds = '歩き6・ダッシュ9・しゃがみ3の速さ'; forwardOnly = '横だけの移動ではダッシュしない'; slide = 'ダッシュ中は滑り出し、減速して終わり、しゃがみになる'; standAfter = '離すと立ち上がる'; crouchOnly = 'ダッシュしていなければ滑らない'
+    noSpam = '連打しても走るより速くならない'; air = '空中では勢いを保ち、着地で滑り出す'; slideJump = '滑っている途中で跳べる'; ceiling = '低い天井の下では立てず跳べず、出たら立つ'; slideUnder = '天井の下では離しても滑り続ける'
+    airShift = '空中でShiftを離しても、勢いと着地の滑りが残る'; airCancel = '空中で前進を離すと滑らず、空中でダッシュは始まらない'
+    crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; crashEdge = '壁に30度ちょうどで終わり、29.9度では続く(両方の軸)'; headMatches = '見た目の頭と頭の当たり判定が、どの姿勢でも合う'
+  }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
+
+  }
+  if ($Part -eq 'move') {
+  Write-Host '--- ダッシュ・しゃがみ・スライディングの操作 ---'
+  Open-Game $a
+  Disable-PointerLock $a
+  Invoke-Click $a '#menu .fullscreen'
+  $full = Wait-Js $a "!!document.fullscreenElement && document.querySelector('#menu .fullscreen').textContent === '全画面をやめる'" 3
+  Start-Sleep -Milliseconds 300
+  Invoke-Click $a '#menu .fullscreen'
+  Assert-That '全画面の切り替えができる' ($full -and (Wait-Js $a "!document.fullscreenElement && document.querySelector('#menu .fullscreen').textContent === '全画面にする'" 3))
+  Invoke-Click $a '#create' # ボットのいない部屋で試す
+  if (-not (Wait-Js $a "!document.querySelector('#invite').hidden && !!window.__debug.state()" 45)) { throw '部屋を作れません' }
+  Invoke-Click $a '#resume'
+  Move-ToFrontSide $a -17
+  $east = 'window.__debug.aim(-Math.PI / 2, 0)'; $west = 'window.__debug.aim(Math.PI / 2, 0)'
+  Invoke-Js $a $east | Out-Null
+  Send-Key $a 'KeyW' 'keyDown'; $walk = Get-Speed $a
+  Send-Key $a 'ShiftLeft' 'keyDown' 8; Start-Sleep -Milliseconds 50; $sprint = Get-Speed $a
+  Assert-That 'Shiftでダッシュする' ($walk -gt 5 -and $walk -lt 7 -and $sprint -gt 8 -and $sprint -lt 10) "歩き=$([Math]::Round($walk, 1)) ダッシュ=$([Math]::Round($sprint, 1))"
+  $before = (Get-State $a).body
+  Send-Key $a 'ControlLeft' 'keyDown' 10; Start-Sleep -Milliseconds 250
+  $s = (Get-State $a).body
+  Save-Shot $a '7-slide'
+  Assert-That 'ダッシュ中のCtrlで滑る' ($s.sliding -and $s.crouch -eq 1 -and $s.x - $before.x -gt 1.5)
+  Assert-That '滑りは減速して終わり、しゃがみになる' (Wait-Js $a '!window.__debug.state().body.sliding && window.__debug.state().body.crouch === 1' 3)
+  Send-Key $a 'KeyW' 'keyUp'; Send-Key $a 'ShiftLeft' 'keyUp'; Send-Key $a 'ControlLeft' 'keyUp'
+  Assert-That 'Ctrlを離すと立つ' (Wait-Js $a 'window.__debug.state().body.crouch === 0' 2)
+  Invoke-Js $a $west | Out-Null
+  foreach ($key in 'ControlLeft', 'KeyC') {
+    Send-Key $a $key 'keyDown'
+    $down = Wait-Js $a 'window.__debug.state().body.crouch === 1 && !window.__debug.state().body.sliding' 2
+    if ($key -eq 'KeyC') {
+      Send-Key $a 'KeyW' 'keyDown'; $slow = Get-Speed $a; Send-Key $a 'KeyW' 'keyUp'
+      Assert-That 'Cを押しながら前へゆっくり進める' ($slow -gt 2 -and $slow -lt 4) "速さ=$([Math]::Round($slow, 1))"
+      Save-Shot $a '8-crouch'
+    }
+    Send-Key $a $key 'keyUp'
+    Assert-That "$key でしゃがみ、離すと立つ" ($down -and (Wait-Js $a 'window.__debug.state().body.crouch === 0' 2))
+  }
+  # ダッシュしながら撃つと歩きに戻り、リロードはダッシュのままできる
+  Send-Key $a 'KeyW' 'keyDown'; Send-Key $a 'ShiftLeft' 'keyDown' 8; Start-Sleep -Milliseconds 100
+  Send-Mouse $a 'mousePressed' 640 360; Start-Sleep -Milliseconds 50; $firing = Get-Speed $a; $ammo = (Get-State $a).ammo; Send-Mouse $a 'mouseReleased' 640 360
+  Send-Key $a 'KeyR' 'keyDown'; Start-Sleep -Milliseconds 50; $speed = Get-Speed $a; $reloading = (Get-State $a).reloading; Send-Key $a 'KeyR' 'keyUp'
+  Send-Key $a 'KeyW' 'keyUp'; Send-Key $a 'ShiftLeft' 'keyUp'
+  Assert-That '撃っている間は歩きの速さになる' ($ammo -lt 12 -and $firing -lt 7) "速さ=$([Math]::Round($firing, 1))"
+  Assert-That 'ダッシュしながらリロードできる' ($reloading -and $speed -gt 8) "速さ=$([Math]::Round($speed, 1))"
+  # Ctrl+W: 画面なしの Edge でも本当にタブを閉じようとする。確認が出て、キャンセルすれば続けられる
+  Send-Key $a 'ControlLeft' 'keyDown' 2
+  Send-Cdp $a 'Input.dispatchKeyEvent' @{ type = 'rawKeyDown'; code = 'KeyW'; key = 'w'; windowsVirtualKeyCode = 87; nativeVirtualKeyCode = 87; modifiers = 2 } | Out-Null
+  $alive = Wait-Js $a '!!window.__debug.state()' 2
+  Start-Sleep -Milliseconds 300
+  Assert-That 'Ctrl+Wで閉じかけると確認が出て、続けられる' ($alive -and $script:dialogs -contains 'beforeunload' -and (Invoke-Js $a '!!window.__debug.state()'))
+  # Ctrl を押し続けたまま、もう一度 W
+  Send-Key $a 'KeyW' 'keyUp' 2
+  Send-Cdp $a 'Input.dispatchKeyEvent' @{ type = 'rawKeyDown'; code = 'KeyW'; key = 'w'; windowsVirtualKeyCode = 87; nativeVirtualKeyCode = 87; modifiers = 2 } | Out-Null
+  Start-Sleep -Milliseconds 500
+  $alive = try { Invoke-Js $a '!!window.__debug.state()' } catch { $false }
+  Assert-That 'Ctrlを押したままもう一度Wを押しても確認が出る' ($alive -and @($script:dialogs | Where-Object { $_ -eq 'beforeunload' }).Count -eq 2)
+  if (-not $alive) { throw 'タブが閉じました' }
+  $asks = "(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()"
+  Invoke-Js $a "dispatchEvent(new Event('blur')); 1" | Out-Null
+  $kept = Invoke-Js $a $asks
+  Send-Key $a 'KeyW' 'keyUp' 2; Send-Key $a 'ControlLeft' 'keyUp'
+  # ショートカットの直後は、ブラウザが keyup をページに渡さない。次のマウスの動きで、離したことが分かる
+  Send-Cdp $a 'Input.dispatchMouseEvent' @{ type = 'mouseMoved'; x = 600; y = 300 } | Out-Null
+  Assert-That 'Ctrlを離した後は確認を出さない' ($kept -and -not (Invoke-Js $a $asks))
 
   }
   if ($Part -eq 'solo') {
@@ -414,6 +619,56 @@ try {
   Assert-That '横に動く相手にも映った位置で当たる' ($after -lt $before) "体力 $before -> $after"
   Save-Shot $a '5-host-view'
 
+  # 姿勢の同期: 参加者がしゃがむ -> 親の画面で低くなり、立った頭の高さの弾は外れ、低い胴には当たる
+  Move-ToFrontSide $b 8
+  Invoke-Js $b 'window.__debug.aim(Math.PI / 2, 0)' | Out-Null
+  Send-Key $b 'KeyC' 'keyDown'
+  Assert-That '参加者のしゃがみが親の画面に届く' (Wait-Js $a "window.__debug.state().shown.find(p => p.id === $idB).crouch === 1" 3)
+  Save-Shot $a '9-guest-crouch'
+  $hp = { ((Get-State $a).latest.players | Where-Object id -eq $idB).hp }
+  $h0 = & $hp
+  Set-AimAt $a $idB 1.6; Invoke-Click $a; Start-Sleep -Milliseconds 300; $h1 = & $hp
+  Set-AimAt $a $idB 0.5; Invoke-Click $a; Start-Sleep -Milliseconds 300; $h2 = & $hp
+  Assert-That 'しゃがんだ相手には、頭上の弾は外れ低い弾は当たる' ($h1 -eq $h0 -and $h2 -eq $h0 - 25) "体力 $h0 -> $h1 -> $h2"
+  Send-Key $b 'KeyC' 'keyUp'
+  Assert-That '参加者が立つと親の画面でも戻る' (Wait-Js $a "window.__debug.state().shown.find(p => p.id === $idB).crouch === 0" 3)
+  # 参加者のスライディング(親から見て横向きになるよう、西へ滑る)
+  Send-Key $b 'KeyW' 'keyDown'; Send-Key $b 'ShiftLeft' 'keyDown' 8; Start-Sleep -Milliseconds 200; Send-Key $b 'KeyC' 'keyDown'
+  Assert-That '参加者のスライディングが親の画面に届く' (Wait-Js $a "(() => { const p = window.__debug.state().shown.find(p => p.id === $idB); return p.sliding && p.crouch > 0.9; })()" 2)
+  Save-Shot $a '10-guest-slide'
+  foreach ($key in 'KeyW', 'ShiftLeft', 'KeyC') { Send-Key $b $key 'keyUp' }
+  # 横から、滑っている参加者の頭(中心より少し後ろ)を撃つ
+  Move-To $a 8 -18; Move-To $a 8 -13
+  Move-ToFrontSide $b 14
+  Start-Sleep -Milliseconds 300
+  Invoke-Js $b 'window.__debug.aim(Math.PI / 2, 0)' | Out-Null
+  $from = Invoke-Js $a 'window.__debug.events.length'
+  Invoke-Js $a @"
+(() => {
+  const step = () => {
+    const s = window.__debug.state(), t = s.shown.find((p) => p.id === $idB);
+    const dx = t.x + 0.1 - s.body.x, dz = t.z - s.body.z; // 西へ滑るので、後ろは +x
+    window.__debug.aim(Math.atan2(-dx, -dz), Math.atan2(1.0 - 1.6, Math.hypot(dx, dz)));
+    const shot = window.__debug.events.slice($from).some((e) => e.type === 'shot' && e.by === s.myId);
+    if (t.sliding && t.crouch === 1 && !shot) document.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
+    if (shot) { document.dispatchEvent(new MouseEvent('mouseup', { button: 0, bubbles: true })); return; }
+    requestAnimationFrame(step);
+  };
+  step(); return 1;
+})()
+"@ | Out-Null
+  Send-Key $b 'KeyW' 'keyDown'; Send-Key $b 'ShiftLeft' 'keyDown' 8; Start-Sleep -Milliseconds 200; Send-Key $b 'KeyC' 'keyDown'
+  Assert-That '横に滑る相手の頭に、映った位置で当たる' (Wait-Js $a "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.head && e.target === $idB)" 3)
+  foreach ($key in 'KeyW', 'ShiftLeft', 'KeyC') { Send-Key $b $key 'keyUp' }
+  Move-To $a 8 -18; Move-To $a -8 -18
+  Send-Key $a 'KeyC' 'keyDown'
+  Assert-That '親のしゃがみが参加者の画面に届く' (Wait-Js $b "window.__debug.state().shown.find(p => p.id === $idA).crouch === 1" 3)
+  Send-Key $a 'KeyC' 'keyUp'
+
+  # 上の命中で倒れていることがある。位置の知らせを8秒止めると切断と見なされるので、復活と移動を先に済ませる
+  if (-not (Wait-Js $b 'window.__debug.state().alive && window.__debug.state().hp === 100' 8)) { throw '参加者が復活しません' }
+  Move-ToFrontSide $b 8
+
   # 混雑のまね: 送信待ちが溜まっていることにすると、参加者の位置の知らせだけが捨てられる
   Invoke-Js $b "Object.defineProperty(RTCDataChannel.prototype, 'bufferedAmount', { configurable: true, get: () => 100000 }); 1" | Out-Null
   Start-Sleep -Milliseconds 300
@@ -440,6 +695,7 @@ try {
   Invoke-Click $a '#create'
   Assert-That '部屋を作れる' (Wait-Js $a "!document.querySelector('#invite').hidden && !!window.__debug.state()" 45) (Invoke-Js $a "document.querySelector('#status').textContent")
   $code = Invoke-Js $a "document.querySelector('#inviteCode').textContent"
+  if (-not $code) { throw '部屋を作れないので中断します(公開サーバーが混んでいるか、短時間に何度も確認して制限された可能性があります)' }
   # 満員: 親を含めて6人まで
   $extra = @()
   for ($i = 1; $i -le 5; $i++) {

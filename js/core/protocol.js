@@ -1,7 +1,7 @@
 // 参加者から部屋の親へ届くメッセージの検査。相手の画面は信用しない。
 import { HALF } from './map.js';
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2; // 2: 姿勢(crouch, sliding)を足した
 
 const num = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 
@@ -10,11 +10,12 @@ export function cleanName(name) {
   return s || 'プレイヤー';
 }
 
-/** 位置・向き・何回目の命か。おかしな値があれば null。 */
+/** 位置・向き・姿勢・何回目の命か。おかしな値があれば null。 */
 function parsePose(m) {
   if (!num(m.x, -HALF, HALF) || !num(m.y, 0, 20) || !num(m.z, -HALF, HALF) ||
-    !num(m.yaw, -1e6, 1e6) || !num(m.pitch, -1.6, 1.6) || !Number.isInteger(m.life)) return null;
-  return { x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch, life: m.life };
+    !num(m.yaw, -1e6, 1e6) || !num(m.pitch, -1.6, 1.6) || !Number.isInteger(m.life) ||
+    !num(m.crouch, 0, 1) || typeof m.sliding !== 'boolean') return null;
+  return { x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch, crouch: m.crouch, sliding: m.sliding, life: m.life };
 }
 
 /** 正しければ必要な欄だけを写して返し、そうでなければ null。 */

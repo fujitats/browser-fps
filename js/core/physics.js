@@ -2,27 +2,37 @@
 import { BOXES, HALF } from './map.js';
 import { RULES } from './rules.js';
 
-export const BODY = Object.freeze({ radius: 0.4, height: 1.8, eye: 1.6, neck: 1.4, headRadius: 0.27 });
+export const BODY = Object.freeze({ radius: 0.4, height: 1.8, eye: 1.6, neck: 1.4, headRadius: 0.27, crouchDrop: 0.6, crouchEyeDrop: 0.5 });
 
-function overlaps(pos, box) {
+/** 姿勢(crouch: 0 = 立つ 〜 1 = しゃがみきる)に応じた、足元からの高さ。見た目・視点・衝突・当たり判定で共通に使う。 */
+export function heights(crouch = 0) {
+  const drop = BODY.crouchDrop * crouch;
+  return { top: BODY.height - drop, neck: BODY.neck - drop, eye: BODY.eye - BODY.crouchEyeDrop * crouch };
+}
+
+function overlaps(pos, box, crouch = pos.crouch) {
   const r = BODY.radius;
   return pos.x + r > box.min[0] && pos.x - r < box.max[0] &&
     pos.z + r > box.min[2] && pos.z - r < box.max[2] &&
-    pos.y + BODY.height > box.min[1] && pos.y < box.max[1];
+    pos.y + heights(crouch).top > box.min[1] && pos.y < box.max[1];
 }
 
-/**
- * body = {x,y,z,vy,onGround}。wish は水平の移動方向(長さ1以下)。
- */
-export function stepBody(body, wish, jump, dt) {
+/** その姿勢で、今の場所に収まるか。 */
+export const fits = (pos, crouch) => !BOXES.some((b) => overlaps(pos, b, crouch));
+
+/** body = {x,y,z,vy,onGround,crouch}。velocity は水平の速さ(m/秒)。壁に止められた軸を返す。 */
+export function stepBody(body, velocity, jump, dt) {
   if (jump && body.onGround) { body.vy = RULES.jumpSpeed; body.onGround = false; }
   body.vy -= RULES.gravity * dt;
+  const hit = { x: false, z: false };
 
-  for (const [axis, i, delta] of [['x', 0, wish.x * RULES.walkSpeed * dt], ['z', 2, wish.z * RULES.walkSpeed * dt]]) {
+  for (const [axis, i, delta] of [['x', 0, velocity.x * dt], ['z', 2, velocity.z * dt]]) {
     if (!delta) continue;
     body[axis] += delta;
     for (const b of BOXES) {
-      if (overlaps(body, b)) body[axis] = delta > 0 ? b.min[i] - BODY.radius - 1e-4 : b.max[i] + BODY.radius + 1e-4;
+      if (!overlaps(body, b)) continue;
+      body[axis] = delta > 0 ? b.min[i] - BODY.radius - 1e-4 : b.max[i] + BODY.radius + 1e-4;
+      hit[axis] = true;
     }
   }
 
@@ -30,13 +40,14 @@ export function stepBody(body, wish, jump, dt) {
   body.onGround = false;
   for (const b of BOXES) {
     if (!overlaps(body, b)) continue;
-    if (body.vy <= 0) { body.y = b.max[1]; body.onGround = true; } else { body.y = b.min[1] - BODY.height; }
+    if (body.vy <= 0) { body.y = b.max[1]; body.onGround = true; } else { body.y = b.min[1] - heights(body.crouch).top; }
     body.vy = 0;
   }
   if (body.y <= 0) { body.y = 0; body.vy = 0; body.onGround = true; }
   const limit = HALF - BODY.radius;
   body.x = Math.max(-limit, Math.min(limit, body.x));
   body.z = Math.max(-limit, Math.min(limit, body.z));
+  return hit;
 }
 
 /** 直方体に当たるまでの距離。当たらなければ Infinity。 */
@@ -63,11 +74,11 @@ export function rayMap(o, d) {
   return best;
 }
 
-/** 人(足元 p)に当たるか。 */
+/** 人(足元 p、姿勢 p.crouch)に当たるか。 */
 export function rayPlayer(o, d, p) {
-  const r = BODY.radius, h = BODY.headRadius;
-  const head = rayBox(o, d, [p.x - h, p.y + BODY.neck, p.z - h], [p.x + h, p.y + BODY.height + 0.1, p.z + h]);
-  const body = rayBox(o, d, [p.x - r, p.y, p.z - r], [p.x + r, p.y + BODY.neck, p.z + r]);
+  const r = BODY.radius, h = BODY.headRadius, { top, neck } = heights(p.crouch);
+  const head = rayBox(o, d, [p.x - h, p.y + neck, p.z - h], [p.x + h, p.y + top + 0.1, p.z + h]);
+  const body = rayBox(o, d, [p.x - r, p.y, p.z - r], [p.x + r, p.y + neck, p.z + r]);
   return head <= body ? { dist: head, head: true } : { dist: body, head: false };
 }
 
