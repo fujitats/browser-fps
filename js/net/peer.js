@@ -69,8 +69,9 @@ function wrap(conn) {
     onMessage: () => {},
     onClose: () => {},
     send(data) {
-      // 送りきれずに溜まっているときは、位置の知らせを捨てる
-      if (!conn.open || ((data.type === 'snapshot' || data.type === 'state') && conn.dataChannel?.bufferedAmount > 65536)) return;
+      // 送りきれずに溜まっているときは、位置の知らせを捨てる。撃破は一度しか知らせないので、それが載ったものは捨てない
+      const skippable = data.type === 'state' || (data.type === 'snapshot' && !data.events.some((e) => e.type === 'kill'));
+      if (!conn.open || (skippable && conn.dataChannel?.bufferedAmount > 65536)) return;
       conn.send(data);
     },
     close() { closed = true; conn.close(); },

@@ -12,6 +12,8 @@ export class Hud {
     this.alertLeft = { seen: 0, found: 0 };
     this.scoreKey = '';
     $('feed').replaceChildren();
+    $('kills').replaceChildren();
+    $('killer').replaceChildren();
     $('notice').textContent = '';
   }
 
@@ -48,6 +50,19 @@ export class Hud {
     setTimeout(() => li.remove(), 6000);
   }
 
+  /** 自分が倒した相手。新しいものを下に足し、3人まで積む。 */
+  killed(name) {
+    const li = document.createElement('li'), b = document.createElement('b');
+    b.textContent = name;
+    li.append(b, ' を撃破');
+    li.onanimationend = () => li.remove();
+    $('kills').append(li);
+    while ($('kills').children.length > 3) $('kills').firstChild.remove();
+  }
+
+  /** 自分を倒した相手。復活を待つ間の表示に出る。 */
+  killedBy(name) { $('killer').textContent = name; }
+
   flashHit(head, amount) { this.hit = 1; $('hitAmount').textContent = amount; $('hitmarker').style.color = head ? '#ff7a5c' : '#fff'; }
   flashHurt() { this.hurt = 1; }
 
@@ -64,6 +79,7 @@ export class Hud {
     $('ammoMax').textContent = `/ ${RULES.magazine}`;
     $('reloading').hidden = !weapon.reloading;
     $('dead').hidden = me.alive;
+    if (me.alive) $('killer').textContent = ''; // 次に倒されたとき、前の相手の名前を出さない
     $('respawnIn').textContent = me.alive ? '' : `${Math.ceil(me.respawnIn)}秒後に復活します。`;
     this.hit = Math.max(0, this.hit - dt * 5);
     this.hurt = Math.max(0, this.hurt - dt * 2);
