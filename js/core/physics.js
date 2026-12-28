@@ -1,0 +1,77 @@
+// 移動と衝突、直線(弾)の当たり判定。
+import { BOXES, HALF } from './map.js';
+import { RULES } from './rules.js';
+
+export const BODY = Object.freeze({ radius: 0.4, height: 1.8, eye: 1.6, neck: 1.4, headRadius: 0.27 });
+
+function overlaps(pos, box) {
+  const r = BODY.radius;
+  return pos.x + r > box.min[0] && pos.x - r < box.max[0] &&
+    pos.z + r > box.min[2] && pos.z - r < box.max[2] &&
+    pos.y + BODY.height > box.min[1] && pos.y < box.max[1];
+}
+
+/**
+ * body = {x,y,z,vy,onGround}。wish は水平の移動方向(長さ1以下)。
+ */
+export function stepBody(body, wish, jump, dt) {
+  if (jump && body.onGround) { body.vy = RULES.jumpSpeed; body.onGround = false; }
+  body.vy -= RULES.gravity * dt;
+
+  for (const [axis, i, delta] of [['x', 0, wish.x * RULES.walkSpeed * dt], ['z', 2, wish.z * RULES.walkSpeed * dt]]) {
+    if (!delta) continue;
+    body[axis] += delta;
+    for (const b of BOXES) {
+      if (overlaps(body, b)) body[axis] = delta > 0 ? b.min[i] - BODY.radius - 1e-4 : b.max[i] + BODY.radius + 1e-4;
+    }
+  }
+
+  body.y += body.vy * dt;
+  body.onGround = false;
+  for (const b of BOXES) {
+    if (!overlaps(body, b)) continue;
+    if (body.vy <= 0) { body.y = b.max[1]; body.onGround = true; } else { body.y = b.min[1] - BODY.height; }
+    body.vy = 0;
+  }
+  if (body.y <= 0) { body.y = 0; body.vy = 0; body.onGround = true; }
+  const limit = HALF - BODY.radius;
+  body.x = Math.max(-limit, Math.min(limit, body.x));
+  body.z = Math.max(-limit, Math.min(limit, body.z));
+}
+
+/** 直方体に当たるまでの距離。当たらなければ Infinity。 */
+export function rayBox(o, d, min, max) {
+  let near = 0, far = Infinity;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]) < 1e-9) {
+      if (o[i] < min[i] || o[i] > max[i]) return Infinity;
+      continue;
+    }
+    let a = (min[i] - o[i]) / d[i], b = (max[i] - o[i]) / d[i];
+    if (a > b) [a, b] = [b, a];
+    near = Math.max(near, a);
+    far = Math.min(far, b);
+    if (near > far) return Infinity;
+  }
+  return near;
+}
+
+export function rayMap(o, d) {
+  let best = RULES.range;
+  for (const b of BOXES) best = Math.min(best, rayBox(o, d, b.min, b.max));
+  if (d[1] < 0) best = Math.min(best, -o[1] / d[1]);
+  return best;
+}
+
+/** 人(足元 p)に当たるか。 */
+export function rayPlayer(o, d, p) {
+  const r = BODY.radius, h = BODY.headRadius;
+  const head = rayBox(o, d, [p.x - h, p.y + BODY.neck, p.z - h], [p.x + h, p.y + BODY.height + 0.1, p.z + h]);
+  const body = rayBox(o, d, [p.x - r, p.y, p.z - r], [p.x + r, p.y + BODY.neck, p.z + r]);
+  return head <= body ? { dist: head, head: true } : { dist: body, head: false };
+}
+
+export function lookDir(yaw, pitch) {
+  const c = Math.cos(pitch);
+  return [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c];
+}

@@ -1,0 +1,31 @@
+// 参加者から部屋の親へ届くメッセージの検査。相手の画面は信用しない。
+import { HALF } from './map.js';
+
+export const PROTOCOL = 1;
+
+const num = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+export function cleanName(name) {
+  const s = typeof name === 'string' ? name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 12) : '';
+  return s || 'プレイヤー';
+}
+
+/** 正しければ必要な欄だけを写して返し、そうでなければ null。 */
+export function parseGuestMessage(m) {
+  if (!m || typeof m !== 'object') return null;
+  switch (m.type) {
+    case 'hello':
+      return { type: 'hello', version: m.version, name: cleanName(m.name) };
+    case 'state':
+      if (!num(m.x, -HALF, HALF) || !num(m.y, 0, 20) || !num(m.z, -HALF, HALF) ||
+        !num(m.yaw, -1e6, 1e6) || !num(m.pitch, -1.6, 1.6) || !Number.isInteger(m.life)) return null;
+      return { type: 'state', x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch, life: m.life };
+    case 'fire':
+      if (!num(m.yaw, -1e6, 1e6) || !num(m.pitch, -1.6, 1.6) || !num(m.viewTime, 0, 1e9)) return null;
+      return { type: 'fire', yaw: m.yaw, pitch: m.pitch, viewTime: m.viewTime };
+    case 'reload':
+      return { type: 'reload' };
+    default:
+      return null;
+  }
+}
