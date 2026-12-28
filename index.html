@@ -19,9 +19,11 @@
 
   <div id="hud" hidden>
     <div id="crosshair"></div>
-    <div id="hitmarker">✕</div>
+    <div id="scope" hidden><i></i><b></b><span id="scopeText"></span></div>
+    <div id="hitmarker">✕<span id="hitAmount"></span></div>
     <div id="damage"></div>
     <div id="health"><span class="label">体力</span><span id="healthValue">100</span><div class="bar"><i id="healthBar"></i></div></div>
+    <div id="blink">ブリンク OK</div>
     <div id="ammo"><span id="ammoValue">12</span><span class="label" id="ammoMax">/ 12</span><div id="reloading" hidden>リロード中…</div></div>
     <table id="scores"><thead><tr><th>名前</th><th>撃破</th><th>被撃破</th></tr></thead><tbody></tbody></table>
     <ul id="feed"></ul>
@@ -48,6 +50,7 @@
       <p id="status" role="status"></p>
       <button class="fullscreen">全画面にする</button>
       <p class="help">WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / Space: ジャンプ / Esc: メニュー<br>
+        右クリックを押している間: スコープ(撃つと残弾をすべて使う強力な一発) / 空中で Space: ブリンク<br>
         Shift + 前進: ダッシュ / C か Ctrl: しゃがみ / ダッシュ中に C か Ctrl: スライディング<br>
         <b>Ctrl + W はブラウザのタブを閉じる操作と重なります。前に進みながらしゃがむときは C を使ってください。</b><br>
         撃ち続けると弾が散り、照準の輪が広がります。止めると戻り、しゃがむと散りにくくなります。<br>

@@ -24,6 +24,13 @@ function tone(type, from, to, seconds, volume, delay = 0) {
 
 export const sounds = {
   shot: (volume = 1) => tone('sawtooth', 500, 60, 0.12, 0.12 * volume),
+  // スコープの一発。低く長い音に、鋭い立ち上がりと余韻を重ねる
+  heavyShot: (volume = 1) => {
+    tone('sawtooth', 1800, 90, 0.08, 0.16 * volume);
+    tone('square', 160, 32, 0.45, 0.22 * volume);
+    tone('triangle', 90, 28, 0.9, 0.25 * volume, 0.05);
+  },
+  blink: () => tone('sine', 300, 1300, 0.14, 0.12),
   hit: () => tone('square', 1400, 900, 0.06, 0.08),
   hurt: () => tone('triangle', 220, 80, 0.2, 0.2),
   reload: () => { tone('square', 300, 200, 0.05, 0.08); tone('square', 420, 280, 0.05, 0.08, 1.2); },
