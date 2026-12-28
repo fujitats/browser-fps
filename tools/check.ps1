@@ -842,6 +842,13 @@ try {
   Assert-That '参加者の移動が親の画面に届く'([Math]::Abs($seenB.x - $pb.x) + [Math]::Abs($seenB.z - $pb.z) -lt 0.5) "画面=($($seenB.x), $($seenB.z)) 実際=($($pb.x), $($pb.z))"
   Assert-That '親の移動が参加者の画面に届く' ([Math]::Abs($seenA.x - $pa.x) + [Math]::Abs($seenA.z - $pa.z) -lt 0.5)
 
+  # 参加者が真上へブリンクすると、親の画面でも高く上がり、着地まで見える
+  Invoke-Js $a "(() => { window.__top = 0; window.__watch = setInterval(() => { const p = window.__debug.state().shown.find((p) => p.id === $idB); if (p) window.__top = Math.max(window.__top, p.y); }, 10); return 1; })()" | Out-Null
+  Invoke-Js $b 'window.__debug.aim(0, 1.5)' | Out-Null
+  Invoke-Hold $b 'Space' 80; Start-Sleep -Milliseconds 80; Invoke-Hold $b 'Space' 80; Start-Sleep -Milliseconds 1200
+  $top = Invoke-Js $a 'clearInterval(window.__watch), window.__top'
+  Assert-That '参加者の上へのブリンクが、親の画面でも高く上がって見える' ($top -gt 3.4 -and $top -lt 5 -and (Wait-Js $a "window.__debug.state().shown.find((p) => p.id === $idB).y < 0.01" 2)) "高さ=$([Math]::Round($top, 1))"
+
   # 連射の拡散: 参加者が誰もいない方へ撃ち続ける。同じ射撃の知らせ(撃った位置と着弾点)が両方に届き、参加者の画面に出ている輪の中に収まる
   $fromA = Invoke-Js $a 'window.__debug.events.length'; $fromB = Invoke-Js $b 'window.__debug.events.length'
   Invoke-Js $b "(() => { window.__debug.aim(0.5, 0.4); window.__ring = 0; const watch = () => { window.__ring = Math.max(window.__ring, window.__debug.state().spread); if (!window.__ringDone) requestAnimationFrame(watch); }; watch(); return 1; })()" | Out-Null
