@@ -1,7 +1,7 @@
 // ボットの考え方。世界の中の自分の体を動かし、撃てるときは世界に射撃を頼む。
 import { WAYPOINTS } from './map.js';
 import { RULES } from './rules.js';
-import { heights, stepBody, rayMap } from './physics.js';
+import { eyeHeight, heights, stepBody, rayMap } from './physics.js';
 import { TRAVEL_SPEED, arrived, findPath, prepare, toward } from './nav.js';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
@@ -15,6 +15,7 @@ export function createBrain() {
     seen: 0, sight: 0, hidden: 0, holdLeft: 0, approachLeft: 0, strafe: 1, strafeLeft: 0, hop: false, targetId: null,
     lastSeen: null, blocked: false, // 最後に見た相手の位置と、直前に何かに止められたか
     path: [], planAge: 0, stuck: 0, // 今たどっている道
+    deadEnd: null, // 相手の高さまで行けないときの、最も近づける所
   };
 }
 
@@ -25,7 +26,8 @@ function plan(bot, goal) {
   // 次の地点へ向かう途中なら、そこから先を引き直す。来た道へ戻る動きを防ぐ
   const next = brain.path[0];
   const via = next && Math.hypot(next.x - bot.x, next.z - bot.z) < 1.5 ? next : null;
-  const path = findPath(via ?? bot, goal);
+  const path = findPath(via ?? bot, goal), end = path.at(-1);
+  brain.deadEnd = end && Math.abs(end.y - goal.y) > RULES.stepHeight ? end : null;
   brain.path = via ? [via, ...path.slice(1)] : path;
   brain.planAge = 0;
   if (!via) brain.stuck = 0;
@@ -55,7 +57,7 @@ function turnTo(bot, yaw, dt) {
 
 function visibleTarget(world, bot) {
   let best = null, bestDist = 35;
-  const eye = [bot.x, bot.y + heights(bot.crouch).eye, bot.z];
+  const eye = [bot.x, eyeHeight(bot), bot.z];
   for (const p of world.players.values()) {
     if (p === bot || !p.alive) continue;
     // 胴が見えれば胴を、隠れていて頭だけ見えていれば頭を狙う。低い姿勢ならその高さを狙う
@@ -88,7 +90,7 @@ export function thinkBot(world, bot, dt) {
     const p = target.player;
     brain.lastSeen = { x: p.x, y: p.y, z: p.z };
     bot.yaw = Math.atan2(-(p.x - bot.x), -(p.z - bot.z));
-    bot.pitch = Math.atan2(target.aimY - (bot.y + heights(bot.crouch).eye), Math.hypot(p.x - bot.x, p.z - bot.z));
+    bot.pitch = Math.atan2(target.aimY - eyeHeight(bot), Math.hypot(p.x - bot.x, p.z - bot.z));
     brain.strafeLeft -= dt;
     if (brain.strafeLeft <= 0) { brain.strafe = random() < 0.5 ? -1 : 1; brain.strafeLeft = 0.4 + random(); brain.hop = random() < 0.25; }
     // 高さが違う相手へは、撃ちながら階段や木箱を使って同じ高さへ向かう。上り始めたら途中でやめない
@@ -96,10 +98,14 @@ export function thinkBot(world, bot, dt) {
     const travel = brain.approachLeft > 0 || Math.abs(p.y - bot.y) > (brain.path.length ? 0.3 : 0.8);
     if (!travel) brain.path = [];
     else if (brain.planAge > REPLAN_SECONDS) plan(bot, brain.lastSeen);
+    // 行き止まりのそばまで来たら、そこへ戻り続けずに横へ動いて撃つ
+    const near = brain.deadEnd && Math.hypot(brain.deadEnd.x - bot.x, brain.deadEnd.z - bot.z) < 3;
+    if (near) brain.path = [];
     const step = travel && follow(bot, dt);
     if (step) ({ velocity, jump } = step);
     else { // 同じ高さか、これ以上近づく道がないとき
       const forward = target.dist > 14 && brain.holdLeft <= 0 ? 0.6 : 0;
+      if (near && brain.blocked) brain.strafe = -brain.strafe; // 壁に当たったら折り返す
       velocity = sidestep(bot, forward);
       // ときどき跳んで狙いを外す。近づく途中で木箱などに止められたら跳び越える
       jump = brain.hop || (forward > 0 && brain.blocked);

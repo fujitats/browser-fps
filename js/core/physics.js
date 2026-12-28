@@ -23,6 +23,12 @@ function overlaps(pos, box, crouch = pos.crouch) {
 /** その姿勢で、今の場所に収まるか。 */
 export const fits = (pos, crouch) => !BOXES.some((b) => overlaps(pos, b, crouch));
 
+/** 目の高さ。画面の視点も弾の出る所もここで決めるので、段を上り下りする途中でも照準と弾がずれない。頭より上には出ない。 */
+export function eyeHeight(body) {
+  const { eye, top } = heights(body.crouch);
+  return body.y + Math.min(top, eye + (body.stepOffset ?? 0));
+}
+
 /** 段差の分だけ一度に上下する。stepOffset は、視点を滑らかに動かすために残しておくずれ。 */
 function climb(body, rise) {
   body.y += rise;
