@@ -1,0 +1,144 @@
+// Three.js を知っているのはこのファイルだけ。素材はすべて自作の形状。
+import * as THREE from 'three';
+import { BOXES, HALF } from '../core/map.js';
+import { BODY } from '../core/physics.js';
+
+function nameSprite(text) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const g = canvas.getContext('2d');
+  g.font = 'bold 34px system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 6; g.strokeStyle = '#000'; g.strokeText(text, 128, 32);
+  g.fillStyle = '#fff'; g.fillText(text, 128, 32);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas) }));
+  sprite.scale.set(1.6, 0.4, 1);
+  sprite.position.y = BODY.height + 0.45;
+  return sprite;
+}
+
+const mesh = (w, h, d, color, x = 0, y = 0, z = 0) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+  m.position.set(x, y, z);
+  return m;
+};
+
+function avatar(p) {
+  const group = new THREE.Group();
+  group.add(mesh(0.7, 0.75, 0.45, p.color, 0, 1.02, 0));
+  group.add(mesh(0.24, 0.65, 0.3, 0x2b3345, -0.18, 0.33, 0), mesh(0.24, 0.65, 0.3, 0x2b3345, 0.18, 0.33, 0));
+  const head = new THREE.Group();
+  head.position.y = BODY.eye;
+  head.add(mesh(0.45, 0.4, 0.45, 0xf0c7a0), mesh(0.36, 0.1, 0.05, 0x1b2030, 0, 0.03, -0.24));
+  head.add(mesh(0.12, 0.14, 0.7, 0x222831, 0.3, -0.3, -0.35));
+  group.add(head, nameSprite(p.name));
+  group.userData.head = head;
+  return group;
+}
+
+export class Scene {
+  constructor(canvas) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x8fb6d8);
+    this.scene.fog = new THREE.Fog(0x8fb6d8, 35, 80);
+    this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
+    this.camera.rotation.order = 'YXZ';
+    this.scene.add(this.camera);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x55607a, 1.8));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    sun.position.set(10, 25, 6);
+    this.scene.add(sun);
+
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2), new THREE.MeshLambertMaterial({ color: 0x7d8790 }));
+    floor.rotation.x = -Math.PI / 2;
+    this.scene.add(floor);
+    const grid = new THREE.GridHelper(HALF * 2, HALF, 0x596270, 0x6a737f);
+    grid.position.y = 0.005;
+    this.scene.add(grid);
+    for (const b of BOXES) {
+      const [w, h, d] = [0, 1, 2].map((i) => b.max[i] - b.min[i]);
+      const m = mesh(w, h, d, b.color, b.min[0] + w / 2, b.min[1] + h / 2, b.min[2] + d / 2);
+      m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x1d2433 })));
+      this.scene.add(m);
+    }
+
+    this.gun = new THREE.Group();
+    this.gun.add(mesh(0.09, 0.12, 0.5, 0x2a303c), mesh(0.07, 0.18, 0.09, 0x3b4252, 0, -0.13, 0.12),
+      mesh(0.04, 0.04, 0.2, 0xc2602a, 0, 0.02, -0.33));
+    this.flash = mesh(0.12, 0.12, 0.05, 0xffe27a, 0, 0.02, -0.46);
+    this.flash.material = new THREE.MeshBasicMaterial({ color: 0xffe27a });
+    this.flash.visible = false;
+    this.gun.add(this.flash);
+    this.gun.scale.setScalar(0.6);
+    this.camera.add(this.gun);
+
+    this.avatars = new Map();
+    this.tracers = [];
+    this.kick = 0;
+    addEventListener('resize', () => this.resize());
+    this.resize();
+  }
+
+  resize() {
+    this.renderer.setSize(innerWidth, innerHeight, false);
+    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.updateProjectionMatrix();
+  }
+
+  setPlayers(players, myId) {
+    const seen = new Set();
+    for (const p of players) {
+      if (p.id === myId) continue;
+      seen.add(p.id);
+      let a = this.avatars.get(p.id);
+      if (!a) { a = avatar(p); this.avatars.set(p.id, a); this.scene.add(a); }
+      a.visible = p.alive;
+      a.position.set(p.x, p.y, p.z);
+      a.rotation.y = p.yaw;
+      a.userData.head.rotation.x = p.pitch;
+    }
+    for (const [id, a] of this.avatars) if (!seen.has(id)) { this.dispose(a); this.avatars.delete(id); }
+  }
+
+  dispose(object) {
+    this.scene.remove(object);
+    object.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+  }
+
+  clear() {
+    this.setPlayers([], null);
+    for (const t of this.tracers) this.dispose(t.line);
+    this.tracers = [];
+  }
+
+  muzzle() { this.kick = 1; }
+
+  tracer(from, to, own) {
+    const start = new THREE.Vector3(...from);
+    if (own) start.copy(this.flash.getWorldPosition(new THREE.Vector3()));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, new THREE.Vector3(...to)]),
+      new THREE.LineBasicMaterial({ color: 0xfff1a8, transparent: true }));
+    this.scene.add(line);
+    this.tracers.push({ line, life: 0.1 });
+  }
+
+  render(eye, yaw, pitch, dt, { reloading, showGun }) {
+    this.camera.position.set(eye[0], eye[1], eye[2]);
+    this.camera.rotation.set(pitch, yaw, 0);
+    this.kick = Math.max(0, this.kick - dt * 9);
+    this.gun.visible = showGun;
+    this.gun.position.set(0.22, -0.2 - (reloading ? 0.12 : 0), -0.45 + this.kick * 0.06);
+    this.gun.rotation.x = reloading ? -0.7 : this.kick * 0.12;
+    this.flash.visible = this.kick > 0.6;
+    this.tracers = this.tracers.filter((t) => {
+      t.life -= dt;
+      t.line.material.opacity = t.life / 0.1;
+      if (t.life > 0) return true;
+      this.dispose(t.line);
+      return false;
+    });
+    this.renderer.render(this.scene, this.camera);
+  }
+}

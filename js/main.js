@@ -1,0 +1,280 @@
+// 画面の組み立てと操作。
+import { RULES, Weapon } from './core/rules.js';
+import { BODY, stepBody } from './core/physics.js';
+import { SnapshotBuffer } from './core/interpolation.js';
+import { createHostSession, createGuestSession } from './session.js';
+import { NetError, normalizeCode } from './net/peer.js';
+import { Scene } from './view/scene.js';
+import { Hud } from './view/hud.js';
+import { sounds, unlockAudio } from './view/audio.js';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+
+let scene;
+try {
+  scene = new Scene($('view'));
+} catch (e) {
+  $('status').textContent = '3D表示(WebGL)を開始できませんでした。別のブラウザで開くか、ハードウェアアクセラレーションを有効にしてください。';
+  throw e;
+}
+const hud = new Hud();
+const keys = new Set();
+
+let game = null; // 参加中の試合
+let attempt = 0;
+let firing = false;
+
+function newGame(session) {
+  return {
+    session,
+    buffer: new SnapshotBuffer(),
+    body: { x: 0, y: 0, z: 0, vy: 0, onGround: true },
+    yaw: 0, pitch: 0, life: 0, hp: RULES.maxHp, alive: false,
+    weapon: new Weapon(),
+    sinceState: 0,
+    players: [],
+  };
+}
+
+const now = () => performance.now() / 1000;
+
+// 保存を禁じたブラウザでは localStorage に触るだけで例外になる。名前を覚えられないだけで、遊べるようにする
+function loadName() {
+  try { return localStorage.getItem('name') ?? ''; } catch { return ''; }
+}
+function saveName(name) {
+  try { localStorage.setItem('name', name); } catch { /* 覚えられなくても続ける */ }
+}
+
+function onSnapshot(g, snapshot) {
+  g.buffer.push(snapshot, now());
+  const me = snapshot.players.find((p) => p.id === g.session.myId);
+  if (!me) return;
+  if (me.life !== g.life) { // 出現・復活: 親が決めた位置に移る
+    Object.assign(g.body, { x: me.x, y: me.y, z: me.z, vy: 0, onGround: true });
+    g.yaw = me.yaw; g.pitch = 0; g.life = me.life;
+    g.weapon.refill();
+  } else if (me.hp < g.hp) {
+    hud.flashHurt();
+    sounds.hurt();
+  }
+  g.hp = me.hp;
+  g.alive = me.alive;
+}
+
+function onEvent(g, e) {
+  window.__debug?.events.push(e);
+  const mine = e.by === g.session.myId;
+  if (e.type === 'shot' && !mine) {
+    scene.tracer(e.from, e.to, false);
+    const d = Math.hypot(e.from[0] - g.body.x, e.from[2] - g.body.z);
+    sounds.shot(Math.max(0.1, 1 - d / 40));
+  } else if (e.type === 'shot') {
+    scene.tracer(e.from, e.to, true);
+  } else if (e.type === 'hit' && mine) {
+    hud.flashHit(e.head);
+    sounds.hit();
+  } else if (e.type === 'kill') {
+    hud.feed(`${e.byName} が ${e.targetName} を倒しました`);
+    if (mine) sounds.kill();
+  } else if (e.type === 'joined') {
+    hud.feed(`${e.name} が参加しました`);
+  } else if (e.type === 'left') {
+    hud.feed(`${e.name} との接続が切れました(退出)`);
+  }
+}
+
+function setBusy(busy, message = '') {
+  for (const id of ['solo', 'create', 'join']) $(id).disabled = busy;
+  $('status').textContent = message;
+}
+
+async function start(makeSession, waiting) {
+  const mine = ++attempt;
+  unlockAudio();
+  setBusy(true, waiting);
+  let session;
+  try {
+    session = await makeSession();
+  } catch (e) {
+    if (!(e instanceof NetError)) console.error(e);
+    setBusy(false, e instanceof NetError ? e.message : '開始できませんでした。ページを再読み込みしてください。');
+    return;
+  }
+  if (mine !== attempt) { session.leave(); return; }
+  saveName($('name').value);
+  const g = game = newGame(session);
+  hud.reset();
+  session.onSnapshot = (s) => onSnapshot(g, s);
+  session.onEvent = (e) => onEvent(g, e);
+  session.onStatus = (text) => hud.notice(text);
+  session.onEnd = (reason) => quit(reason);
+  if (session.first) onSnapshot(g, session.first);
+  setBusy(false);
+  const online = Boolean(session.code);
+  $('roomInfo').hidden = !online;
+  $('invite').hidden = !online;
+  if (online) {
+    $('roomCode').textContent = $('inviteCode').textContent = session.code;
+    const url = new URL(location.href);
+    url.search = url.hash = '';
+    url.searchParams.set('room', session.code);
+    $('inviteUrl').value = url.href;
+  }
+  $('menu').hidden = true;
+  $('hud').hidden = false;
+  if (online && session.isHost) showPause(); // まず招待URLを見せる
+  else resume();
+}
+
+function quit(message = '') {
+  attempt++;
+  game?.session.leave();
+  game = null;
+  firing = false;
+  keys.clear();
+  scene.clear();
+  document.exitPointerLock();
+  $('pause').hidden = true;
+  $('hud').hidden = true;
+  $('menu').hidden = false;
+  setBusy(false, message);
+}
+
+function showPause() {
+  firing = false;
+  keys.clear();
+  $('pause').hidden = false;
+}
+
+function resume() {
+  $('pause').hidden = true;
+  document.activeElement?.blur();
+  // ブラウザがマウスの固定を断っても遊べるようにし、画面のクリックで取り直す
+  try { $('view').requestPointerLock()?.catch(() => {}); } catch { /* 同上 */ }
+}
+
+const playing = () => game && $('pause').hidden;
+
+$('solo').onclick = () => start(() => createHostSession({ name: $('name').value, bots: RULES.soloBots, online: false }), '準備しています…');
+$('create').onclick = () => start(() => createHostSession({ name: $('name').value, bots: $('withBots').checked ? RULES.roomBots : 0, online: true }), '部屋を作っています…');
+$('join').onclick = () => {
+  const code = normalizeCode($('code').value);
+  if (!code) { $('status').textContent = '招待コードは6文字です。'; return; }
+  start(() => createGuestSession({ name: $('name').value, code }), '部屋に接続しています…');
+};
+$('code').onkeydown = (e) => { if (e.key === 'Enter') $('join').click(); };
+$('resume').onclick = resume;
+$('leave').onclick = () => quit();
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('inviteUrl').value); $('copy').textContent = 'コピーしました'; }
+  catch { $('inviteUrl').select(); $('copy').textContent = '選択しました。Ctrl+C でコピーしてください'; }
+  setTimeout(() => { $('copy').textContent = '招待URLをコピー'; }, 2500);
+};
+
+function reload() {
+  if (game?.alive && game.weapon.startReload()) { game.session.reload(game.life); sounds.reload(); }
+}
+
+function shoot() {
+  const g = game;
+  if (!g.alive) return;
+  if (g.weapon.ammo === 0) { reload(); return; }
+  if (!g.weapon.tryFire()) return;
+  g.session.fire({ ...state(g), viewTime: g.buffer.viewTime(now()) });
+  scene.muzzle();
+  sounds.shot();
+}
+
+const state = (g) => ({ x: g.body.x, y: g.body.y, z: g.body.z, yaw: g.yaw, pitch: g.pitch, life: g.life });
+
+addEventListener('keydown', (e) => {
+  if (!playing()) return;
+  if (e.code === 'Escape') { document.exitPointerLock(); showPause(); return; }
+  if (e.code === 'Space') e.preventDefault();
+  keys.add(e.code);
+  if (e.code === 'KeyR') reload();
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); firing = false; });
+addEventListener('mousedown', (e) => {
+  if (!playing() || e.button !== 0) return;
+  if (!document.pointerLockElement) resume();
+  firing = true;
+});
+addEventListener('mouseup', (e) => { if (e.button === 0) firing = false; });
+addEventListener('mousemove', (e) => {
+  if (!playing() || !document.pointerLockElement) return;
+  game.yaw -= e.movementX * 0.0022;
+  game.pitch = Math.max(-1.5, Math.min(1.5, game.pitch - e.movementY * 0.0022));
+});
+document.addEventListener('pointerlockchange', () => { if (game && !document.pointerLockElement) showPause(); });
+addEventListener('pagehide', () => game?.session.leave());
+
+/** 操作と通信。画面が裏に回っても止めないよう、描画とは別の時計で動かす。 */
+function tick(dt) {
+  const g = game;
+  if (!g) return;
+  g.weapon.update(dt);
+  if (g.alive) {
+    const forward = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+    const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+    const length = Math.hypot(forward, side) || 1;
+    const sin = Math.sin(g.yaw), cos = Math.cos(g.yaw);
+    stepBody(g.body, { x: (-sin * forward + cos * side) / length, z: (-cos * forward - sin * side) / length }, keys.has('Space'), dt);
+    if (firing) shoot();
+  }
+  g.sinceState += dt;
+  if (g.sinceState >= 1 / 30) { g.sinceState = 0; g.session.sendState(state(g)); }
+  g.session.tick(dt);
+}
+
+const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000 / 60)'], { type: 'text/javascript' })));
+let last = now();
+ticker.onmessage = () => {
+  const t = now();
+  let left = Math.min(0.5, t - last);
+  last = t;
+  while (left > 1e-4) { const step = Math.min(left, 1 / 60); tick(step); left -= step; }
+};
+
+let lastFrame = now();
+function frame() {
+  requestAnimationFrame(frame);
+  const t = now(), dt = Math.min(0.1, t - lastFrame);
+  lastFrame = t;
+  const g = game;
+  if (!g) { // タイトル画面の背景
+    scene.render([Math.sin(t * 0.1) * 24, 12, Math.cos(t * 0.1) * 24], t * 0.1, -0.45, dt, { showGun: false });
+    return;
+  }
+  g.players = g.buffer.sample(t);
+  const latest = g.buffer.latest;
+  const me = latest?.players.find((p) => p.id === g.session.myId);
+  if (!me) return;
+  scene.setPlayers(g.players, g.session.myId);
+  hud.update(me, g.weapon, latest.players, dt);
+  scene.render([g.body.x, g.body.y + (g.alive ? BODY.eye : 0.4), g.body.z], g.yaw, g.pitch, dt,
+    { reloading: g.weapon.reloading, showGun: g.alive });
+}
+
+$('name').value = loadName();
+const invited = normalizeCode(params.get('room'));
+if (invited) {
+  $('code').value = invited;
+  $('status').textContent = '招待されています。名前を入れて「部屋に入る」を押してください。';
+}
+if (params.has('debug')) { // 自動確認用。狙いを合わせるときと状態を読むときに使う
+  window.__debug = {
+    events: [],
+    state: () => game && {
+      myId: game.session.myId, code: game.session.code, body: { ...game.body }, yaw: game.yaw, pitch: game.pitch,
+      ammo: game.weapon.ammo, reloading: game.weapon.reloading, alive: game.alive, hp: game.hp,
+      shown: game.players, latest: game.buffer.latest,
+    },
+    aim: (yaw, pitch) => { game.yaw = yaw; game.pitch = pitch; },
+  };
+}
+window.__booted = true;
+requestAnimationFrame(frame);

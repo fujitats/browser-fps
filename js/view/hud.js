@@ -1,0 +1,58 @@
+// 画面の文字表示。名前は相手が決めた字なので textContent だけで出す。
+import { RULES } from '../core/rules.js';
+
+const $ = (id) => document.getElementById(id);
+
+export class Hud {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.hit = 0;
+    this.hurt = 0;
+    this.scoreKey = '';
+    $('feed').replaceChildren();
+    $('notice').textContent = '';
+  }
+
+  notice(text) { if ($('notice').textContent !== text) $('notice').textContent = text; }
+
+  feed(text) {
+    const li = document.createElement('li');
+    li.textContent = text;
+    $('feed').append(li);
+    while ($('feed').children.length > 5) $('feed').firstChild.remove();
+    setTimeout(() => li.remove(), 6000);
+  }
+
+  flashHit(head) { this.hit = 1; $('hitmarker').style.color = head ? '#ff7a5c' : '#fff'; }
+  flashHurt() { this.hurt = 1; }
+
+  update(me, weapon, players, dt) {
+    $('healthValue').textContent = me.hp;
+    $('healthBar').style.width = `${(me.hp / RULES.maxHp) * 100}%`;
+    $('ammoValue').textContent = weapon.ammo;
+    $('ammoMax').textContent = `/ ${RULES.magazine}`;
+    $('reloading').hidden = !weapon.reloading;
+    $('dead').hidden = me.alive;
+    $('respawnIn').textContent = me.alive ? '' : `${Math.ceil(me.respawnIn)}秒後に復活します。`;
+    this.hit = Math.max(0, this.hit - dt * 5);
+    this.hurt = Math.max(0, this.hurt - dt * 2);
+    $('hitmarker').style.opacity = this.hit;
+    $('damage').style.opacity = this.hurt * 0.8;
+
+    const sorted = [...players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    const key = JSON.stringify(sorted.map((p) => [p.id, p.name, p.kills, p.deaths]));
+    if (key === this.scoreKey) return;
+    this.scoreKey = key;
+    document.querySelector('#scores tbody').replaceChildren(...sorted.map((p) => {
+      const tr = document.createElement('tr');
+      if (p.id === me.id) tr.className = 'me';
+      for (const value of [p.name, p.kills, p.deaths]) {
+        const td = document.createElement('td');
+        td.textContent = value;
+        tr.append(td);
+      }
+      return tr;
+    }));
+  }
+}

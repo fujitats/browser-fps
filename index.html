@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ブロックアリーナ — ブラウザで遊べるFPS</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="hud" hidden>
+    <div id="crosshair"></div>
+    <div id="hitmarker">✕</div>
+    <div id="damage"></div>
+    <div id="health"><span class="label">体力</span><span id="healthValue">100</span><div class="bar"><i id="healthBar"></i></div></div>
+    <div id="ammo"><span id="ammoValue">12</span><span class="label" id="ammoMax">/ 12</span><div id="reloading" hidden>リロード中…</div></div>
+    <table id="scores"><thead><tr><th>名前</th><th>撃破</th><th>被撃破</th></tr></thead><tbody></tbody></table>
+    <ul id="feed"></ul>
+    <div id="roomInfo" hidden>招待コード <b id="roomCode"></b></div>
+    <div id="notice"></div>
+    <div id="dead" hidden>倒されました。<span id="respawnIn"></span></div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <div class="panel">
+      <h1>ブロックアリーナ</h1>
+      <label>名前 <input id="name" maxlength="12" autocomplete="off" placeholder="プレイヤー"></label>
+      <button id="solo" class="primary">1人で遊ぶ(ボット戦)</button>
+      <fieldset>
+        <legend>オンライン対戦</legend>
+        <button id="create">部屋を作る</button>
+        <label class="check"><input type="checkbox" id="withBots"> 部屋にボットも入れる</label>
+        <div class="row">
+          <input id="code" maxlength="6" autocomplete="off" placeholder="招待コード">
+          <button id="join">部屋に入る</button>
+        </div>
+      </fieldset>
+      <p id="status" role="status"></p>
+      <p class="help">WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / Space: ジャンプ / Esc: メニュー<br>パソコンのキーボードとマウスで遊びます。</p>
+    </div>
+  </div>
+
+  <div id="pause" class="overlay" hidden>
+    <div class="panel">
+      <h2>一時停止</h2>
+      <p>対戦は止まりません。</p>
+      <button id="resume" class="primary">ゲームに戻る</button>
+      <div id="invite" hidden>
+        <p>招待コード <b id="inviteCode"></b></p>
+        <input id="inviteUrl" readonly>
+        <button id="copy">招待URLをコピー</button>
+      </div>
+      <button id="leave">退出してタイトルへ</button>
+    </div>
+  </div>
+
+  <noscript>このゲームには JavaScript が必要です。</noscript>
+  <script>
+    // モジュールや CDN の読み込みに失敗すると main.js が動かないので、ここで知らせる
+    window.addEventListener('error', (e) => {
+      if (!window.__booted) document.getElementById('status').textContent =
+        'ゲームを読み込めませんでした。通信状態を確認して再読み込みしてください。';
+    }, true);
+  </script>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
