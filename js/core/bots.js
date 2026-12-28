@@ -1,24 +1,12 @@
 // ボットの考え方。世界の中の自分の体を動かし、撃てるときは世界に射撃を頼む。
 import { WAYPOINTS } from './map.js';
 import { RULES } from './rules.js';
-import { arrived, linksFrom, nearestPoint } from './paths.js';
-import { fits, heights, stepBody, rayMap } from './physics.js';
+import { heights, stepBody, rayMap } from './physics.js';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
 
 export function createBrain(random) {
-  return { goal: null, last: null, stuck: 0, seen: 0, strafe: 1, strafeLeft: 0, targetId: null, jumpLeft: 1 + random() * 2, hop: false };
-}
-
-/** 着いたら、つながっている次の地点へ。来た道はなるべく戻らない。 */
-function nextGoal(bot, brain, random) {
-  if (brain.goal === null || !arrived(bot, WAYPOINTS[brain.goal])) { brain.goal = nearestPoint(bot); return; }
-  const all = linksFrom(brain.goal), onward = all.filter((i) => i !== brain.last);
-  brain.last = brain.goal;
-  // 上へ行ける所では、半分は上へ向かう
-  const up = onward.filter((i) => WAYPOINTS[i][2] > bot.y + 1);
-  const choices = up.length && random() < 0.5 ? up : onward.length ? onward : all;
-  brain.goal = pick(choices, random) ?? nearestPoint(bot);
+  return { goal: pick(WAYPOINTS, random), stuck: 0, seen: 0, strafe: 1, strafeLeft: 0, targetId: null };
 }
 
 function visibleTarget(world, bot) {
@@ -48,7 +36,6 @@ export function thinkBot(world, bot, dt) {
   if (target) {
     if (brain.targetId !== target.player.id) { brain.targetId = target.player.id; brain.seen = 0; }
     brain.seen += dt;
-    brain.fought = true;
     const p = target.player;
     bot.yaw = Math.atan2(-(p.x - bot.x), -(p.z - bot.z));
     bot.pitch = Math.atan2(target.aimY - (bot.y + heights(bot.crouch).eye), Math.hypot(p.x - bot.x, p.z - bot.z));
@@ -70,14 +57,10 @@ export function thinkBot(world, bot, dt) {
     if (bot.weapon.ammo === 0) bot.weapon.startReload();
   } else {
     brain.targetId = null;
-    const lost = brain.goal === null || brain.fought || brain.stuck > 0.8; // 撃ち合いの後は、近い地点から道に戻る
-    if (lost) brain.goal = null;
-    brain.fought = false;
-    if (lost || arrived(bot, WAYPOINTS[brain.goal])) { nextGoal(bot, brain, random); brain.stuck = 0; }
-    const [goalX, goalZ] = WAYPOINTS[brain.goal];
-    const dx = goalX - bot.x, dz = goalZ - bot.z;
+    const dx = brain.goal[0] - bot.x, dz = brain.goal[1] - bot.z;
     const dist = Math.hypot(dx, dz);
-    if (dist > 0.01) {
+    if (dist < 1 || brain.stuck > 0.8) { brain.goal = pick(WAYPOINTS, random); brain.stuck = 0; }
+    else {
       wish = { x: (dx / dist) * 0.7, z: (dz / dist) * 0.7 };
       bot.yaw = Math.atan2(-dx, -dz);
       bot.pitch = 0;
@@ -86,12 +69,7 @@ export function thinkBot(world, bot, dt) {
   }
 
   const beforeX = bot.x, beforeZ = bot.z;
-  // 撃ち合いの間はこまめに、巡回中はときどき跳ぶ。低い箱に当たったら跳び越える
-  brain.jumpLeft -= dt;
-  const jump = bot.onGround && (brain.jumpLeft <= 0 || brain.hop || (!target && brain.stuck > 0.4));
-  if (jump) brain.jumpLeft = target ? 1 + random() * 2 : 3 + random() * 4;
-  const hit = stepBody(bot, { x: wish.x * RULES.walkSpeed, z: wish.z * RULES.walkSpeed }, jump, dt);
-  brain.hop = (hit.x || hit.z) && fits({ x: bot.x + wish.x * 0.3, y: bot.y + 1.05, z: bot.z + wish.z * 0.3 }, 0);
+  stepBody(bot, { x: wish.x * RULES.walkSpeed, z: wish.z * RULES.walkSpeed }, !target && brain.stuck > 0.4, dt);
   const moved = Math.hypot(bot.x - beforeX, bot.z - beforeZ);
   brain.stuck = !target && moved < dt ? brain.stuck + dt : 0;
 }

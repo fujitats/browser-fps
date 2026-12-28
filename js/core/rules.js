@@ -7,11 +7,6 @@ export const RULES = Object.freeze({
   falloffStart: 15,
   falloffEnd: 40,
   falloffMin: 0.4,
-  // 連射による弾の散らばり。1発ごとに増え、撃つのを止めて spreadDelay 秒たつと戻り始める
-  spreadMax: 0.06, // 最も広がったときの角度(ラジアン)
-  spreadPerShot: 0.14, // 1発で増える割合
-  spreadDelay: 0.25,
-  spreadRecover: 2, // 1秒で戻る割合
   magazine: 12,
   fireInterval: 0.18,
   reloadTime: 1.4,
@@ -31,7 +26,6 @@ export const RULES = Object.freeze({
   blinkTime: 0.15,
   blinkInterval: 2,
   gravity: 20,
-  stepHeight: 0.45, // 跳ばずに上り下りできる段差
   range: 100,
 });
 
@@ -52,19 +46,12 @@ export class Weapon {
     this.ammo = RULES.magazine;
     this.reloadLeft = 0;
     this.credit = this.burst;
-    this.heat = 0; // 連射の度合い(0〜1)
-    this.idle = 0; // 最後に撃ってからの秒
   }
-
-  /** 次の弾が散らばる角度(ラジアン)。 */
-  get spread() { return this.heat * RULES.spreadMax; }
 
   get reloading() { return this.reloadLeft > 0; }
 
   update(dt) {
     this.credit = Math.min(this.burst, this.credit + dt / RULES.fireInterval);
-    this.idle += dt;
-    if (this.idle > RULES.spreadDelay) this.heat = Math.max(0, this.heat - RULES.spreadRecover * dt);
     if (this.reloadLeft > 0) {
       this.reloadLeft -= dt;
       if (this.reloadLeft <= 0) { this.reloadLeft = 0; this.ammo = RULES.magazine; }
@@ -78,8 +65,6 @@ export class Weapon {
     const bullets = all ? this.ammo : 1;
     this.credit -= 1;
     this.ammo -= bullets;
-    this.heat = Math.min(1, this.heat + RULES.spreadPerShot);
-    this.idle = 0;
     return bullets;
   }
 

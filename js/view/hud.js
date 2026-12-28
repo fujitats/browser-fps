@@ -27,13 +27,11 @@ export class Hud {
   flashHit(head, amount) { this.hit = 1; $('hitAmount').textContent = amount; $('hitmarker').style.color = head ? '#ff7a5c' : '#fff'; }
   flashHurt() { this.hurt = 1; }
 
-  /** aim = { scoped, blinkWait, spreadPixels } */
-  update(me, weapon, players, dt, { scoped, blinkWait, spreadPixels }) {
+  /** aim = { scoped, blinkWait } */
+  update(me, weapon, players, dt, { scoped, blinkWait }) {
     $('scope').hidden = !scoped;
     $('crosshair').hidden = scoped;
     $('scopeText').textContent = weapon.reloading ? 'リロード中…' : `全弾 ×${weapon.ammo}`;
-    $('spread').style.width = $('spread').style.height = `${spreadPixels * 2}px`;
-    $('spread').style.opacity = spreadPixels > 4 ? 0.8 : 0;
     $('blink').textContent = blinkWait > 0 ? `ブリンク ${blinkWait.toFixed(1)}` : 'ブリンク OK';
     $('blink').classList.toggle('waiting', blinkWait > 0);
     $('healthValue').textContent = me.hp;

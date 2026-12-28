@@ -145,9 +145,6 @@ export class Scene {
     this.tracers.push({ line, life, total: life });
   }
 
-  /** 画面の中心から角度 angle(ラジアン)だけ外れた点までの、画面上の距離(CSS ピクセル)。 */
-  pixels(angle) { return (Math.tan(angle) / Math.tan((this.camera.fov * Math.PI) / 360)) * (innerHeight / 2); }
-
   render(eye, yaw, pitch, dt, { reloading, showGun, scoped = false, blinking = false }) {
     const fov = scoped ? SCOPE_FOV : blinking ? FOV + 12 : FOV;
     if (Math.abs(this.camera.fov - fov) > 0.01) {

@@ -418,39 +418,6 @@ try {
   out.scoped = three && shotEvent.scoped && shotEvent.bullets === 3 && !emptyShot && !b.alive && w.takeEvents().find((e) => e.type === 'hit').amount === 300
     && parseGuestMessage({ type: 'fire', ...pose, life: 1, scoped: 'yes' }) === null;
 
-  // 連射の散らばり: 初弾は正確、続けるほど広がり、休むと戻る。間を空けた単発は広がらない
-  const spreadAt = (gap, count) => { const g = new Weapon(1), list = []; for (let i = 0; i < count; i++) { list.push(g.spread); g.tryFire(); for (let t = 0; t < gap - 1e-9; t += 1 / 60) g.update(1 / 60); } return { g, list }; };
-  const hold = spreadAt(0.2, 10), calm = spreadAt(0.6, 5);
-  const grows = hold.list[0] === 0 && hold.list.slice(1, 8).every((v, i) => v > hold.list[i]) && near(hold.list[9], RULES.spreadMax, 0.001);
-  for (let i = 0; i < 60; i++) hold.g.update(1 / 60);
-  let seed2 = 11; w = new World({ random: () => (seed2 = (seed2 * 16807) % 2147483647) / 2147483647 }); a = w.add('a'); Object.assign(a, { x: -5, z: -18 });
-  const far = []; for (let i = 0; i < 10; i++) { w.fire(a.id, { yaw: -Math.PI / 2, pitch: 0 }); const e = w.takeEvents().find((e) => e.type === 'shot'); far.push(Math.hypot(e.to[1] - e.from[1], e.to[2] - e.from[2])); w.update(0.2); }
-  out.spread = grows && hold.g.spread === 0 && calm.list.every((v) => v === 0) && near(far[0], 0, 0.001) && Math.max(...far.slice(5)) > 0.3;
-
-  // マップ: 埋まった地点がなく、どの地点からもどこへでも歩いて行ける
-  const { WAYPOINTS } = await import('./js/core/map.js');
-  const { linksFrom } = await import('./js/core/paths.js');
-  const { fits, stepBody } = await import('./js/core/physics.js');
-  const reach = (from) => { const seen = new Set([from]), queue = [from]; while (queue.length) for (const j of linksFrom(queue.pop())) if (!seen.has(j)) { seen.add(j); queue.push(j); } return seen.size; };
-  out.mapPaths = WAYPOINTS.every(([x, z, y], i) => fits({ x, y: y + 0.001, z }, 0) && reach(i) === WAYPOINTS.length);
-  const go = (m, yaw, seconds, keys = {}, each) => run(m, seconds, { yaw, ...keys }, each);
-  let floating = 0; const count = (m) => { if (!m.onGround) floating++; };
-  m = { ...start(), x: -9, z: 12.2 }; go(m, 0, 1.4, {}, count); const climbed = near(m.y, 3.3, 0.01) && m.z < 4.5;
-  go(m, Math.PI, 1.4, {}, count); out.stairs = climbed && m.y === 0 && m.z > 11 && floating === 0;
-  m = { ...start(), x: -9.5, z: 0, y: 3.3 }; go(m, -Math.PI / 2, 3.2); const crossed = m.x > 8.5 && near(m.y, 3.3, 0.01);
-  m = { ...start(), x: -6, z: 0 }; m.z = -1.8; go(m, -Math.PI / 2, 2); out.bridge = crossed && m.x > 5 && m.y === 0;
-  m = { ...start(), x: -6, z: -10 }; go(m, -Math.PI / 2, 1); const shut = m.x < -4.3; go(m, -Math.PI / 2, 4, { crouch: true }); out.tunnel = shut && m.x > 4.5;
-  m = { ...start(), x: -10, z: 0 }; let top = 0; for (let i = 0; i < 60; i++) { run(m, 1 / 60, { forward: 0, jump: true }); top = Math.max(top, m.y); } out.indoor = top <= 1.21 && top > 1.1;
-
-  // ボット: 1体で歩き回らせると、跳び、屋上にも上がる
-  let seed3 = 5; w = new World({ random: () => (seed3 = (seed3 * 16807) % 2147483647) / 2147483647 });
-  const lone = w.add('bot', { bot: true }); let jumps = 0, high = 0, ground = true; const cells = new Set();
-  for (let i = 0; i < 60 * 240; i++) { w.update(1 / 60); if (ground && lone.vy > 4) jumps++; ground = lone.onGround; if (lone.y >= 3.3 && lone.onGround) high++; cells.add(Math.round(lone.x / 4) + ',' + Math.round(lone.z / 4)); }
-  out.botRoams = jumps > 20 && high > 60 && cells.size > 35;
-  w = new World({ random: () => 0.6 }); const p = w.add('p'), fighter = w.add('bot', { bot: true }); let hops = 0; ground = true;
-  for (let i = 0; i < 60 * 10; i++) { Object.assign(p, { x: -5, y: 0, z: -18, hp: 100 }); if (i === 0) Object.assign(fighter, { x: 5, y: 0, z: -18 }); w.update(1 / 60); if (ground && fighter.vy > 4) hops++; ground = fighter.onGround; }
-  out.botHops = hops >= 3;
-
   // 見た目の頭の前・後ろ・中心を真横から撃つと、どの姿勢でも頭に当たる
   const THREE = await import('three');
   const { Scene } = await import('./js/view/scene.js');
@@ -481,9 +448,7 @@ try {
     noSpam = '連打しても走るより速くならない'; air = '空中では勢いを保ち、着地で滑り出す'; slideJump = '滑っている途中で跳べる'; ceiling = '低い天井の下では立てず跳べず、出たら立つ'; slideUnder = '天井の下では離しても滑り続ける'
     airShift = '空中でShiftを離しても、勢いと着地の滑りが残る'; airCancel = '空中で前進を離すと滑らず、空中でダッシュは始まらない'
     crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; crashEdge = '壁に30度ちょうどで終わり、29.9度では続く(両方の軸)'; blink = '空中でスペースを押し直すと、移動の向きか正面へ一瞬加速する'; blinkAgain = '間を空ければまたブリンクできる'; blinkWall = 'ブリンクで壁を抜けない'
-    falloff = '遠いほど威力が下がる'; scoped = 'スコープの一発は残弾の威力を合わせ、弾を使い切る'; spread = '連射すると散らばり、休むと戻る'
-    mapPaths = 'マップのどの地点にも歩いて行ける'; stairs = '階段を歩いて上り下りできる'; bridge = '橋を渡れ、下もくぐれる'; tunnel = '低い通路はしゃがむと通れる'; indoor = '屋内では天井に頭がつかえずに跳べる'
-    botRoams = 'ボットは跳びながら歩き回り、屋上にも上がる'; botHops = 'ボットは撃ち合いながら跳ぶ'
+    falloff = '遠いほど威力が下がる'; scoped = 'スコープの一発は残弾の威力を合わせ、弾を使い切る'
     headMatches = '見た目の頭と頭の当たり判定が、どの姿勢でも合う'
   }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
@@ -533,10 +498,6 @@ try {
   Send-Key $a 'KeyW' 'keyUp'; Send-Key $a 'ShiftLeft' 'keyUp'
   Assert-That '撃っている間は歩きの速さになる' ($ammo -lt 12 -and $firing -lt 7) "速さ=$([Math]::Round($firing, 1))"
   Assert-That 'ダッシュしながらリロードできる' ($reloading -and $speed -gt 8) "速さ=$([Math]::Round($speed, 1))"
-  # 連射の散らばり
-  Wait-Js $a 'window.__debug.state().ammo === 12' 4 | Out-Null
-  Send-Mouse $a 'mousePressed' 640 360; Start-Sleep -Milliseconds 1000; $wide = (Get-State $a).spread; Save-Shot $a '11-spread'; Send-Mouse $a 'mouseReleased' 640 360
-  Assert-That '長押しで散らばりが広がり、離すと戻る' ($wide -gt 0.02 -and (Wait-Js $a 'window.__debug.state().spread === 0' 3)) "角度=$([Math]::Round($wide, 3))"
   # スコープ
   Send-Key $a 'KeyR' 'keyDown'; Send-Key $a 'KeyR' 'keyUp'; Wait-Js $a 'window.__debug.state().ammo === 12' 4 | Out-Null
   Invoke-Js $a "(async () => { const { sounds } = await import('./js/view/audio.js'); window.__heard = []; for (const k of ['shot', 'heavyShot', 'blink']) { const play = sounds[k]; sounds[k] = (v) => { window.__heard.push(k); play(v); }; } return 1; })()" | Out-Null
@@ -557,16 +518,6 @@ try {
   Invoke-Hold $a 'Space' 80; Start-Sleep -Milliseconds 80; Invoke-Hold $a 'Space' 80; Start-Sleep -Milliseconds 200
   $s = Get-State $a
   Assert-That '空中のスペースでブリンクする' ($s.body.x - $x0 -gt 3 -and (Invoke-Js $a "window.__heard.includes('blink')")) "移動=$([Math]::Round($s.body.x - $x0, 1))m"
-  # 階段から屋上、橋へ
-  Move-To $a 9 -18; Move-To $a 9 -3.5
-  $roof = (Get-State $a).body.y
-  Invoke-Js $a 'window.__debug.aim(Math.PI / 2 + 0.5, -0.25)' | Out-Null; Save-Shot $a '13-roof'
-  Move-To $a 9.5 0; Move-To $a 0 0; $bridge = (Get-State $a).body.y
-  Save-Shot $a '14-bridge'
-  Assert-That '階段で屋上に上がり、橋を渡れる' ([Math]::Abs($roof - 3.3) -lt 0.05 -and [Math]::Abs($bridge - 3.3) -lt 0.05) "屋上=$roof 橋=$bridge"
-  Move-To $a -9.5 0; Move-To $a -9 3.5; Move-To $a -9 13
-  Assert-That '反対側の階段で下りられる' ((Get-State $a).body.y -eq 0)
-  Invoke-Js $a 'window.__debug.aim(0.35, 0.05)' | Out-Null; Save-Shot $a '15-house'
 
   # Ctrl+W: 画面なしの Edge でも本当にタブを閉じようとする。確認が出て、キャンセルすれば続けられる
   Send-Key $a 'ControlLeft' 'keyDown' 2

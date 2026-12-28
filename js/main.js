@@ -300,8 +300,8 @@ function frame() {
   if (!me) return;
   scene.setPlayers(g.players, g.session.myId);
   const scoped = g.alive && scoping;
-  hud.update(me, g.weapon, latest.players, dt, { scoped, blinkWait: g.body.blinkWait, spreadPixels: scene.pixels(g.weapon.spread) });
-  scene.render([g.body.x, g.body.y + (g.alive ? heights(g.body.crouch).eye + g.body.stepOffset : 0.4), g.body.z], g.yaw, g.pitch, dt,
+  hud.update(me, g.weapon, latest.players, dt, { scoped, blinkWait: g.body.blinkWait });
+  scene.render([g.body.x, g.body.y + (g.alive ? heights(g.body.crouch).eye : 0.4), g.body.z], g.yaw, g.pitch, dt,
     { reloading: g.weapon.reloading, showGun: g.alive, scoped, blinking: g.body.blinkLeft > 0 });
 }
 
@@ -316,7 +316,7 @@ if (params.has('debug')) { // 自動確認用。狙いを合わせるときと�
     events: [],
     state: () => game && {
       myId: game.session.myId, code: game.session.code, body: { ...game.body }, yaw: game.yaw, pitch: game.pitch,
-      ammo: game.weapon.ammo, reloading: game.weapon.reloading, spread: game.weapon.spread, scoping, fov: scene.camera.fov, alive: game.alive, hp: game.hp,
+      ammo: game.weapon.ammo, reloading: game.weapon.reloading, scoping, fov: scene.camera.fov, alive: game.alive, hp: game.hp,
       shown: game.players, latest: game.buffer.latest,
     },
     aim: (yaw, pitch) => { game.yaw = yaw; game.pitch = pitch; },

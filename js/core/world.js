@@ -99,14 +99,8 @@ export class World {
   fire(id, { yaw, pitch, viewTime = this.time, scoped = false }) {
     const shooter = this.players.get(id);
     if (!shooter?.alive) return false;
-    const spread = shooter.weapon.spread;
     const bullets = shooter.weapon.tryFire(0.25, scoped);
     if (!bullets) return false;
-    if (spread > 0) { // 連射の散らばりも、命中を決める側で足す
-      const r = spread * Math.sqrt(this.random()), turn = this.random() * Math.PI * 2;
-      yaw += (r * Math.cos(turn)) / Math.max(0.1, Math.cos(pitch));
-      pitch += r * Math.sin(turn);
-    }
     const origin = [shooter.x, shooter.y + heights(shooter.crouch).eye, shooter.z];
     const dir = lookDir(yaw, pitch);
     const rewound = Math.max(this.time - MAX_REWIND, Math.min(this.time, viewTime));

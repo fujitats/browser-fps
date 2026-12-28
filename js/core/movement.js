@@ -12,7 +12,6 @@ export const newMotion = () => ({
   sprinting: false, sliding: false,
   slideX: 0, slideZ: 0, slideSpeed: 0, slideWait: 0,
   crouchHeld: false, slideQueued: false,
-  stepOffset: 0,
   jumpHeld: false, blinkX: 0, blinkZ: 0, blinkLeft: 0, blinkWait: 0,
 });
 
@@ -78,7 +77,6 @@ export function stepPlayer(body, input, dt) {
   const change = dt / RULES.crouchTime;
   body.crouch = Math.max(0, Math.min(1, body.crouch + (low || body.sliding ? change : -change)));
 
-  body.stepOffset *= Math.exp(-dt * 14);
   const hit = stepBody(body, { x: vx, z: vz }, jump, dt);
 
   if (body.sliding) {
