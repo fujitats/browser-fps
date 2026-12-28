@@ -20,16 +20,19 @@ function overlaps(pos, box, crouch = pos.crouch) {
 /** その姿勢で、今の場所に収まるか。 */
 export const fits = (pos, crouch) => !BOXES.some((b) => overlaps(pos, b, crouch));
 
-/** body = {x,y,z,vy,onGround,crouch}。velocity は水平の速さ(m/秒)。 */
+/** body = {x,y,z,vy,onGround,crouch}。velocity は水平の速さ(m/秒)。壁に止められた軸を返す。 */
 export function stepBody(body, velocity, jump, dt) {
   if (jump && body.onGround) { body.vy = RULES.jumpSpeed; body.onGround = false; }
   body.vy -= RULES.gravity * dt;
+  const hit = { x: false, z: false };
 
   for (const [axis, i, delta] of [['x', 0, velocity.x * dt], ['z', 2, velocity.z * dt]]) {
     if (!delta) continue;
     body[axis] += delta;
     for (const b of BOXES) {
-      if (overlaps(body, b)) body[axis] = delta > 0 ? b.min[i] - BODY.radius - 1e-4 : b.max[i] + BODY.radius + 1e-4;
+      if (!overlaps(body, b)) continue;
+      body[axis] = delta > 0 ? b.min[i] - BODY.radius - 1e-4 : b.max[i] + BODY.radius + 1e-4;
+      hit[axis] = true;
     }
   }
 
@@ -44,6 +47,7 @@ export function stepBody(body, velocity, jump, dt) {
   const limit = HALF - BODY.radius;
   body.x = Math.max(-limit, Math.min(limit, body.x));
   body.z = Math.max(-limit, Math.min(limit, body.z));
+  return hit;
 }
 
 /** 直方体に当たるまでの距離。当たらなければ Infinity。 */

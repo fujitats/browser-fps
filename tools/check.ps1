@@ -345,6 +345,27 @@ try {
   const kept = near(m.x - x0, 2.7) && !m.onGround && m.crouch === 1 && !airSlide;
   let landed = false; run(m, 0.6, { sprint: true, crouch: true }, (m) => { landed ||= m.sliding && m.onGround; });
   out.air = kept && landed;
+  // 空中で Shift だけ離しても、勢いと着地の滑りは残る。前進を離すと消える。空中でダッシュは始まらない
+  const airborne = () => run(run(start(), 0.3, { sprint: true }), 0.1, { sprint: true, jump: true });
+  m = airborne(); run(m, 0.1, { sprint: true, crouch: true });
+  const x1 = m.x; run(m, 0.2, { crouch: true }); const keeps = near(m.x - x1, 1.8) && !m.onGround;
+  landed = false; run(m, 0.6, { crouch: true }, (m) => { landed ||= m.sliding && m.onGround; });
+  out.airShift = keeps && landed;
+  m = airborne(); run(m, 0.1, { sprint: true, crouch: true }); run(m, 0.05, { sprint: true, crouch: true, forward: 0 });
+  let cancelled = true; run(m, 0.8, { crouch: true }, (m) => { cancelled &&= !m.sliding; });
+  m = run(start(), 0.1, {}); run(m, 0.1, { jump: true }); const x2 = m.x; run(m, 0.2, { sprint: true });
+  out.airCancel = cancelled && near(m.x - x2, 1.2) && !m.onGround;
+  // 壁に当たった滑り。北(-z)の外壁へ、正面・45度・浅い角度で滑る
+  const crash = (degrees) => {
+    const yaw = -Math.PI / 2 + (degrees * Math.PI) / 180;
+    const m = { x: -15, y: 0, z: degrees < 20 ? -21.4 : -19.5, ...newMotion(), sprinting: true };
+    let touched = -1, after = 0;
+    run(m, 1.2, { yaw, sprint: true, crouch: true }, (m, i) => { if (touched < 0 && m.z < -21.59) touched = i; else if (touched >= 0 && m.sliding) after++; });
+    return { touched: touched >= 0, after };
+  };
+  const front = crash(90), diagonal = crash(45), graze = crash(10);
+  out.crash = front.touched && front.after === 0 && diagonal.touched && diagonal.after === 0;
+  out.graze = graze.touched && graze.after > 20;
   // 滑っている途中のジャンプ
   m = run(start(), 0.3, { sprint: true }); run(m, 0.2, { sprint: true, crouch: true }); run(m, 0.1, { sprint: true, jump: true });
   out.slideJump = !m.sliding && m.y > 0.3 && m.sprinting;
@@ -355,9 +376,28 @@ try {
   run(m, 1, { crouch: true }); const under = m.x > -13 && m.x < -11;
   run(m, 0.3, { forward: 0, jump: true }); const low = m.crouch === 1 && m.y === 0;
   run(m, 2, {}); out.ceiling = wall && under && low && m.x > -9 && m.crouch === 0;
-  m = run({ ...start(), x: -17 }, 0.2, { sprint: true }); run(m, 0.1, { sprint: true, crouch: true }); let through = false;
+  m = run({ ...start(), x: -17.6 }, 0.2, { sprint: true }); run(m, 0.25, { sprint: true, crouch: true }); let through = false;
   run(m, 1.2, {}, (m) => { through ||= m.sliding && m.x > -13; }); out.slideUnder = through;
   BOXES.splice(BOXES.indexOf(roof), 1);
+
+  // 見た目の頭の前・後ろ・中心を真横から撃つと、どの姿勢でも頭に当たる
+  const THREE = await import('three');
+  const { Scene } = await import('./js/view/scene.js');
+  const { rayPlayer } = await import('./js/core/physics.js');
+  const view = new Scene(document.createElement('canvas'));
+  out.headMatches = true;
+  for (const [crouch, sliding] of [[0, false], [1, false], [0.5, true], [1, true]]) {
+    const p = { id: 1, name: 'a', color: 0, alive: true, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch, sliding };
+    view.setPlayers([p], 0);
+    view.scene.updateMatrixWorld(true);
+    const skull = new THREE.Box3().setFromObject(view.avatars.get(1).userData.head.children[0]);
+    const c = skull.getCenter(new THREE.Vector3());
+    for (const z of [skull.min.z + 0.01, c.z, skull.max.z - 0.01]) {
+      const hit = rayPlayer([-5, c.y, z], [1, 0, 0], p);
+      if (!hit.head || !Number.isFinite(hit.dist)) out.headMatches = false;
+    }
+  }
+  view.clear(); view.renderer.dispose();
   return out;
 })()
 '@
@@ -368,6 +408,8 @@ try {
     botLow = 'ボットはしゃがんだ人を低く狙って当てる'; botPeek = 'ボットは木箱から出た頭を狙う'
     speeds = '歩き6・ダッシュ9・しゃがみ3の速さ'; forwardOnly = '横だけの移動ではダッシュしない'; slide = 'ダッシュ中は滑り出し、減速して終わり、しゃがみになる'; standAfter = '離すと立ち上がる'; crouchOnly = 'ダッシュしていなければ滑らない'
     noSpam = '連打しても走るより速くならない'; air = '空中では勢いを保ち、着地で滑り出す'; slideJump = '滑っている途中で跳べる'; ceiling = '低い天井の下では立てず跳べず、出たら立つ'; slideUnder = '天井の下では離しても滑り続ける'
+    airShift = '空中でShiftを離しても、勢いと着地の滑りが残る'; airCancel = '空中で前進を離すと滑らず、空中でダッシュは始まらない'
+    crash = '壁に正面や斜め45度で当たると滑りが終わる'; graze = '壁を浅くこすったときは滑り続ける'; headMatches = '見た目の頭と頭の当たり判定が、どの姿勢でも合う'
   }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
 
@@ -423,7 +465,20 @@ try {
   $alive = Wait-Js $a '!!window.__debug.state()' 2
   Start-Sleep -Milliseconds 300
   Assert-That 'Ctrl+Wで閉じかけると確認が出て、続けられる' ($alive -and $script:dialogs -contains 'beforeunload' -and (Invoke-Js $a '!!window.__debug.state()'))
-  Send-Key $a 'KeyW' 'keyUp'; Send-Key $a 'ControlLeft' 'keyUp'
+  # Ctrl を押し続けたまま、もう一度 W
+  Send-Key $a 'KeyW' 'keyUp' 2
+  Send-Cdp $a 'Input.dispatchKeyEvent' @{ type = 'rawKeyDown'; code = 'KeyW'; key = 'w'; windowsVirtualKeyCode = 87; nativeVirtualKeyCode = 87; modifiers = 2 } | Out-Null
+  Start-Sleep -Milliseconds 500
+  $alive = try { Invoke-Js $a '!!window.__debug.state()' } catch { $false }
+  Assert-That 'Ctrlを押したままもう一度Wを押しても確認が出る' ($alive -and @($script:dialogs | Where-Object { $_ -eq 'beforeunload' }).Count -eq 2)
+  if (-not $alive) { throw 'タブが閉じました' }
+  $asks = "(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()"
+  Invoke-Js $a "dispatchEvent(new Event('blur')); 1" | Out-Null
+  $kept = Invoke-Js $a $asks
+  Send-Key $a 'KeyW' 'keyUp' 2; Send-Key $a 'ControlLeft' 'keyUp'
+  # ショートカットの直後は、ブラウザが keyup をページに渡さない。次のマウスの動きで、離したことが分かる
+  Send-Cdp $a 'Input.dispatchMouseEvent' @{ type = 'mouseMoved'; x = 600; y = 300 } | Out-Null
+  Assert-That 'Ctrlを離した後は確認を出さない' ($kept -and -not (Invoke-Js $a $asks))
 
   }
   if ($Part -eq 'solo') {
@@ -576,9 +631,37 @@ try {
   Assert-That '参加者のスライディングが親の画面に届く' (Wait-Js $a "(() => { const p = window.__debug.state().shown.find(p => p.id === $idB); return p.sliding && p.crouch > 0.9; })()" 2)
   Save-Shot $a '10-guest-slide'
   foreach ($key in 'KeyW', 'ShiftLeft', 'KeyC') { Send-Key $b $key 'keyUp' }
+  # 横から、滑っている参加者の頭(中心より少し後ろ)を撃つ
+  Move-To $a 8 -18; Move-To $a 8 -13
+  Move-ToFrontSide $b 14
+  Start-Sleep -Milliseconds 300
+  Invoke-Js $b 'window.__debug.aim(Math.PI / 2, 0)' | Out-Null
+  $from = Invoke-Js $a 'window.__debug.events.length'
+  Invoke-Js $a @"
+(() => {
+  const step = () => {
+    const s = window.__debug.state(), t = s.shown.find((p) => p.id === $idB);
+    const dx = t.x + 0.1 - s.body.x, dz = t.z - s.body.z; // 西へ滑るので、後ろは +x
+    window.__debug.aim(Math.atan2(-dx, -dz), Math.atan2(1.0 - 1.6, Math.hypot(dx, dz)));
+    const shot = window.__debug.events.slice($from).some((e) => e.type === 'shot' && e.by === s.myId);
+    if (t.sliding && t.crouch === 1 && !shot) document.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
+    if (shot) { document.dispatchEvent(new MouseEvent('mouseup', { button: 0, bubbles: true })); return; }
+    requestAnimationFrame(step);
+  };
+  step(); return 1;
+})()
+"@ | Out-Null
+  Send-Key $b 'KeyW' 'keyDown'; Send-Key $b 'ShiftLeft' 'keyDown' 8; Start-Sleep -Milliseconds 200; Send-Key $b 'KeyC' 'keyDown'
+  Assert-That '横に滑る相手の頭に、映った位置で当たる' (Wait-Js $a "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.head && e.target === $idB)" 3)
+  foreach ($key in 'KeyW', 'ShiftLeft', 'KeyC') { Send-Key $b $key 'keyUp' }
+  Move-To $a 8 -18; Move-To $a -8 -18
   Send-Key $a 'KeyC' 'keyDown'
   Assert-That '親のしゃがみが参加者の画面に届く' (Wait-Js $b "window.__debug.state().shown.find(p => p.id === $idA).crouch === 1" 3)
   Send-Key $a 'KeyC' 'keyUp'
+
+  # 上の命中で倒れていることがある。位置の知らせを8秒止めると切断と見なされるので、復活と移動を先に済ませる
+  if (-not (Wait-Js $b 'window.__debug.state().alive && window.__debug.state().hp === 100' 8)) { throw '参加者が復活しません' }
+  Move-ToFrontSide $b 8
 
   # 混雑のまね: 送信待ちが溜まっていることにすると、参加者の位置の知らせだけが捨てられる
   Invoke-Js $b "Object.defineProperty(RTCDataChannel.prototype, 'bufferedAmount', { configurable: true, get: () => 100000 }); 1" | Out-Null

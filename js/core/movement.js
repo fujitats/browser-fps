@@ -24,9 +24,9 @@ export function stepPlayer(body, input, dt) {
   body.crouchHeld = crouch;
   body.slideWait = Math.max(0, body.slideWait - dt);
 
-  // 空中で押したときは覚えておき、着地したときに滑り出す
+  // 空中で押したときは覚えておき、着地したときに滑り出す。しゃがむキーか前進を離すと取り消す
   if (pressed && body.sprinting) body.slideQueued = true;
-  if (!crouch || !body.sprinting) body.slideQueued = false;
+  if (!crouch || !body.sprinting || forward <= 0) body.slideQueued = false;
   if (body.slideQueued && body.onGround) {
     body.slideQueued = false;
     if (body.slideWait === 0) {
@@ -38,11 +38,10 @@ export function stepPlayer(body, input, dt) {
   const jump = input.jump && body.onGround && !blocked;
   if (body.sliding && (jump || (!crouch && !blocked))) body.sliding = false;
 
-  const wantsSprint = input.sprint && forward > 0;
   const low = crouch || blocked;
   if (body.sliding) body.sprinting = false;
-  else if (body.onGround) body.sprinting = wantsSprint && (!low || jump);
-  else body.sprinting = wantsSprint && (body.sprinting || !low); // 空中のしゃがみでは勢いを落とさない
+  else if (body.onGround) body.sprinting = input.sprint && forward > 0 && (!low || jump);
+  else body.sprinting = body.sprinting && forward > 0; // 勢いは踏み切ったときに決まり、前進を押していれば着地まで続く
 
   let vx, vz;
   if (body.sliding) {
@@ -57,12 +56,12 @@ export function stepPlayer(body, input, dt) {
   const change = dt / RULES.crouchTime;
   body.crouch = Math.max(0, Math.min(1, body.crouch + (low || body.sliding ? change : -change)));
 
-  const fromX = body.x, fromZ = body.z;
-  stepBody(body, { x: vx, z: vz }, jump, dt);
+  const hit = stepBody(body, { x: vx, z: vz }, jump, dt);
 
   if (body.sliding) {
-    const moved = Math.hypot(body.x - fromX, body.z - fromZ);
     body.slideSpeed -= RULES.slideFriction * dt;
-    if (body.slideSpeed <= RULES.crouchSpeed || moved < body.slideSpeed * dt * 0.5) body.sliding = false; // 止まりかけか、壁に当たった
+    // 壁に30度以上の角度で当たったら終わる。もっと浅い角度でこすったときは、壁に沿って滑り続ける
+    const crashed = (hit.x && Math.abs(body.slideX) >= 0.5) || (hit.z && Math.abs(body.slideZ) >= 0.5);
+    if (body.slideSpeed <= RULES.crouchSpeed || crashed) body.sliding = false;
   }
 }

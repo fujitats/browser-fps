@@ -230,8 +230,11 @@ addEventListener('mousemove', (e) => {
 });
 document.addEventListener('pointerlockchange', () => { if (game && !document.pointerLockElement) showPause(); });
 // Ctrl+W はページからは止められないので、Ctrl を押している間に閉じようとしたときだけ確かめる
+// 確認の間やほかの窓にいる間は keyup が届かないので、操作用の keys とは別に、入力が来るたびに今の状態へ合わせる
+let ctrlDown = false;
+for (const type of ['keydown', 'keyup', 'mousedown', 'mousemove']) addEventListener(type, (e) => { ctrlDown = e.ctrlKey; }, true);
 addEventListener('beforeunload', (e) => {
-  if (!game || !held('ControlLeft', 'ControlRight')) return;
+  if (!game || !ctrlDown) return;
   e.preventDefault();
   setTimeout(() => keys.clear()); // 確認の間に離したキーが、押されたままにならないようにする
 });
