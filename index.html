@@ -18,7 +18,7 @@
   <canvas id="view"></canvas>
 
   <div id="hud" hidden>
-    <div id="crosshair"></div>
+    <div id="crosshair" class="dot"></div>
     <div id="scope" hidden><i></i><b></b><span id="scopeText"></span></div>
     <div id="hitmarker">✕<span id="hitAmount"></span></div>
     <div id="damage"></div>
@@ -50,13 +50,16 @@
         </div>
       </fieldset>
       <p id="status" role="status"></p>
-      <button class="fullscreen">全画面にする</button>
+      <div class="row">
+        <button class="reticle">照準: <i class="dot"></i> <b>点</b></button>
+        <button class="fullscreen">全画面にする</button>
+      </div>
       <p class="help">WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / E: サーチ / Space: ジャンプ / Esc: メニュー<br>
         E: 壁の向こうにいる相手の、押した瞬間の位置を3秒表示(25mまで。使うと12秒待つ)<br>
         右クリックを押している間: スコープ(撃つと残弾をすべて使う強力な一発) / 空中で Space: ブリンク<br>
         Shift + 前進: ダッシュ / C か Ctrl: しゃがみ / ダッシュ中に C か Ctrl: スライディング<br>
         <b>Ctrl + W はブラウザのタブを閉じる操作と重なります。前に進みながらしゃがむときは C を使ってください。</b><br>
-        撃ち続けると弾が散り、照準の輪が広がります。止めると戻り、しゃがむと散りにくくなります。<br>
+        撃ち続けると弾が散り、照準の輪や十字が広がります。止めると戻り、しゃがむと散りにくくなります。<br>
         パソコンのキーボードとマウスで遊びます。</p>
     </div>
   </div>
@@ -71,7 +74,10 @@
         <input id="inviteUrl" readonly>
         <button id="copy">招待URLをコピー</button>
       </div>
-      <button class="fullscreen">全画面にする</button>
+      <div class="row">
+        <button class="reticle">照準: <i class="dot"></i> <b>点</b></button>
+        <button class="fullscreen">全画面にする</button>
+      </div>
       <p class="help">E: サーチ(壁の向こうの相手の位置を見る)</p>
       <p class="help">Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)<br>
         撃ち続けると弾が散ります。短く区切るか、しゃがんで撃つと当てやすくなります。</p>

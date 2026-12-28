@@ -33,10 +33,11 @@ export class Hud {
     }
   }
 
-  /** 弾が散る範囲を、照準のまわりの輪で示す。 */
+  /** 弾が散る範囲を、照準のまわりの輪と、十字の腕の開きで示す。 */
   spread(radius) {
     $('spread').style.width = $('spread').style.height = `${radius * 2}px`;
     $('spread').style.opacity = Math.min(1, radius / 6);
+    $('crosshair').style.setProperty('--gap', `${Math.max(4, radius)}px`);
   }
 
   feed(text) {
