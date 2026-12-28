@@ -31,6 +31,8 @@ export const sounds = {
     tone('triangle', 90, 28, 0.9, 0.25 * volume, 0.05);
   },
   blink: () => tone('sine', 300, 1300, 0.14, 0.12),
+  scan: () => { tone('sine', 700, 1500, 0.18, 0.1); tone('sine', 1500, 1500, 0.25, 0.06, 0.16); },
+  scanned: () => { tone('triangle', 980, 940, 0.1, 0.16); tone('triangle', 740, 700, 0.16, 0.16, 0.13); },
   hit: () => tone('square', 1400, 900, 0.06, 0.08),
   hurt: () => tone('triangle', 220, 80, 0.2, 0.2),
   reload: () => { tone('square', 300, 200, 0.05, 0.08); tone('square', 420, 280, 0.05, 0.08, 1.2); },

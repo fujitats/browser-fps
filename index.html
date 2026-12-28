@@ -22,6 +22,8 @@
     <div id="scope" hidden><i></i><b></b><span id="scopeText"></span></div>
     <div id="hitmarker">✕<span id="hitAmount"></span></div>
     <div id="damage"></div>
+    <div id="alerts"><div id="seen" hidden></div><div id="found" hidden></div></div>
+    <div id="scan">サーチ(E) OK</div>
     <div id="health"><span class="label">体力</span><span id="healthValue">100</span><div class="bar"><i id="healthBar"></i></div></div>
     <div id="blink">ブリンク OK</div>
     <div id="ammo"><span id="ammoValue">12</span><span class="label" id="ammoMax">/ 12</span><div id="reloading" hidden>リロード中…</div></div>
@@ -53,7 +55,8 @@
         <button class="reticle">照準: <i class="dot"></i> <b>点</b></button>
         <button class="fullscreen">全画面にする</button>
       </div>
-      <p class="help">WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / Space: ジャンプ / Esc: メニュー<br>
+      <p class="help">WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / E: サーチ / Space: ジャンプ / Esc: メニュー<br>
+        E: 壁の向こうにいる相手の、押した瞬間の位置を3秒表示(25mまで。使うと12秒待つ)<br>
         右クリックを押している間: スコープ(撃つと残弾をすべて使う強力な一発) / 空中で Space: ブリンク(WASD で向きを選び、上を向くと高く上がる)<br>
         Shift + 前進: ダッシュ / C か Ctrl: しゃがみ / ダッシュ中に C か Ctrl: スライディング<br>
         <b>Ctrl + W はブラウザのタブを閉じる操作と重なります。前に進みながらしゃがむときは C を使ってください。</b><br>
@@ -77,6 +80,7 @@
         <button class="reticle">照準: <i class="dot"></i> <b>点</b></button>
         <button class="fullscreen">全画面にする</button>
       </div>
+      <p class="help">E: サーチ(壁の向こうの相手の位置を見る)</p>
       <p class="help">Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)<br>
         撃ち続けると弾が散ります。短く区切るか、しゃがんで撃つと当てやすくなります。</p>
       <button id="leave">退出してタイトルへ</button>

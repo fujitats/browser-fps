@@ -9,6 +9,7 @@ export class Hud {
   reset() {
     this.hit = 0;
     this.hurt = 0;
+    this.alertLeft = { seen: 0, found: 0 };
     this.scoreKey = '';
     $('feed').replaceChildren();
     $('kills').replaceChildren();
@@ -17,6 +18,22 @@ export class Hud {
   }
 
   notice(text) { if ($('notice').textContent !== text) $('notice').textContent = text; }
+
+  /** 2秒だけ出す短い知らせ。見られた警告(seen)と自分の結果(found)は別の行なので、同時に届いても両方読める。 */
+  alert(line, text) {
+    this.alertLeft[line] = 2;
+    $(line).textContent = text;
+  }
+
+  /** サーチの待ち時間と、短い知らせの残り。 */
+  scan(wait, dt) {
+    $('scan').textContent = wait > 0 ? `サーチ(E) ${wait.toFixed(1)}` : 'サーチ(E) OK';
+    $('scan').classList.toggle('waiting', wait > 0);
+    for (const line of ['seen', 'found']) {
+      this.alertLeft[line] = Math.max(0, this.alertLeft[line] - dt);
+      $(line).hidden = this.alertLeft[line] === 0;
+    }
+  }
 
   /** 弾が散る範囲を、照準のまわりの輪と、十字の腕の開きで示す。 */
   spread(radius) {

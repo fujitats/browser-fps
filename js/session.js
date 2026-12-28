@@ -1,8 +1,8 @@
 // 画面側から見た「試合への参加」。部屋の親(1人遊びを含む)と参加者が同じ形を持つ。
-// 使う側は tick / sendState / fire / reload / leave と、onSnapshot / onEvent / onEnd / onStatus だけを知る。
+// 使う側は tick / sendState / fire / reload / scan / leave と、onSnapshot / onEvent / onEnd / onStatus だけを知る。
 import { RULES } from './core/rules.js';
 import { World } from './core/world.js';
-import { PROTOCOL, parseGuestMessage, cleanName } from './core/protocol.js';
+import { VERSION, parseGuestMessage, cleanName } from './core/protocol.js';
 import { hostRoom, joinRoom, NetError } from './net/peer.js';
 
 const SNAPSHOT_INTERVAL = 1 / 30;
@@ -31,7 +31,8 @@ export async function createHostSession({ name, bots, online }) {
         if (now - g.lastSeen > GUEST_TIMEOUT) { link.close(); drop(link); }
       }
       sinceSnapshot += dt;
-      const events = world.takeEvents();
+      const all = world.takeEvents(), events = all.filter((e) => !e.only);
+      for (const e of all) if (e.only) tell(e);
       const due = sinceSnapshot >= SNAPSHOT_INTERVAL || events.length > 0;
       if (!due) return;
       sinceSnapshot = 0;
@@ -43,12 +44,19 @@ export async function createHostSession({ name, bots, online }) {
     sendState(state) { world.move(me.id, state); },
     fire(shot) { world.shootFrom(me.id, shot); },
     reload(life) { world.reload(me.id, life); },
+    scan(pose) { world.scanFrom(me.id, pose); },
     leave() {
       for (const [link] of guests) { link.send({ type: 'bye' }); }
       guests.clear();
       room?.close();
     },
   };
+
+  /** 1人だけに届ける知らせ。ほかの参加者には送らない。混雑で捨てられる snapshot にも載せない。 */
+  function tell(event) {
+    if (event.only === me.id) session.onEvent(event);
+    for (const [link, g] of guests) if (g.id === event.only) link.send({ type: 'event', event });
+  }
 
   function announce(event) {
     for (const [link, g] of guests) if (g.id) link.send({ type: 'event', event });
@@ -75,7 +83,7 @@ export async function createHostSession({ name, bots, online }) {
       guest.lastSeen = performance.now();
       if (m.type === 'hello') {
         if (guest.id) return;
-        const refuse = m.version !== PROTOCOL ? 'version' : world.humanCount >= RULES.maxHumans ? 'full' : null;
+        const refuse = m.version !== VERSION ? 'version' : world.humanCount >= RULES.maxHumans ? 'full' : null;
         if (refuse) {
           guests.delete(link);
           link.send({ type: refuse });
@@ -94,6 +102,8 @@ export async function createHostSession({ name, bots, online }) {
         world.shootFrom(guest.id, m);
       } else if (m.type === 'reload') {
         world.reload(guest.id, m.life);
+      } else if (m.type === 'scan') {
+        world.scanFrom(guest.id, m);
       }
     };
   }
@@ -122,6 +132,7 @@ export async function createGuestSession({ name, code }) {
     sendState(state) { link.send({ type: 'state', ...state }); },
     fire(shot) { link.send({ type: 'fire', ...shot }); },
     reload(life) { link.send({ type: 'reload', life }); },
+    scan(pose) { link.send({ type: 'scan', ...pose }); },
     leave() { ended = true; close(); },
   };
 
@@ -146,7 +157,7 @@ export async function createGuestSession({ name, code }) {
         resolve();
       }
     };
-    link.send({ type: 'hello', version: PROTOCOL, name: cleanName(name) });
+    link.send({ type: 'hello', version: VERSION, name: cleanName(name) });
   });
 
   lastSeen = performance.now();

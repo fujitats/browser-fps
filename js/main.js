@@ -2,6 +2,7 @@
 import { RULES, Weapon } from './core/rules.js';
 import { eyeHeight } from './core/physics.js';
 import { newMotion, stepPlayer } from './core/movement.js';
+import { SCAN } from './core/scan.js';
 import { spreadAngle } from './core/spread.js';
 import { SnapshotBuffer } from './core/interpolation.js';
 import { createHostSession, createGuestSession } from './session.js';
@@ -38,6 +39,7 @@ function newGame(session) {
     weapon: new Weapon(),
     sinceState: 0,
     players: [],
+    scan: { wait: 0, left: 0, marks: [] }, // サーチの待ち時間、表示の残り、見つけた位置
   };
 }
 
@@ -59,12 +61,21 @@ function onSnapshot(g, snapshot) {
     Object.assign(g.body, { x: me.x, y: me.y, z: me.z, ...newMotion() });
     g.yaw = me.yaw; g.pitch = 0; g.life = me.life;
     g.weapon.refill();
+    g.scan.left = 0;
   } else if (me.hp < g.hp) {
     hud.flashHurt();
     sounds.hurt();
   }
   g.hp = me.hp;
   g.alive = me.alive;
+}
+
+/** いちばん近い相手の、今の視線から見た向きと距離。影が画面の外にあるときの手がかり。 */
+function nearest(g, marks) {
+  const [best] = marks.map((m) => ({ dx: m.x - g.body.x, dz: m.z - g.body.z, far: Math.hypot(m.x - g.body.x, m.y - g.body.y, m.z - g.body.z) }))
+    .sort((a, b) => a.far - b.far);
+  const quarter = Math.round((g.yaw - Math.atan2(-best.dx, -best.dz)) / (Math.PI / 2));
+  return `${['前', '右', '後ろ', '左'][((quarter % 4) + 4) % 4]} ${Math.round(best.far)}m`;
 }
 
 function onEvent(g, e) {
@@ -83,6 +94,16 @@ function onEvent(g, e) {
     hud.feed(`${e.byName} が ${e.targetName} を倒しました`);
     if (mine) { hud.killed(e.targetName); sounds.kill(); }
     if (e.target === g.session.myId) hud.killedBy(e.byName);
+  } else if (e.type === 'scan') {
+    g.scan.wait = e.wait;
+    if (!e.marks) return; // まだ使えなかった
+    g.scan.marks = e.marks;
+    g.scan.left = SCAN.showTime;
+    hud.alert('found', e.marks.length ? `${e.marks.length}人見つけました(近いのは${nearest(g, e.marks)})` : '近くに相手はいません');
+    sounds.scan();
+  } else if (e.type === 'scanned') {
+    hud.alert('seen', '位置を見られました');
+    sounds.scanned();
   } else if (e.type === 'joined') {
     hud.feed(`${e.name} が参加しました`);
   } else if (e.type === 'left') {
@@ -197,6 +218,17 @@ function reload() {
   if (game?.alive && game.weapon.startReload()) { game.session.reload(game.life); sounds.reload(); }
 }
 
+/** 使えるかどうかは親が決める。表示も待ち時間も、親の答え(scan の知らせ)が届いてから始める。 */
+function scan() {
+  if (game?.alive && game.scan.wait <= 0) game.session.scan(state(game));
+}
+
+/** 表示中の位置。倒れた相手や、復活して別の場所にいる相手の分は消す。 */
+function scanMarks(g, players) {
+  if (g.scan.left <= 0) return [];
+  return g.scan.marks.filter((m) => players.some((p) => p.id === m.id && p.alive && p.life === m.life));
+}
+
 function shoot() {
   const g = game;
   if (!g.alive) return;
@@ -214,7 +246,7 @@ function shoot() {
 const state = (g) => ({ x: g.body.x, y: g.body.y, z: g.body.z, yaw: g.yaw, pitch: g.pitch,
   crouch: g.body.crouch, sliding: g.body.sliding, stepOffset: g.body.stepOffset, life: g.life });
 
-const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyC', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight']);
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyC', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight']);
 const held = (...codes) => codes.some((code) => keys.has(code));
 
 addEventListener('keydown', (e) => {
@@ -224,6 +256,7 @@ addEventListener('keydown', (e) => {
   if (GAME_KEYS.has(e.code)) e.preventDefault();
   keys.add(e.code);
   if (e.code === 'KeyR' && !e.repeat) reload();
+  if (e.code === 'KeyE' && !e.repeat) scan();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); firing = scoping = false; });
@@ -261,6 +294,8 @@ function tick(dt) {
   const g = game;
   if (!g) return;
   g.weapon.update(dt);
+  g.scan.wait = Math.max(0, g.scan.wait - dt);
+  g.scan.left = Math.max(0, g.scan.left - dt);
   if (g.alive) {
     const forward = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
     const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
@@ -302,6 +337,8 @@ function frame() {
   const me = latest?.players.find((p) => p.id === g.session.myId);
   if (!me) return;
   scene.setPlayers(g.players, g.session.myId);
+  scene.setMarks(scanMarks(g, latest.players), Math.min(1, g.scan.left));
+  hud.scan(g.scan.wait, dt);
   const scoped = g.alive && scoping;
   hud.update(me, g.weapon, latest.players, dt, { scoped, blinkWait: g.body.blinkWait });
   scene.render([g.body.x, g.alive ? eyeHeight(g.body) : g.body.y + 0.4, g.body.z], g.yaw, g.pitch, dt,
@@ -326,6 +363,8 @@ if (params.has('debug')) { // 自動確認用。狙いを合わせるときと�
       spread: spreadAngle(game.weapon.heat, game.body),
     },
     aim: (yaw, pitch) => { game.yaw = yaw; game.pitch = pitch; },
+    forceScan: () => game.session.scan(state(game)), // 画面側の待ち時間を通さない
+    scan: () => ({ ...game.scan, shown: scene.marks.children.length }),
   };
 }
 window.__booted = true;

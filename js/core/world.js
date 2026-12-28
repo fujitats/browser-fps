@@ -2,6 +2,7 @@
 // 1人遊びでは自分の画面で、オンラインでは部屋を作った人の画面で動く。
 import { RULES, Weapon, bulletDamage } from './rules.js';
 import { SPAWNS } from './map.js';
+import { scan } from './scan.js';
 import { eyeHeight, rayMap, rayPlayer } from './physics.js';
 import { scatter, spreadAngle } from './spread.js';
 import { createBrain, thinkBot } from './bots.js';
@@ -27,7 +28,7 @@ export class World {
       id, name, bot,
       color: COLORS.find((c) => !used.has(c)) ?? COLORS[id % COLORS.length],
       x: 0, y: 0, z: 0, vy: 0, onGround: true, yaw: 0, pitch: 0, crouch: 0, sliding: false,
-      hp: RULES.maxHp, alive: true, kills: 0, deaths: 0, life: 0, respawnAt: 0,
+      hp: RULES.maxHp, alive: true, kills: 0, deaths: 0, life: 0, respawnAt: 0, scanReadyAt: 0,
       weapon: new Weapon(bot ? 1 : 4),
       brain: null,
     };
@@ -71,6 +72,14 @@ export class World {
   reload(id, life) {
     const p = this.players.get(id);
     if (p?.alive && life === p.life) p.weapon.startReload();
+  }
+
+  /** サーチ。射撃と同じく、使った位置を一緒に受け取り、そこからの距離で決める。結果は only の付いた知らせになり、その人だけに届く。 */
+  scanFrom(id, pose) {
+    const p = this.players.get(id);
+    if (!p?.alive || pose.life !== p.life) return;
+    this.move(id, pose);
+    scan(this, p);
   }
 
   /** 人が撃つ。撃った位置を射撃と一緒に受け取るので、位置の知らせが捨てられていても正しい場所から判定する。 */
