@@ -16,6 +16,7 @@ export function createBrain() {
     lastSeen: null, blocked: false, // 最後に見た相手の位置と、直前に何かに止められたか
     path: [], planAge: 0, stuck: 0, // 今たどっている道
     deadEnd: null, // 相手の高さまで行けないときの、最も近づける所
+    cornered: false, // その行き止まりに着いて、横に動きながら撃っている間
   };
 }
 
@@ -98,14 +99,15 @@ export function thinkBot(world, bot, dt) {
     const travel = brain.approachLeft > 0 || Math.abs(p.y - bot.y) > (brain.path.length ? 0.3 : 0.8);
     if (!travel) brain.path = [];
     else if (brain.planAge > REPLAN_SECONDS) plan(bot, brain.lastSeen);
-    // 行き止まりのそばまで来たら、そこへ戻り続けずに横へ動いて撃つ
-    const near = brain.deadEnd && Math.hypot(brain.deadEnd.x - bot.x, brain.deadEnd.z - bot.z) < 3;
-    if (near) brain.path = [];
+    // 行き止まりのそばまで来たら、横へ動いて撃つ。境目で行き来して止まらないよう、大きく離れるまで戻らない
+    const end = brain.deadEnd;
+    brain.cornered = Boolean(end) && Math.hypot(end.x - bot.x, end.z - bot.z) < (brain.cornered ? 6 : 3);
+    if (brain.cornered) brain.path = [];
     const step = travel && follow(bot, dt);
     if (step) ({ velocity, jump } = step);
     else { // 同じ高さか、これ以上近づく道がないとき
       const forward = target.dist > 14 && brain.holdLeft <= 0 ? 0.6 : 0;
-      if (near && brain.blocked) brain.strafe = -brain.strafe; // 壁に当たったら折り返す
+      if (brain.cornered && brain.blocked) brain.strafe = -brain.strafe; // 壁に当たったら折り返す
       velocity = sidestep(bot, forward);
       // ときどき跳んで狙いを外す。近づく途中で木箱などに止められたら跳び越える
       jump = brain.hop || (forward > 0 && brain.blocked);

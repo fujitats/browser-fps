@@ -2,7 +2,8 @@
 // 1人遊びでは自分の画面で、オンラインでは部屋を作った人の画面で動く。
 import { RULES, Weapon, bulletDamage } from './rules.js';
 import { SPAWNS } from './map.js';
-import { eyeHeight, lookDir, rayMap, rayPlayer } from './physics.js';
+import { eyeHeight, rayMap, rayPlayer } from './physics.js';
+import { scatter, spreadAngle } from './spread.js';
 import { createBrain, thinkBot } from './bots.js';
 
 const COLORS = [0xe2574c, 0x4c8fe2, 0x58c46b, 0xe2b44c, 0xb06ce0, 0x4cd0d0, 0xe27ab0, 0x9aa7bd];
@@ -103,7 +104,7 @@ export class World {
     const bullets = shooter.weapon.tryFire(0.25, scoped);
     if (!bullets) return false;
     const origin = [shooter.x, eyeHeight(shooter), shooter.z];
-    const dir = lookDir(yaw, pitch);
+    const dir = scatter(yaw, pitch, spreadAngle(shooter.weapon.shotHeat, shooter), this.random);
     const rewound = Math.max(this.time - MAX_REWIND, Math.min(this.time, viewTime));
     let dist = rayMap(origin, dir), victim = null, head = false;
     for (const p of this.players.values()) {

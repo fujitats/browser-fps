@@ -2,6 +2,7 @@
 import { RULES, Weapon } from './core/rules.js';
 import { eyeHeight } from './core/physics.js';
 import { newMotion, stepPlayer } from './core/movement.js';
+import { spreadAngle } from './core/spread.js';
 import { SnapshotBuffer } from './core/interpolation.js';
 import { createHostSession, createGuestSession } from './session.js';
 import { NetError, normalizeCode } from './net/peer.js';
@@ -303,6 +304,8 @@ function frame() {
   hud.update(me, g.weapon, latest.players, dt, { scoped, blinkWait: g.body.blinkWait });
   scene.render([g.body.x, g.alive ? eyeHeight(g.body) : g.body.y + 0.4, g.body.z], g.yaw, g.pitch, dt,
     { reloading: g.weapon.reloading, showGun: g.alive, scoped, blinking: g.body.blinkLeft > 0 });
+  // render が視野の角度を変えるので、輪の大きさはその後に決める
+  hud.spread(g.alive ? scene.angleToPixels(spreadAngle(g.weapon.heat, g.body)) : 0);
 }
 
 $('name').value = loadName();
@@ -318,6 +321,7 @@ if (params.has('debug')) { // 自動確認用。狙いを合わせるときと�
       myId: game.session.myId, code: game.session.code, body: { ...game.body }, yaw: game.yaw, pitch: game.pitch,
       ammo: game.weapon.ammo, reloading: game.weapon.reloading, scoping, fov: scene.camera.fov, camera: scene.camera.position.toArray(), alive: game.alive, hp: game.hp,
       shown: game.players, latest: game.buffer.latest,
+      spread: spreadAngle(game.weapon.heat, game.body),
     },
     aim: (yaw, pitch) => { game.yaw = yaw; game.pitch = pitch; },
   };

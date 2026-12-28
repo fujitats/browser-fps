@@ -35,6 +35,9 @@ function climb(body, rise) {
   body.stepOffset = Math.max(-0.6, Math.min(0.6, body.stepOffset - rise));
 }
 
+/** 足が床か箱の上に着いているか。位置だけで決まるので、撃つ人の画面と判定する側で同じ答えになる。 */
+export const standsOnGround = (pos) => pos.y <= 1e-3 || BOXES.some((b) => Math.abs(pos.y - b.max[1]) <= 1e-3 && above(pos, b));
+
 /** body = {x,y,z,vy,onGround,crouch}。velocity は水平の速さ(m/秒)。壁に止められた軸を返す。 */
 export function stepBody(body, velocity, jump, dt) {
   const walking = body.onGround && !jump;
