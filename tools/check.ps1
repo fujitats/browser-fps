@@ -45,7 +45,8 @@ function Start-Edge([int]$debugPort, [string]$label) {
   $exe = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1
   $userData = Join-Path $env:TEMP "blockarena-edge-$label-$PID"
-  $process = Start-Process $exe -PassThru -ArgumentList "--headless=new --remote-debugging-port=$debugPort --user-data-dir=`"$userData`" --no-first-run --mute-audio --window-size=1280,720 about:blank"
+  # 拡張機能と同期を止める。止めないと、このPCの Edge の拡張機能が後から入り、その案内のタブが前面に開いて、ゲームの代わりに Ctrl+W などを受けてしまう
+  $process = Start-Process $exe -PassThru -ArgumentList "--headless=new --disable-extensions --disable-sync --remote-debugging-port=$debugPort --user-data-dir=`"$userData`" --no-first-run --mute-audio --window-size=1280,720 about:blank"
   for ($i = 0; $i -lt 50; $i++) {
     try { Invoke-RestMethod "http://127.0.0.1:$debugPort/json/version" | Out-Null; break } catch { Start-Sleep -Milliseconds 200 }
   }
@@ -114,6 +115,18 @@ function Wait-Js($page, [string]$expression, [int]$seconds = 20) {
     if (Invoke-Js $page $expression) { return $true }
     Start-Sleep -Milliseconds 100
   }
+  $false
+}
+
+# ページを閉じるかの確認が合わせて $count 回になり、ゲームが続いているか。知らせは命令の応答を読むときにだけ数えられるので、読みながら待つ
+function Wait-LeaveDialog($page, [int]$count, [int]$seconds = 5) {
+  $end = (Get-Date).AddSeconds($seconds)
+  do {
+    $playing = Invoke-Js $page '!!window.__debug.state()'
+    $seen = @($script:dialogs | Where-Object { $_ -eq 'beforeunload' }).Count
+    if ($seen -ge $count) { return $playing -and $seen -eq $count }
+    Start-Sleep -Milliseconds 100
+  } while ((Get-Date) -lt $end)
   $false
 }
 
@@ -321,6 +334,83 @@ try {
   out.botLow = open.hit && Math.abs(aimY(open) - 0.5) < 0.1;
   out.botPeek = Math.abs(aimY(peek) - 1.0) < 0.1;
 
+  // 連射の拡散。撃った向きは、弾道の知らせ(shot)と狙いの角度の差で測る
+  const { RULES, Weapon, bulletDamage } = await import('./js/core/rules.js');
+  const { spreadAngle } = await import('./js/core/spread.js');
+  const { lookDir, rayPlayer: rayAt } = await import('./js/core/physics.js');
+  const seeded = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const off = (e, aim) => { // 狙いからのずれ(ラジアン)
+    const v = e.to.map((n, i) => n - e.from[i]), d = Math.hypot(...v), l = lookDir(aim.yaw, aim.pitch);
+    return Math.asin(Math.min(1, Math.hypot(v[1] * l[2] - v[2] * l[1], v[2] * l[0] - v[0] * l[2], v[0] * l[1] - v[1] * l[0]) / d));
+  };
+  // 12発を押しっぱなしの間隔で撃つ。1発ごとの、撃つ前の広がりと実際のずれ
+  const spray = (seed, aim, pose = {}) => {
+    const w = new World({ random: seeded(seed) }), a = w.add('a'), list = [];
+    for (let i = 0; i < 12; i++) {
+      Object.assign(a, { x: 0, y: 0, z: -18, ...pose });
+      const allowed = spreadAngle(a.weapon.heat, a);
+      w.fire(a.id, aim);
+      list.push({ allowed, off: off(w.takeEvents()[0], aim) });
+      w.update(0.2);
+    }
+    return { list, w, a };
+  };
+  const sprays = Array.from({ length: 60 }, (_, i) => spray(i + 1, { yaw: i, pitch: (i % 5) * 0.35 - 0.7 }).list);
+  const average = (n) => sprays.reduce((sum, list) => sum + list[n].off, 0) / sprays.length;
+  out.spreadGrow = sprays.every((list) => list[0].off < 1e-6 && list.every((s) => s.off <= s.allowed + 1e-6))
+    && average(2) > 0.003 && average(5) > average(2) * 1.5 && average(10) > average(5) * 1.2 && Math.abs(average(10) - RULES.spreadMax * 2 / 3) < 0.006;
+  const rested = spray(3, east);
+  const hot = rested.a.weapon.heat === 1;
+  for (let i = 0; i < 31; i++) rested.w.update(1 / 60); // 最後の1発から計0.72秒
+  rested.a.weapon.ammo = 1; rested.w.fire(rested.a.id, east);
+  out.spreadRecover = hot && off(rested.w.takeEvents()[0], east) < 1e-6;
+  const pose0 = { x: -18, y: 0, z: -18, crouch: 0, sliding: false }, full = (p) => Math.round((spreadAngle(1, { ...pose0, ...p }) / RULES.spreadMax) * 1e6) / 1e6;
+  const crate = (await import('./js/core/map.js')).BOXES.find((b) => b.max[1] === 1);
+  const onCrate = { x: crate.min[0], y: 1, z: crate.min[2] };
+  out.spreadStance = full({}) === 1 && full({ crouch: 1 }) === 0.6 && full({ crouch: 1, sliding: true }) === 1
+    && full({ y: 0.5 }) === 1.5 && full({ y: 0.5, crouch: 1 }) === 1.5 && full(onCrate) === 1 && full({ ...onCrate, y: 1.2 }) === 1.5
+    && spreadAngle(0, { ...pose0, y: 0.5 }) === 0;
+  // 命中は、知らせた撃った位置と着弾点を結ぶ線と必ず一致する。散って外れた弾も、散って当たった弾もある
+  let agree = true, hits = 0, misses = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const w = new World({ random: seeded(seed) }), a = w.add('a'), b = w.add('b');
+    for (let i = 0; i < 12; i++) {
+      Object.assign(a, { x: -9, y: 0, z: -18 }); Object.assign(b, { x: 9, y: 0, z: -18, hp: 100 });
+      w.update(0.2); w.takeEvents();
+      w.fire(a.id, { yaw: -Math.PI / 2, pitch: Math.atan2(-0.7, 18) });
+      const events = w.takeEvents(), { from, to } = events[0], v = to.map((n, j) => n - from[j]), d = Math.hypot(...v);
+      const crossed = rayAt(from, v.map((n) => n / d), b).dist <= d + 1e-6, hit = events.some((e) => e.type === 'hit');
+      if (crossed !== hit) agree = false;
+      if (hit) hits++; else misses++;
+    }
+  }
+  out.spreadSame = agree && hits > 100 && misses > 50;
+  // 射撃の届く間隔が最大0.1秒揺れても、撃った人の画面の広がりと、判定する側の広がりが同じになる
+  const jitter = seeded(11), mine = new Weapon(), judge = new Weapon(4), sent = [], arrive = [];
+  let equal = true, shotsSeen = 0;
+  for (let i = 0; i < 60 * 12; i++) {
+    mine.update(1 / 60); judge.update(1 / 60);
+    if (i % 240 < 130) { const before = mine.heat; if (mine.tryFire()) { sent.push(before); arrive.push(Math.max(arrive[arrive.length - 1] ?? 0, i + 3 + Math.floor(jitter() * 7))); } }
+    if (i % 240 === 135) { mine.startReload(); }
+    if (i % 240 === 145) { judge.startReload(); }
+    while (arrive[shotsSeen] <= i) { const before = judge.heat; if (!judge.tryFire(0.25) || Math.abs(before - sent[shotsSeen]) > 1e-9) equal = false; shotsSeen++; }
+  }
+  out.spreadJitter = equal && shotsSeen >= 30;
+  // スコープの一発も、連射の直後は散り、休んだ後はまっすぐ飛ぶ
+  const scopedOff = (heat) => {
+    const w = new World({ random: () => 0.5 }), a = w.add('a');
+    Object.assign(a, { x: -5, y: 0, z: -18 }); a.weapon.heat = heat;
+    w.fire(a.id, { ...east, scoped: true });
+    return off(w.takeEvents()[0], east);
+  };
+  out.spreadScoped = scopedOff(1) > 0.01 && scopedOff(0) < 1e-6;
+  // ボットも同じ決まりで散る
+  ({ w, a, b } = setup());
+  const gunner = w.add('bot', { bot: true });
+  gunner.weapon.heat = 1; gunner.weapon.sinceShot = 0;
+  Object.assign(gunner, { x: -8, y: 0, z: -15 }); w.takeEvents(); w.fire(gunner.id, east);
+  out.spreadBot = off(w.takeEvents()[0], east) > 0.01;
+
   // 動き。東(+x)へ、z=-18 の何もない通り道を進む
   const { stepPlayer, newMotion } = await import('./js/core/movement.js');
   const { BOXES } = await import('./js/core/map.js');
@@ -391,7 +481,6 @@ try {
   BOXES.splice(BOXES.indexOf(roof), 1);
 
   // ブリンク
-  const { RULES, Weapon, bulletDamage } = await import('./js/core/rules.js');
   const up = (keys = {}) => { const m = { ...start(), x: -10 }; run(m, 0.1, { forward: 0, jump: true }); run(m, 0.05, { forward: 0, ...keys }); return m; };
   m = up(); let bx = m.x; run(m, 0.15, { forward: 0, jump: true }); const ahead = near(m.x - bx, 3.6, 0.01) && !m.onGround;
   bx = m.x; run(m, 0.05, { forward: 0 }); run(m, 0.05, { forward: 0, jump: true }); const once = near(m.x, bx, 0.01);
@@ -498,6 +587,9 @@ try {
     shotPosition = '射撃に付いた位置から判定する'; oldLife = '復活前の射撃とリロードは捨てる'; newLife = '復活後の射撃とリロードは効く'; needLife = '命の番号や位置がおかしい射撃とリロードは捨てる'
     badStance = 'おかしな姿勢の知らせは捨てる'; crouchHit = 'しゃがむと当たり判定が下がる'; crouchRewind = '姿勢も撃った人に見えていた時点で判定する'; crouchShoot = 'しゃがむと低い位置から撃つ'
     botLow = 'ボットはしゃがんだ人を低く狙って当てる'; botPeek = 'ボットは木箱から出た頭を狙う'
+    spreadGrow = '1発目はまっすぐ飛び、撃ち続けると決まった範囲の中で散り方が増える'; spreadRecover = '撃つのをやめると、0.7秒ほどで元に戻る'
+    spreadStance = 'しゃがみで狭く空中で広く散り、滑りと箱の上は立ちと同じ'; spreadSame = '散った弾の命中と、画面に知らせる着弾点が一致する'
+    spreadJitter = '射撃の届く間隔が揺れても、撃つ人の画面と判定する側の広がりが同じ'; spreadScoped = 'スコープの一発も、連射の直後だけ散る'; spreadBot =  'ボットの弾も同じ決まりで散る'
     speeds = '歩き6・ダッシュ9・しゃがみ3の速さ'; forwardOnly = '横だけの移動ではダッシュしない'; slide = 'ダッシュ中は滑り出し、減速して終わり、しゃがみになる'; standAfter = '離すと立ち上がる'; crouchOnly = 'ダッシュしていなければ滑らない'
     noSpam = '連打しても走るより速くならない'; air = '空中では勢いを保ち、着地で滑り出す'; slideJump = '滑っている途中で跳べる'; ceiling = '低い天井の下では立てず跳べず、出たら立つ'; slideUnder = '天井の下では離しても滑り続ける'
     airShift = '空中でShiftを離しても、勢いと着地の滑りが残る'; airCancel = '空中で前進を離すと滑らず、空中でダッシュは始まらない'
@@ -565,6 +657,33 @@ try {
   Assert-That '覗いて撃つと12発を1発にまとめ、専用の音が鳴る' ($fired -eq '[[true,12]]' -and $s.ammo -eq 0 -and $s.reloading -and (Invoke-Js $a "window.__heard.join()") -eq 'heavyShot') $fired
   Send-Mouse $a 'mouseReleased' 640 360 'right'
   Assert-That '右クリックを離すと戻る' (Wait-Js $a "window.__debug.state().fov > 74 && document.querySelector('#scope').hidden" 2)
+  # 連射の直後に覗いて戻す。視野が変わる途中のどのコマでも、輪の幅がそのコマの視野に合う
+  if (-not (Wait-Js $a 'window.__debug.state().ammo === 12' 4)) { throw 'リロードが終わりません' }
+  $zoom = Invoke-Js $a @'
+(async () => {
+  const frame = () => new Promise((r) => requestAnimationFrame(r)), send = (type, button) => document.dispatchEvent(new MouseEvent(type, { button, bubbles: true }));
+  let worst = 0, moving = 0, widest = 0;
+  const watch = async (until) => {
+    for (let i = 0; i < 180; i++) {
+      await frame(); // ゲームの描画の後に呼ばれる
+      const { spread, fov } = window.__debug.state(), width = document.querySelector('#spread').offsetWidth;
+      const expected = (Math.tan(spread) / Math.tan((fov * Math.PI) / 360)) * innerHeight;
+      if (spread > 0.01) { // offsetWidth は整数に丸まる
+        worst = Math.max(worst, Math.abs(width - expected)); widest = Math.max(widest, width);
+        if (fov > 26 && fov < 74) moving++;
+      }
+      if (until(fov)) return;
+    }
+  };
+  await frame();
+  send('mousedown', 0); await new Promise((r) => setTimeout(r, 1300));
+  send('mousedown', 2); await watch((fov) => fov < 25.5);
+  send('mouseup', 2); send('mouseup', 0); await watch((fov) => fov > 74.5);
+  return { worst, moving, widest };
+})()
+'@
+  # PC が混んでいるとコマが減るので、途中のコマは1つあればよいことにする
+  Assert-That '連射の直後に覗いても、輪がそのコマの視野に合う' ($zoom.moving -ge 1 -and $zoom.widest -gt 60 -and $zoom.worst -lt 1) "途中=$($zoom.moving)コマ 最大の幅=$($zoom.widest)px 最大の差=$([Math]::Round($zoom.worst, 2))px"
   # 空中でもう一度スペース
   Move-To $a 0 -18
   Invoke-Js $a $east | Out-Null
@@ -596,18 +715,15 @@ try {
   Assert-That 'ブリンクの後は視野が元に戻る' (Wait-Js $a 'window.__debug.state().body.blinkLeft === 0 && Math.abs(window.__debug.state().fov - 75) < 0.1' 2)
 
   # Ctrl+W: 画面なしの Edge でも本当にタブを閉じようとする。確認が出て、キャンセルすれば続けられる
+  $asked = @($script:dialogs | Where-Object { $_ -eq 'beforeunload' }).Count
+  Send-Cdp $a 'Page.bringToFront' | Out-Null # 閉じられるのは前面のタブ
   Send-Key $a 'ControlLeft' 'keyDown' 2
   Send-Cdp $a 'Input.dispatchKeyEvent' @{ type = 'rawKeyDown'; code = 'KeyW'; key = 'w'; windowsVirtualKeyCode = 87; nativeVirtualKeyCode = 87; modifiers = 2 } | Out-Null
-  $alive = Wait-Js $a '!!window.__debug.state()' 2
-  Start-Sleep -Milliseconds 300
-  Assert-That 'Ctrl+Wで閉じかけると確認が出て、続けられる' ($alive -and $script:dialogs -contains 'beforeunload' -and (Invoke-Js $a '!!window.__debug.state()'))
+  Assert-That 'Ctrl+Wで閉じかけると確認が出て、続けられる' (Wait-LeaveDialog $a ($asked + 1))
   # Ctrl を押し続けたまま、もう一度 W
   Send-Key $a 'KeyW' 'keyUp' 2
   Send-Cdp $a 'Input.dispatchKeyEvent' @{ type = 'rawKeyDown'; code = 'KeyW'; key = 'w'; windowsVirtualKeyCode = 87; nativeVirtualKeyCode = 87; modifiers = 2 } | Out-Null
-  Start-Sleep -Milliseconds 500
-  $alive = try { Invoke-Js $a '!!window.__debug.state()' } catch { $false }
-  Assert-That 'Ctrlを押したままもう一度Wを押しても確認が出る' ($alive -and @($script:dialogs | Where-Object { $_ -eq 'beforeunload' }).Count -eq 2)
-  if (-not $alive) { throw 'タブが閉じました' }
+  Assert-That 'Ctrlを押したままもう一度Wを押しても確認が出る' (Wait-LeaveDialog $a ($asked + 2))
   $asks = "(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()"
   Invoke-Js $a "dispatchEvent(new Event('blur')); 1" | Out-Null
   $kept = Invoke-Js $a $asks
@@ -725,6 +841,30 @@ try {
   $seenA = (Get-State $b).shown | Where-Object id -eq $idA
   Assert-That '参加者の移動が親の画面に届く'([Math]::Abs($seenB.x - $pb.x) + [Math]::Abs($seenB.z - $pb.z) -lt 0.5) "画面=($($seenB.x), $($seenB.z)) 実際=($($pb.x), $($pb.z))"
   Assert-That '親の移動が参加者の画面に届く' ([Math]::Abs($seenA.x - $pa.x) + [Math]::Abs($seenA.z - $pa.z) -lt 0.5)
+
+  # 連射の拡散: 参加者が誰もいない方へ撃ち続ける。同じ射撃の知らせ(撃った位置と着弾点)が両方に届き、参加者の画面に出ている輪の中に収まる
+  $fromA = Invoke-Js $a 'window.__debug.events.length'; $fromB = Invoke-Js $b 'window.__debug.events.length'
+  Invoke-Js $b "(() => { window.__debug.aim(0.5, 0.4); window.__ring = 0; const watch = () => { window.__ring = Math.max(window.__ring, window.__debug.state().spread); if (!window.__ringDone) requestAnimationFrame(watch); }; watch(); return 1; })()" | Out-Null
+  Send-Mouse $b 'mousePressed' 640 360; Start-Sleep -Milliseconds 1700
+  # 弾が尽きて輪が縮む前に、写しより先に測る。幅は、視野の角度75度から求めた値と比べる
+  $ring = Invoke-Js $b "new Promise((r) => requestAnimationFrame(r)).then(() => ({ width: document.querySelector('#spread').getBoundingClientRect().width, expected: Math.tan(window.__debug.state().spread) / Math.tan(37.5 * Math.PI / 180) * innerHeight }))"
+  Save-Shot $b '11-spread'
+  Send-Mouse $b 'mouseReleased' 640 360; Start-Sleep -Milliseconds 300
+  $shotsOf = { param($page, $from) Invoke-Js $page "JSON.stringify(window.__debug.events.slice($from).filter(e => e.type === 'shot' && e.by === $idB).map(e => [e.from, e.to]))" }
+  $pathA = & $shotsOf $a $fromA; $pathB = & $shotsOf $b $fromB
+  $spread = Invoke-Js $b @"
+(async () => {
+  window.__ringDone = true;
+  const { lookDir } = await import('./js/core/physics.js'), l = lookDir(0.5, 0.4);
+  const off = ($pathB).map(([from, to]) => { const v = to.map((n, i) => n - from[i]), d = Math.hypot(...v); return Math.acos(Math.min(1, v.reduce((s, n, i) => s + n * l[i], 0) / d)); });
+  return { count: off.length, first: off[0], max: Math.max(...off), ring: window.__ring };
+})()
+"@
+  Assert-That '参加者が撃ち続けると散り、同じ着弾点が両方の画面に届く' ($pathA -eq $pathB -and $spread.count -ge 5 -and $spread.first -lt 1e-4 -and $spread.max -gt 0.005) "$($spread.count)発 最大のずれ=$([Math]::Round($spread.max, 4))"
+  Assert-That '散った弾が、参加者の画面の輪の中に収まる' ($ring.width -gt 20 -and [Math]::Abs($ring.width - $ring.expected) -lt 6 -and $spread.max -le $spread.ring + 1e-4) "輪=$([Math]::Round($spread.ring, 4)) 幅=$([Math]::Round($ring.width))px 式=$([Math]::Round($ring.expected))px"
+  Assert-That '撃つのをやめると輪が消える' (Wait-Js $b "window.__debug.state().spread === 0 && document.querySelector('#spread').style.opacity === '0'" 2)
+  Invoke-Hold $b 'KeyR' 100
+  if (-not (Wait-Js $b 'window.__debug.state().ammo === 12' 5)) { throw '参加者のリロードが終わりません' }
 
   # 参加者 -> 親
   Set-AimAt $b $idA; Invoke-Click $b

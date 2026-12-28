@@ -135,6 +135,7 @@ export class Scene {
 
   muzzle(heavy = false) { this.kick = heavy ? 2.5 : 1; }
 
+  /** 弾道の線。着弾点 to は判定したまま。自分の弾は、目の位置から描くと点に重なって見えないので、銃口から描く。 */
   tracer(from, to, own, heavy = false) {
     const start = new THREE.Vector3(...from);
     if (own) start.copy(this.flash.getWorldPosition(new THREE.Vector3()));
@@ -166,5 +167,10 @@ export class Scene {
       return false;
     });
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** 視線からの角度(ラジアン)が、画面の中心から何ピクセルになるか。 */
+  angleToPixels(angle) {
+    return (Math.tan(angle) / Math.tan((this.camera.fov * Math.PI) / 360)) * (innerHeight / 2);
   }
 }
