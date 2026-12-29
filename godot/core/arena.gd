@@ -219,7 +219,7 @@ static func _build_west() -> Array[MapBox]:
 	west.append(_box(-9.0, -20.9, 2.0, 2.2, 1.8, BLOCK))
 	west.append(_box(-6.0, 20.9, 2.0, 2.2, 1.8, BLOCK))
 	west.append(_box(3.2, -15.9, 2.0, 1.6, 1.8, BLOCK))
-	west.append(_box(-15.9, -7.5, 1.6, 1.6, 1.8, BLOCK))
+	west.append(_box(-15.9, -8.6, 1.6, 1.6, 1.8, BLOCK))
 	return west
 
 

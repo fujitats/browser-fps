@@ -811,7 +811,7 @@ try {
 
   // 道。どの出現地点・巡回地点の間も行き来できる
   const points = [...SPAWNS, ...WAYPOINTS].map(([x, z, y = 0]) => ({ x, y, z }));
-  const t0 = performance.now(); findPath(points[0], points[1]); note('道を作る時間(ms)', Math.round(performance.now() - t0));
+  const t0 = performance.now(); findPath(points[0], points[1]); const built = performance.now() - t0; out.buildTime = built < 2000; note('道を作る時間(ms)', Math.round(built)); // 始まるときに固まらない。混んだ PC での余裕をみる
   const t1 = performance.now(), broken = []; let n = 0;
   for (const p of points) for (const q of points) {
     const end = findPath(p, q)?.at(-1); n++;
@@ -906,7 +906,7 @@ try {
     stairs = '階段を歩き・ダッシュ・しゃがみで、足を離さず同じ速さで上り下りできる'; stairSlide = '階段の上りでも下りでも滑れる'; stairJump = '階段の途中で跳んで着地する'
     stairSide = '階段の横は壁になり、上からは横へ飛び降りられる'; stairRoof = '階段の途中で頭がつかえたら、その場で止まる'; tunnel = '低い通路は、しゃがみか滑りでだけ通れる'
     crates = '木箱から通路の上へ跳び継げる'; bridge = '橋を渡れ、下もくぐれる'; fuzz = 'でたらめに動いてもめり込まず、瞬間移動しない'
-    shootFloors = '屋上と地面の間で撃ち合え、床はさえぎる'; rewindHeight = '高さも撃った人に見えていた時点で判定する'; paths = 'ボットの道がすべての地点の間でつながる'
+    shootFloors = '屋上と地面の間で撃ち合え、床はさえぎる'; rewindHeight = '高さも撃った人に見えていた時点で判定する'; paths = 'ボットの道がすべての地点の間でつながる'; buildTime = 'ボットの道を2秒以内に作れる'
     chaseUp = 'ボットが階段で屋上の相手に追いつく'; chaseCrates = 'ボットが木箱を跳び継いで追う'; chaseDown = 'ボットが屋上から下りて追う'; chaseLost = 'ボットが見失った相手を最後に見た屋上まで追う'; chaseLostAir = 'ボットが跳んでいる途中に見失っても、最後に見た屋上まで追う'
     stairAim = '階段の途中のどの瞬間に撃っても、照準の中央の頭に当たる'
     unreachable = '登れない所に相手がいても、ボットが棒立ちにならない'
@@ -958,8 +958,8 @@ try {
     const best = (x, y, z, yaw) => { let top = 0; for (const wait of [0.2, 0.28, 0.35, 0.42]) for (const pitch of [0.8, 1.1, 1.3, 1.5]) {
       const m = at(x, y, z); run(m, wait, { forward: 0, yaw, jump: true }); run(m, 1 / 60, { forward: 0, yaw }); run(m, 0.15, { forward: 0, yaw, pitch, jump: true }); run(m, 1.2, { yaw, pitch }, (m) => { if (m.onGround) top = Math.max(top, m.y); });
     } return top; };
-    const low = [[-6.5, 0, 2.2, NORTH], [-7.4, 0, -4.4, WEST], [-10, 0, -8, NORTH], [-12.7, 0, 6, SOUTH], [0, 0, 5, NORTH], [-17.2, 0, -4.2, EAST]].map((p) => best(...p)), high = best(-7, ROOF, 0, SOUTH);
-    out.blinkFloors = Math.max(...low) >= ROOF && Math.max(...low) < TOP && near(high, TOP, 0.7) && high >= TOP; note('ブリンクで乗れた高さ', { 地上から: low.map((v) => +v.toFixed(1)), 橋から: +high.toFixed(1) });
+    const low = [[-6.5, 0, 2.2, NORTH], [-7.4, 0, -4.4, WEST], [-10, 0, -8, NORTH], [-12.7, 0, 6, SOUTH], [0, 0, 5, NORTH], [-17.2, 0, -4.2, EAST], [-15.9, 1.8, -8.1, SOUTH], [-15.9, 1.8, -7.5, SOUTH]].map((p) => best(...p)), high = best(-7, ROOF, 0, SOUTH);
+    out.blinkFloors = Math.max(...low) >= ROOF && Math.max(...low) < TOP && near(high, TOP, 0.7) && high >= TOP; note('ブリンクで乗れた高さ', { 地上と箱の上から: low.map((v) => +v.toFixed(1)), 橋から: +high.toFixed(1) });
   }
 
   // はまる場所。体の入るすべての床(しゃがんでしか入れない所も)から、歩く・跳ぶだけで、出現地点へ戻れる道に乗れる
@@ -1019,7 +1019,8 @@ try {
       ['離れの上', annex, [within(-12, -6, -16, -14.3, 0.1, 3.2), within(-11.2, -9.2, -9, -5, 3, 4), within(-7, -4, -11.5, -9.9, 3, 4)]],
       ['見張り台', lookout, [within(-13.7, -11.8, 5, 8, 3, 4), within(-11, -4, 10.2, 11.8, 3, 4)]]];
     const alone = ways.flatMap(([name, goal, doors]) => doors.filter((door) => !goal || !reach(door).has(goal)).map(() => name));
-    out.fairHeights = seen['2階'] < 39 && seen['屋上'] < 39 && alone.length === 0 && !reach((n) => ways[0][2].some((d) => d(n))).has(roof); // 全部ふさぐと着けない(数え落としがない) note('高い所', { 地面が見える割合: seen, 上り口が足りない: alone });
+    out.fairHeights = seen['2階'] < 25 && seen['屋上'] < 25 && alone.length === 0 && !reach((n) => ways[0][2].some((d) => d(n))).has(roof); // 全部ふさぐと着けない(数え落としがない)
+    note('高い所', { 地面が見える割合: seen, 上り口が足りない: alone });
   }
   out.oldVersion = VERSION !== '4+scan+map8xvw92' && VERSION.includes('+map'); note('版', VERSION); // 右は、建物が1階建てだったときの版
 
@@ -1030,7 +1031,7 @@ try {
   Write-Host "  実測: $($map.notes | ConvertTo-Json -Depth 6 -Compress)"
   $labels = [ordered]@{
     taller = '建物の屋上も、いちばん高い物も、前のマップの倍の高さになっている'; routes = '増やした階段と橋を、どちらの側でも跳ばずに歩いて渡れる'
-    blinkFloors = 'ブリンクで地上から2階、2階から屋上へは上がれ、地上から屋上へは一度で届かない'; noTraps = 'どの床からも、歩く・跳ぶだけで出現地点へ戻れる(はまる場所がない)'
+    blinkFloors = 'ブリンクで地上から2階、2階から屋上へは上がれ、地上やそばの箱の上から屋上へは一度で届かない'; noTraps = 'どの床からも、歩く・跳ぶだけで出現地点へ戻れる(はまる場所がない)'
     noSnags = 'ボットの道に、箱の角へ引っかかる所がない'; fairHeights = '高い所から見える地面が前より狭く、どの上り口をふさいでもほかから上がれる'; oldVersion = '通信の版が、前のマップの版と違う'
   }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $map.$k }
