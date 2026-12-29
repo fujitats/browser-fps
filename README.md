@@ -4,6 +4,8 @@
 
 公開先: https://fujitats.github.io/browser-fps/
 
+いま [Godot](https://godotengine.org/) 版への移し替えを進めています。1人用のボット戦は https://fujitats.github.io/browser-fps/godot/ でも遊べます。オンライン対戦は、まだ JS 版(上の公開先)だけです。操作とルールは同じです。
+
 ## 遊び方
 
 パソコンのキーボードとマウスで遊びます。
@@ -82,6 +84,40 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 
 相手を見つける接続サーバーは、付属の `tools\signal.ps1` をこのPCの中で使います。PeerJS の公開サーバーには回数の制限があり、確認を繰り返すと断られるためです。公開サーバーへは、`relay` の組で1回だけつなぎます。
 
+## Godot 版
+
+`godot/` が Godot のプロジェクトです。**Godot 4.7.2**(C# なしの通常版)を使います。Web へ書き出せるよう、C# は使いません。
+
+| 場所 | 役割 |
+| --- | --- |
+| `godot/core/` | ルール、マップ、動き方、当たり判定、ボットとその道案内(表示を知らない) |
+| `godot/game/` | 1試合の進行と、操作・表示・音のつなぎ |
+| `godot/view/` | 3D表示、画面の文字、効果音、設定の保存 |
+| `godot/tests/` | 自動テスト([GUT](https://github.com/bitwes/Gut) 9.7.1) |
+| `tools/golden.mjs` | JS 版を動かして、テストが突き合わせる正解の記録を作る |
+
+守ること:
+
+- GDScript の変数・引数・戻り値には、すべて型を書きます。書き忘れるとスクリプトが読み込まれず、テストが失敗します(`project.godot` の `untyped_declaration`)。
+- 計算には `float`(64ビット)を使います。`Vector3` は32ビットで JS 版と結果がずれるので、表示だけで使います。
+- JS 版の数値と動きを正とします。`js/core/` を変えたら `godot/core/` も合わせます。`js/view/hud.js` の倒した記録(文・行数・残る秒数)も同じです。食い違うと GitHub Actions のテストが失敗します。
+
+### テスト
+
+画面を開かずに流せます(約10秒)。`godot` は Godot 4.7.2 の実行ファイルに読み替えてください。
+
+```powershell
+node tools/golden.mjs                                             # js/core/ を変えたときだけ(Node.js 24)
+godot --headless --path godot --import                            # 初回と、ファイルを足したとき
+godot --headless --path godot -s addons/gut/gut_cmdln.gd
+```
+
+GUT は、読み込めないテストファイルを飛ばして成功で終わります。`SCRIPT ERROR` の行が出ていないかも見てください。GitHub Actions では `tools/ci/test-godot.sh` が失敗にします。
+
+### 公開
+
+main に入ると、GitHub Actions(`.github/workflows/pages.yml`)がテストと Web への書き出しをして、JS 版をルートに、Godot 版を `godot/` に公開します。GitHub Pages では専用のヘッダーを付けられないため、スレッドを使わない形で書き出します。
+
 ## オンライン対戦の仕組み
 
 通信には [PeerJS](https://peerjs.com/) と、その無料の公開サーバーを使っています。公開サーバーは相手を見つけるときだけ使い、ゲームのデータはブラウザ同士が直接やり取りします（WebRTC）。
@@ -108,11 +144,18 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 | `js/session.js` | ホストと参加者のやり取り |
 | `js/view/` | 3D表示、画面の文字、効果音 |
 | `js/main.js` | 操作と全体の組み立て |
-| `tools/` | 開発用の配信と自動確認 |
+| `tools/` | 開発用の配信と自動確認、公開するものの作成 |
+| `godot/` | Godot 版(上の「Godot 版」を参照) |
 
 ## 使っているもの
 
 - [Three.js](https://threejs.org/) 0.188.0（MIT ライセンス）
 - [PeerJS](https://peerjs.com/) 1.5.5（MIT ライセンス）
+
+Godot 版:
+
+- [Godot Engine](https://godotengine.org/) 4.7.2(MIT ライセンス)
+- [M PLUS 1p](https://fonts.google.com/specimen/M+PLUS+1p)(SIL Open Font License 1.1)。Web では PC のフォントを使えないので、日本語の文字を同梱しています。
+- [GUT](https://github.com/bitwes/Gut) 9.7.1(MIT ライセンス)。テスト専用で、公開するものには入りません。
 
 形はすべてコードで組み立て、効果音はその場で合成しています。外部の画像・音声・モデルは使っていません。
