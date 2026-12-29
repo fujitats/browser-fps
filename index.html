@@ -24,9 +24,19 @@
     <div id="damage"></div>
     <div id="hurtFrom"></div>
     <div id="alerts"><div id="seen" hidden></div><div id="found" hidden></div></div>
-    <div id="scan">サーチ(E) OK</div>
     <div id="health"><span class="label">体力</span><span id="healthValue">100</span><div class="bar"><i id="healthBar"></i></div></div>
-    <div id="blink">ブリンク OK</div>
+    <div id="abilities">
+      <div id="scan" class="ability" role="img" aria-label="サーチ">
+        <svg viewBox="0 0 48 48"><path class="tile" d="M24 2 H38 L46 10 V46 H10 L2 38 V2 Z"/><path class="rim" pathLength="1" d="M24 2 H38 L46 10 V46 H10 L2 38 V2 Z"/>
+          <g class="art"><path class="line" d="M12 28 a8 8 0 0 1 8 8 M12 21 a15 15 0 0 1 15 15"/><path d="M10 34 h4 v4 h-4z M30 9 h7 v7 h-7z M28 18 h11 v11 h-11z"/></g></svg>
+        <b class="seconds"></b><kbd>E</kbd>
+      </div>
+      <div id="blink" class="ability" role="img" aria-label="ブリンク">
+        <svg viewBox="0 0 48 48"><path class="tile" d="M24 2 H38 L46 10 V46 H10 L2 38 V2 Z"/><path class="rim" pathLength="1" d="M24 2 H38 L46 10 V46 H10 L2 38 V2 Z"/>
+          <g class="art"><path d="M29 11 h10 l-5 21 h-10z"/><path opacity=".65" d="M21 14 h4 l-4 16 h-4z"/><path opacity=".35" d="M14 17 h3 l-3 11 h-3z"/></g><path class="use" d="M18 37 h12 v3 h-12z"/></svg>
+        <b class="seconds"></b><kbd>Space</kbd>
+      </div>
+    </div>
     <div id="ammo"><span id="ammoValue">12</span><span class="label" id="ammoMax">/ 12</span><div id="reloading" hidden>リロード中…</div></div>
     <table id="scores"><thead><tr><th>名前</th><th>撃破</th><th>被撃破</th></tr></thead><tbody></tbody></table>
     <ul id="feed"></ul>

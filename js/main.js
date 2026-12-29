@@ -10,6 +10,7 @@ import { NetError, normalizeCode } from './net/peer.js';
 import { Scene, SCOPE_SENSITIVITY } from './view/scene.js';
 import { Hud } from './view/hud.js';
 import { HurtFrom } from './view/hurtfrom.js';
+import { scanAbility, blinkAbility } from './view/ability.js';
 import './view/reticle.js';
 import { sounds, unlockAudio } from './view/audio.js';
 
@@ -342,10 +343,13 @@ function frame() {
   const me = latest?.players.find((p) => p.id === g.session.myId);
   if (!me) return;
   scene.setPlayers(g.players, g.session.myId);
-  scene.setMarks(scanMarks(g, latest.players), Math.min(1, g.scan.left));
-  hud.scan(g.scan.wait, dt);
+  const marks = scanMarks(g, latest.players);
+  scene.setMarks(marks, Math.min(1, g.scan.left));
+  hud.ability('scan', scanAbility({ alive: g.alive, wait: g.scan.wait, effect: marks.length ? g.scan.left : 0 })); // 影がなければ効果中にしない
+  hud.ability('blink', blinkAbility({ alive: g.alive, wait: g.body.blinkWait }));
+  hud.tickAlerts(dt);
   const scoped = g.alive && scoping;
-  hud.update(me, g.weapon, latest.players, dt, { scoped, blinkWait: g.body.blinkWait });
+  hud.update(me, g.weapon, latest.players, dt, { scoped });
   hurtFrom.update([g.body.x, eyeHeight(g.body), g.body.z], g.yaw, dt);
   scene.render([g.body.x, g.alive ? eyeHeight(g.body) : g.body.y + 0.4, g.body.z], g.yaw, g.pitch, dt,
     { reloading: g.weapon.reloading, showGun: g.alive, scoped, blinking: g.body.blinkLeft > 0 });
