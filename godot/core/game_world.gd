@@ -88,6 +88,18 @@ func _spawn(player: Fighter) -> void:
 	if player.bot: # 倒される前にたどっていた道は捨てる
 		player.brain = BotBrain.new()
 	player.weapon.refill()
+	_reset_scan(player)
+
+
+## 復活したら、サーチをすぐ使えるようにする。画面の待ち時間も消えるよう、本人に残り0秒を知らせる。
+## ブリンクとスライディングの待ち時間は本人の画面の体が持ち、復活で体ごと作り直すので、ここでは扱わない。
+func _reset_scan(player: Fighter) -> void:
+	if player.scan_ready_at <= time:
+		return
+	player.scan_ready_at = 0.0
+	var ready: GameEvent = GameEvent.new(GameEvent.Kind.SCAN)
+	ready.only = player.id
+	_events.append(ready)
 
 
 ## 生きていて、知らせが今の命のものなら、その人を返す。復活前の古い知らせは null にして捨てる。

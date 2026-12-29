@@ -32,6 +32,13 @@ class GodotWorld extends World {
   damage(shooter, victim, head, amount) {
     super.damage(shooter, victim, head, this.firing && !head ? Math.min(BODY_SHOT_MAX, amount) : amount);
   }
+  /** 復活でサーチの待ち時間が消え、本人に残り0秒を知らせる。これも Godot 版だけの決まり。 */
+  spawn(player) {
+    super.spawn(player);
+    if (player.scanReadyAt <= this.time) return;
+    player.scanReadyAt = 0;
+    this.events.push({ type: 'scan', only: player.id, wait: 0, marks: null });
+  }
 }
 
 /** 32ビットの乱数(mulberry32)。Godot 側の tests/seeded_random.gd と同じ列になる。 */
