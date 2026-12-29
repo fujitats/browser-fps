@@ -1,5 +1,5 @@
 // 画面側から見た「試合への参加」。部屋の親(1人遊びを含む)と参加者が同じ形を持つ。
-// 使う側は tick / sendState / fire / reload / scan / leave と、onSnapshot / onEvent / onEnd / onStatus だけを知る。
+// 使う側は tick / sendState / fire / reload / unguard / scan / leave と、onSnapshot / onEvent / onEnd / onStatus だけを知る。
 import { RULES } from './core/rules.js';
 import { World } from './core/world.js';
 import { VERSION, parseGuestMessage, cleanName } from './core/protocol.js';
@@ -44,6 +44,7 @@ export async function createHostSession({ name, bots, online }) {
     sendState(state) { world.move(me.id, state); },
     fire(shot) { world.shootFrom(me.id, shot); },
     reload(life) { world.reload(me.id, life); },
+    unguard(life) { world.dropGuard(me.id, life); },
     scan(pose) { world.scanFrom(me.id, pose); },
     leave() {
       for (const [link] of guests) { link.send({ type: 'bye' }); }
@@ -102,6 +103,8 @@ export async function createHostSession({ name, bots, online }) {
         world.shootFrom(guest.id, m);
       } else if (m.type === 'reload') {
         world.reload(guest.id, m.life);
+      } else if (m.type === 'unguard') {
+        world.dropGuard(guest.id, m.life);
       } else if (m.type === 'scan') {
         world.scanFrom(guest.id, m);
       }
@@ -132,6 +135,7 @@ export async function createGuestSession({ name, code }) {
     sendState(state) { link.send({ type: 'state', ...state }); },
     fire(shot) { link.send({ type: 'fire', ...shot }); },
     reload(life) { link.send({ type: 'reload', life }); },
+    unguard(life) { link.send({ type: 'unguard', life }); },
     scan(pose) { link.send({ type: 'scan', ...pose }); },
     leave() { ended = true; close(); },
   };

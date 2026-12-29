@@ -60,6 +60,22 @@ function setPose(avatar, { crouch, sliding, pitch }) {
   head.rotation.x = pitch;
 }
 
+const GUARD_COLOR = 0x35d6ff;
+
+/** 復活後の無敵。体を水色に光らせ、1秒に1回ほどの速さで透け方を変える。now は秒。 */
+function setGuard(avatar, on, now) {
+  if (!on && !avatar.userData.guarded) return;
+  const changed = on !== Boolean(avatar.userData.guarded), wave = 0.5 + 0.5 * Math.sin(now * Math.PI * 2);
+  avatar.userData.guarded = on;
+  avatar.traverse(({ material }) => {
+    if (!material?.emissive) return;
+    material.emissive.setHex(on ? GUARD_COLOR : 0x000000);
+    material.emissiveIntensity = on ? 0.45 + 0.4 * wave : 1;
+    material.opacity = on ? 0.35 + 0.3 * wave : 1;
+    if (changed) { material.transparent = on; material.needsUpdate = true; }
+  });
+}
+
 const MARK_COLOR = 0xff4d2e;
 
 /** サーチで見つけた位置の影。当たり判定と同じ大きさの箱と輪郭を、壁にも霧にも隠れないように描く。 */
@@ -138,6 +154,7 @@ export class Scene {
       a.position.set(p.x, p.y, p.z);
       a.rotation.y = p.yaw;
       setPose(a, p);
+      setGuard(a, p.guard > 0, performance.now() / 1000);
     }
     for (const [id, a] of this.avatars) if (!seen.has(id)) { this.dispose(a); this.avatars.delete(id); }
   }

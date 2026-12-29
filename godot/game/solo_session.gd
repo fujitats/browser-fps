@@ -48,5 +48,10 @@ func reload(life: int) -> void:
 	_world.reload(my_id, life)
 
 
+## 左右どちらかのクリックをしたので、復活後の無敵を終える。
+func unguard(life: int) -> void:
+	_world.drop_guard(my_id, life)
+
+
 func scan(pose: Pose) -> void:
 	_world.scan_from(my_id, pose)

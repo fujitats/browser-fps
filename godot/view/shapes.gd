@@ -2,6 +2,9 @@ class_name Shapes
 extends RefCounted
 ## 立体を組み立てる小道具。素材はすべてコードで作る。
 
+## 復活後の無敵の水色。相手の体と、自分の画面の縁に使う
+const GUARD_COLOR: int = 0x35d6ff
+
 
 static func color(rgb: int, alpha: float = 1.0) -> Color:
 	return Color(Color.hex((rgb << 8) | 0xff), alpha)

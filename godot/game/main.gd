@@ -144,6 +144,8 @@ func _on_button(event: InputEventMouseButton) -> void:
 	var controls: Controls = play.controls
 	if event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		resume() # ブラウザが固定を断っていたら、クリックで取り直す
+	if event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		play.click()
 	if event.button_index == MOUSE_BUTTON_LEFT:
 		controls.firing = event.pressed
 	elif event.button_index == MOUSE_BUTTON_RIGHT:
