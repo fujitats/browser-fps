@@ -9,6 +9,36 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $base = "http://localhost:$Port/"
 New-Item -ItemType Directory -Force $Shots | Out-Null
 
+# このスクリプトが起動したもの(各組・サーバー・Edge とその子)を、どう終わっても残さない。
+# 時間切れや中断で強制終了されると finally は動かない。自分を Windows のジョブに入れておけば、自分が消えたときに OS が残りをまとめて止める。
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+public static class KillOnExitJob {
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateJobObject(IntPtr security, string name);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int kind, IntPtr info, int size);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+  [StructLayout(LayoutKind.Sequential)] struct Basic { public long ProcessTime, JobTime; public uint Flags; public UIntPtr MinSet, MaxSet; public uint ActiveProcesses; public UIntPtr Affinity; public uint Priority, Scheduling; }
+  [StructLayout(LayoutKind.Sequential)] struct Extended { public Basic Basic; public ulong Io1, Io2, Io3, Io4, Io5, Io6; public UIntPtr ProcessMemory, JobMemory, PeakProcess, PeakJob; }
+  public static void Enter() {
+    IntPtr job = CreateJobObject(IntPtr.Zero, null); // 閉じずに持ち続ける。プロセスが終わると OS が閉じ、中のものが止まる
+    if (job == IntPtr.Zero) throw new Win32Exception();
+    Extended limit = new Extended();
+    limit.Basic.Flags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    int size = Marshal.SizeOf(limit);
+    IntPtr info = Marshal.AllocHGlobal(size);
+    try {
+      Marshal.StructureToPtr(limit, info, false);
+      if (!SetInformationJobObject(job, 9, info, size)) throw new Win32Exception(); // 9 = JobObjectExtendedLimitInformation
+    } finally { Marshal.FreeHGlobal(info); }
+    if (!AssignProcessToJobObject(job, Process.GetCurrentProcess().Handle)) throw new Win32Exception();
+  }
+}
+'@
+[KillOnExitJob]::Enter()
+
 if ($Part -eq 'all') {
   $n = 0
   $jobs = foreach ($name in 'basic', 'height', 'chase', 'map', 'move', 'sound', 'solo', 'online', 'room', 'relay') {
@@ -20,7 +50,10 @@ if ($Part -eq 'all') {
   }
   $failed = @()
   foreach ($job in $jobs) {
-    if (-not $job.process.WaitForExit(300000)) { $failed += "$($job.name)(時間切れ)" }
+    if (-not $job.process.WaitForExit(300000)) {
+      $failed += "$($job.name)(時間切れ)"
+      Stop-Process -Id $job.process.Id -Force -ErrorAction SilentlyContinue # その組のサーバーと Edge も、組のジョブごと止まる
+    }
     elseif ($job.process.ExitCode -ne 0) { $failed += $job.name }
     Write-Host "===== $($job.name) ====="
     Get-Content $job.log, "$($job.log).err" | ForEach-Object { Write-Host $_ }
