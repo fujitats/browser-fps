@@ -122,7 +122,8 @@ func _build_gun() -> void:
 	_camera.add_child(_gun)
 
 
-func show_players(players: Array[Snapshot.PlayerView], my_id: int) -> void:
+## fallen は、自分が倒れているか。
+func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool = false) -> void:
 	var gone: Array[int] = _avatars.keys()
 	for p: Snapshot.PlayerView in players:
 		if p.id == my_id:
@@ -133,7 +134,7 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int) -> void:
 			add_child(_avatars[p.id])
 		_avatars[p.id].show_state(p)
 		var nearest: Vector3 = Vector3(p.x, clampf(_camera.position.y, p.y, p.y + Body.top_of(p.crouch)), p.z)
-		if p.owner == my_id and nearest.distance_to(_camera.position) < Clone.HIDE_WITHIN:
+		if fallen and p.owner == my_id and nearest.distance_to(_camera.position) < Clone.HIDE_WITHIN:
 			_avatars[p.id].visible = false
 	for id: int in gone:
 		_avatars[id].queue_free()

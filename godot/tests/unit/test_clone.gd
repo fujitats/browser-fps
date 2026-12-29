@@ -207,7 +207,7 @@ func test_分身は_持ち主の色を残して透け_見分けられる() -> vo
 	assert_lt(minf(apart, 1.0 - apart), 0.12, "胴の色合いは持ち主に近い") # 色合いは輪になっている
 
 
-func test_自分の分身が視点に重なる間は描かない() -> void:
+func test_倒れている間だけ_視点に重なる自分の分身を描かない() -> void:
 	var clone: Fighter = _clone_of(_me, _foe)
 	var arena: ArenaView = ArenaView.new()
 	add_child_autofree(arena)
@@ -215,9 +215,117 @@ func test_自分の分身が視点に重なる間は描かない() -> void:
 	for row: Array in [[_me.id, 0.0, 0.0, false], [_me.id, 1.4, 0.0, false], [_me.id, 1.6, 0.0, true], [_foe.id, 0.0, 0.0, true], [_me.id, 0.0, 3.3, true], [_me.id, 0.0, -3.3, true]]:
 		clone.x = _me.x + row[1]
 		clone.y = row[2] # 上の階と下の階なら見える
-		arena.show_players(_world.snapshot().players, row[0])
+		arena.show_players(_world.snapshot().players, row[0], true)
 		assert_eq(arena._avatars[clone.id].visible, row[3], "%s の画面で横 %s m、高さ %s m" % [row[0], row[1], row[2]])
+		arena.show_players(_world.snapshot().players, row[0], false)
+		assert_true(arena._avatars[clone.id].visible, "生きている間は隠さない")
 	arena.clear()
+
+
+## 復活した持ち主の正面に自分の分身、その奥に相手。弾が当たるものは、画面に映っている。
+func test_復活後に近くにいる自分の分身は_見えていて_弾も当たる() -> void:
+	var main: Main = (load("res://main.tscn") as PackedScene).instantiate()
+	add_child_autofree(main)
+	main.set_process(false)
+	main.set_physics_process(false) # 時間はテストが進める
+	main._joining = SoloSession.new("自分", 0, SeededRandom.new(1))
+	main._joining.entered.connect(main._on_entered)
+	main._joining.open()
+	main.hud.hide() # 画面の大きさがない環境では描けない
+	_world = main.play.session._world
+	_me = _world.players[1]
+	_foe = _world.add("相手")
+	var step: Callable = func(dt: float) -> void: # 分身は考えて動くので、毎回同じ所に置き直す
+		_put(_foe, 5.0)
+		for clone: Fighter in _world.clones_of(_me.id):
+			_put(clone, -4.0)
+		main.play.tick(dt, Main._now())
+	step.call(DT)
+	_kill(_foe, _me)
+	step.call(DT)
+	var clone: Fighter = _world.clones_of(_me.id)[0]
+	main.play.respawn()
+	for i: int in 30: # 復活は状態が届いたときに決まる。その後で立つ場所を決める
+		if not main.play.alive:
+			step.call(DT)
+	main.play.body = PlayerBody.at(-5.0, 0.0, -18.0)
+	main.play.yaw = -PI / 2.0
+	main.play.pitch = 0.0
+	var last: float = Main._now()
+	var until: float = last + 0.6
+	while last < until: # 画面の時計は本物なので、試合も同じ速さで進める
+		await wait_process_frames(1)
+		var now: float = Main._now()
+		step.call(now - last)
+		main._process(now - last)
+		last = now
+	main._process(DT)
+	main._process(DT) # 視点の位置が決まった後の表示
+	assert_true(main.play.alive)
+	var shown: Avatar = main.arena._avatars[clone.id]
+	assert_true(shown.visible)
+	assert_almost_eq(shown.position.x, -4.0, 0.2, "1m 先に映っている")
+	clone.hp = Rules.MAX_HP
+	main.play.controls.scoping = true
+	main.play.controls.firing = true
+	step.call(DT)
+	assert_false(clone.alive, "見えている分身に当たる")
+	assert_eq(_foe.hp, Rules.MAX_HP)
+	main.leave()
+
+
+func test_持ち主の目が分身の体の中にあれば_弾は奥に届く() -> void:
+	var clone: Fighter = _clone_of(_me, _foe)
+	_world.respawn(_me.id, _me.life)
+	_put(_foe, 5.0)
+	for row: Array in [[_me, -5.0, true], [_me, -4.0, false], [_foe, -5.0, false]]: # 他人の分身とは重なっていても当たる
+		var shooter: Fighter = row[0]
+		var behind: Fighter = _world.add("奥")
+		_put(behind, 0.0)
+		_put(shooter, -5.0)
+		_put(clone, row[1])
+		if shooter == _foe:
+			_put(_me, 15.0)
+		else:
+			_put(_foe, 15.0)
+		clone.hp = Rules.MAX_HP
+		_world.time += 1.0 # 前の位置の記録を使わせない
+		_world._history.clear()
+		shooter.weapon.refill()
+		assert_true(_world.fire(shooter, -PI / 2.0, 0.0, _world.time, false))
+		assert_eq([clone.hp == Rules.MAX_HP, behind.hp < Rules.MAX_HP], [row[2], row[2]], "%s から %s" % [shooter.name, row[1]])
+		_world.remove(behind.id)
+
+
+## 射線の外にいた人が、射線の上で倒れて分身が出る。画面の時刻が分身の出る前なら奥の人に、後なら分身に当たる。
+func test_分身が出る前の画面を見て撃った弾は_分身に当たらない() -> void:
+	for after: bool in [false, true]:
+		before_each()
+		var third: Fighter = _world.add("第三者")
+		_put(third, 0.0, -12.0)
+		_run(10)
+		var before: float = _world.time
+		_put(third, 0.0)
+		_kill(_foe, third)
+		_run(1)
+		var clone: Fighter = _world.clones_of(third.id)[0]
+		assert_eq(clone.born_at, _world.time)
+		var seen: float = clone.born_at if after else before
+		_run(5)
+		assert_true(_world.fire(_me, -PI / 2.0, 0.0, seen, false))
+		assert_eq([clone.hp < Rules.MAX_HP, _foe.hp < Rules.MAX_HP], [after, not after])
+
+
+## 画面に映り始める時刻と、弾が当たり始める時刻がそろう。
+func test_分身は_出た時刻になってから画面に映る() -> void:
+	var buffer: SnapshotBuffer = SnapshotBuffer.new()
+	buffer.push(_world.snapshot(), _world.time)
+	_run(3)
+	var clone: Fighter = _clone_of(_me, _foe)
+	buffer.push(_world.snapshot(), _world.time)
+	for row: Array in [[-0.01, 2], [0.0001, 3]]:
+		var shown: Array[Snapshot.PlayerView] = buffer.sample(clone.born_at + SnapshotBuffer.INTERP_DELAY + row[0])
+		assert_eq(shown.size(), row[1], "出た時刻から %s 秒" % row[0])
 
 
 func test_分身を倒した音は_ほかの音と違う() -> void:

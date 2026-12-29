@@ -24,6 +24,8 @@ var brain: BotBrain = null
 var strength: BotStrength = null
 ## 分身なら、持ち主の番号。0 なら分身ではない
 var owner: int = 0
+## 分身が出た時刻。これより前の画面を見て撃った弾は当たらない
+var born_at: float = 0.0
 
 
 ## 分身と持ち主、同じ持ち主の分身どうしか。味方の間では、分身は攻撃しない。

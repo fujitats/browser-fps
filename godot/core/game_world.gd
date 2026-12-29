@@ -76,6 +76,7 @@ func _add_clone(owner: Fighter, at: Pose) -> void:
 		players.erase(old[i].id)
 	var clone: Fighter = _make(Clone.NAME % owner.name, true, Clone.strength())
 	clone.owner = owner.id
+	clone.born_at = time
 	clone.color = owner.color
 	clone.x = at.x
 	clone.y = at.y
@@ -283,8 +284,12 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	for p: Fighter in players.values():
 		if p == shooter or not p.alive or p.id == shooter.owner: # 分身の弾は持ち主をすり抜ける
 			continue
+		if p.owner != 0 and rewound < p.born_at: # 撃った人の画面には、まだいなかった
+			continue
 		var past: Pose = _pose_at(p, rewound)
 		var hit: BodyPhysics.PlayerHit = BodyPhysics.ray_player(origin, dir, past.x, past.y, past.z, past.crouch)
+		if p.owner == shooter.id and hit.dist == 0.0: # 持ち主の目が分身の体の中にある。中からは体が見えないので、弾もすり抜ける
+			continue
 		if hit.dist < dist:
 			dist = hit.dist
 			victim = p

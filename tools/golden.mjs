@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { BOXES, HALF, SPAWNS, WAYPOINTS } from '../js/core/map.js';
 import { RULES, Weapon } from '../js/core/rules.js';
-import { BODY, eyeHeight, fits, rayMap, rayPlayer, standsOnGround } from '../js/core/physics.js';
+import { BODY, eyeHeight, fits, lookDir, rayMap, rayPlayer, standsOnGround } from '../js/core/physics.js';
 import { newMotion, stepPlayer } from '../js/core/movement.js';
 import { SCAN } from '../js/core/scan.js';
 import { scatter, spreadAngle } from '../js/core/spread.js';
@@ -38,8 +38,12 @@ class GodotWorld extends World {
   fallen = new Map();
   clonesOf(id) { return [...this.players.values()].filter((p) => p.owner === id); }
   fire(id, shot) {
-    this.firing = true;
-    try { return super.fire(id, shot); } finally { this.firing = false; }
+    const shooter = this.players.get(id), rewound = Math.max(this.time - 0.4, Math.min(this.time, shot.viewTime ?? this.time));
+    const eye = [shooter.x, eyeHeight(shooter), shooter.z], look = lookDir(shot.yaw, shot.pitch);
+    // まだ画面にいなかった分身と、目が体の中にある自分の分身には当てない
+    const solid = [...this.players].filter(([, p]) => !p.owner || (rewound >= p.bornAt && !(p.owner === id && rayPlayer(eye, look, this.positionAt(p, rewound)).dist === 0)));
+    const world = Object.create(this, { players: { value: new Map(solid) }, credit: { value: this.credit ?? this.players }, firing: { value: true } });
+    return super.fire.call(world, id, shot);
   }
   /** サーチも Godot 版だけの決まりで、距離に限りがない。使えたときの結果だけを、生きている相手全員に差し替える。 */
   scanFrom(id, pose) {
@@ -84,7 +88,7 @@ class GodotWorld extends World {
     for (const [id, at] of this.fallen) {
       const owner = this.players.get(id);
       for (const old of this.clonesOf(id).slice(0, this.clonesOf(id).length - CLONE.limit + 1)) this.players.delete(old.id);
-      const clone = { ...owner, ...at, id: this.nextId++, name: CLONE.name(owner.name), bot: true, owner: id, pitch: 0, vy: 0, sliding: false, stepOffset: 0,
+      const clone = { ...owner, ...at, id: this.nextId++, name: CLONE.name(owner.name), bot: true, owner: id, bornAt: this.time, pitch: 0, vy: 0, sliding: false, stepOffset: 0,
         crouch: fits(at, 0) ? 0 : 1, onGround: standsOnGround(at), hp: CLONE.hp, alive: true, kills: 0, deaths: 0, life: 1, respawnAt: 0, guardUntil: 0, scanReadyAt: 0,
         weapon: new Weapon(1), brain: createBrain() };
       this.players.set(clone.id, clone);
@@ -530,7 +534,7 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
   ears.end();
   return { seed, bots, perch, steps, events, samples, sounds: ears.heard, frames: seconds * 60, cloneScored };
 }
-const matches = [match(1, 3, 60), match(40, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(20, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
+const matches = [match(1, 3, 60), match(52, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(20, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
 { // 記録が中身のあるものか。倒す・頭に当てる・サーチ・高い所が一度も出ないなら、突き合わせても意味がない
   const all = matches.flatMap((m) => m.events), count = (f) => all.filter(f).length;
   // 高さごとの、姿の記録の数。屋上は、立ったままの人(先頭)と、そこまで上がったボットを分けて数える
