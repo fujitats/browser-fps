@@ -110,6 +110,13 @@ func drop_guard(id: int, life: int) -> void:
 		p.guard_until = 0.0
 
 
+## 倒された本人が、時間を待たずに復活する。life が違えば、復活した後に届いた古い知らせなので捨てる。
+func respawn(id: int, life: int) -> void:
+	var p: Fighter = players.get(id)
+	if p != null and not p.alive and life == p.life:
+		_spawn(p)
+
+
 ## 人の位置・向き・姿勢を受け取る。
 func move(id: int, pose: Pose) -> void:
 	var p: Fighter = _current(id, pose.life)

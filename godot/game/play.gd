@@ -29,6 +29,8 @@ var scan_wait: float = 0.0
 var scan_left: float = 0.0
 var kill_log: KillLog = KillLog.new()
 var _marks: Array[GameEvent.Mark] = []
+## 復活したときに押されていた跳ぶキー。離すまで数えない
+var _jump_spent: bool = false
 var _since_pose: float = 0.0
 var _now: float = 0.0
 
@@ -48,6 +50,7 @@ func tick(dt: float, now: float) -> void:
 	scan_wait = maxf(0.0, scan_wait - dt)
 	scan_left = maxf(0.0, scan_left - dt)
 	kill_log.update(dt)
+	_jump_spent = _jump_spent and controls.jump
 	if alive:
 		body.step(_move_input(), dt)
 		if controls.firing:
@@ -75,6 +78,12 @@ func reload() -> void:
 func click() -> void:
 	if guarded:
 		session.unguard(life)
+
+
+## 倒されているときに Space を押したとき。
+func respawn() -> void:
+	if not alive and life > 0 and session.can_respawn:
+		session.respawn(life)
 
 
 ## 使えるかどうかは判定する側が決める。表示も待ち時間も、その答えが届いてから始める。
@@ -117,7 +126,7 @@ func _move_input() -> MoveInput:
 	input.side = float(controls.right) - float(controls.left)
 	input.yaw = yaw
 	input.pitch = pitch
-	input.jump = controls.jump
+	input.jump = controls.jump and not _jump_spent
 	input.sprint = controls.sprint and not controls.firing and not controls.scoping # 撃っている間と覗いている間は歩きに戻る
 	input.crouch = controls.crouch
 	return input
@@ -156,6 +165,7 @@ func _on_snapshot(snapshot: Snapshot) -> void:
 		# 倒される前から押していたボタンでは撃たず、覗かない。押し直したクリックで無敵が終わる
 		controls.firing = false
 		controls.scoping = false
+		_jump_spent = controls.jump # 復活に使った Space で跳ばない
 	elif me.hp < hp:
 		hurt.emit()
 	hp = me.hp

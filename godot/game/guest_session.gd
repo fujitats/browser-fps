@@ -18,6 +18,7 @@ var _status: String = ""
 
 func _init(name: String, p_code: String, network: Network) -> void:
 	is_host = false
+	can_respawn = false # 部屋の親ができると答えるまで
 	code = p_code
 	_name = name
 	_network = network
@@ -62,6 +63,10 @@ func reload(life: int) -> void:
 
 func unguard(life: int) -> void:
 	_network.send(_link, Wire.with_life("unguard", life))
+
+
+func respawn(life: int) -> void:
+	_network.send(_link, Wire.with_life("respawn", life))
 
 
 func scan(pose: Pose) -> void:
@@ -119,6 +124,7 @@ func _on_answer(m: Dictionary) -> void:
 			if snapshot == null: # 壊れた返事では入らない。正しい返事が来なければ、待つ時間が切れて理由が出る
 				return
 			my_id = id
+			can_respawn = Wire.can_respawn(m)
 			_silent = 0.0
 			entered.emit()
 			snapshot_ready.emit(snapshot)

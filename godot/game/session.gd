@@ -16,6 +16,8 @@ var my_id: int = 0
 var is_host: bool = true
 ## 招待コード。1人遊びでは空
 var code: String = ""
+## 倒されたとき、待たずに復活できるか。JS 版の人が作った部屋ではできない
+var can_respawn: bool = true
 
 
 func open() -> void:
@@ -44,6 +46,11 @@ func reload(_life: int) -> void:
 
 ## 左右どちらかのクリックをしたので、復活後の無敵を終える。
 func unguard(_life: int) -> void:
+	pass
+
+
+## 倒された後、待たずに復活する。
+func respawn(_life: int) -> void:
 	pass
 
 

@@ -78,6 +78,8 @@ func _on_received(link: int, raw: Dictionary) -> void:
 				_world.reload(guest.id, m.life)
 			"unguard":
 				_world.drop_guard(guest.id, m.life)
+			"respawn":
+				_world.respawn(guest.id, m.life)
 			"scan":
 				_world.scan_from(guest.id, m.pose)
 

@@ -147,6 +147,48 @@ func test_撃つ_倒す_復活するが_両方の画面で同じ() -> void:
 		assert_false(victim.play.guarded, "クリックで無敵が終わる")
 
 
+## どちらが倒されても、復活した人の新しい場所と体力が、両方の画面で同じになる。
+func test_待たずに復活すると_両方の画面で同じ() -> void:
+	var seats: Array[Seat] = _pair()
+	var world: GameWorld = seats[0].session._world
+	for victim: Seat in seats:
+		var id: int = victim.session.my_id
+		world._damage(world.players[3 - id], world.players[id], false, Rules.MAX_HP)
+		_run(seats, 5)
+		var life: int = victim.play.life
+		for seat: Seat in seats:
+			assert_false(seat.play.buffer.latest().find(id).alive)
+		victim.play.respawn()
+		victim.play.respawn() # 続けて届いても、復活は1回だけ
+		_run(seats, 6)
+		assert_true(victim.play.alive)
+		for seat: Seat in seats:
+			var shown: Snapshot.PlayerView = seat.play.buffer.latest().find(id)
+			assert_eq([shown.alive, shown.life, shown.hp], [true, life + 1, Rules.MAX_HP])
+			assert_gt(shown.guard, 4.0)
+			assert_almost_eq(shown.x, victim.play.body.x, 0.01)
+			assert_almost_eq(shown.z, victim.play.body.z, 0.01)
+
+
+## JS 版の親の返事には canRespawn がない。押しても戻れないので、待つ秒数だけを出し、知らせも送らない。
+func test_JS版の部屋では_待つ秒数を出す() -> void:
+	var host: FakeNetwork = FakeNetwork.new(_rooms)
+	host.host(Wire.BYE)
+	var guest: Seat = _guest()
+	_run([guest], 2)
+	var snapshot: Dictionary = _snapshot_with([1, 2])
+	snapshot.players[1].alive = false
+	snapshot.players[1].respawnIn = 2.5
+	host.send(1, {"type": "welcome", "id": 2, "snapshot": snapshot})
+	_run([guest], 1)
+	guest.play.respawn()
+	assert_eq(guest.network.sent_to(1, "respawn").size(), 0)
+	var hud: Hud = Hud.new()
+	add_child_autofree(hud)
+	hud.show_play(guest.play, 0.0, DT)
+	assert_eq(hud._dead.text, "倒されました\n3秒後にリスポーンします")
+
+
 func test_サーチの結果は使った人だけに届く() -> void:
 	var seats: Array[Seat] = _pair()
 	_face(seats[0], 5.0)
