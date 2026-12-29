@@ -284,7 +284,7 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	for p: Fighter in players.values():
 		if p == shooter or not p.alive or p.id == shooter.owner: # 分身の弾は持ち主をすり抜ける
 			continue
-		if p.owner != 0 and rewound < p.born_at: # 撃った人の画面には、まだいなかった
+		if p.owner != 0 and view_time < p.born_at: # 撃った人の画面には、まだいなかった。遅れが MAX_REWIND を超える人もいるので、切り詰める前の時刻で見る
 			continue
 		var past: Pose = _pose_at(p, rewound)
 		var hit: BodyPhysics.PlayerHit = BodyPhysics.ray_player(origin, dir, past.x, past.y, past.z, past.crouch)

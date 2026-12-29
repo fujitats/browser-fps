@@ -298,8 +298,10 @@ func test_持ち主の目が分身の体の中にあれば_弾は奥に届く() 
 
 
 ## 射線の外にいた人が、射線の上で倒れて分身が出る。画面の時刻が分身の出る前なら奥の人に、後なら分身に当たる。
+## 画面が、位置を戻せる長さ(MAX_REWIND)より遅れている人でも同じ。
 func test_分身が出る前の画面を見て撃った弾は_分身に当たらない() -> void:
-	for after: bool in [false, true]:
+	for row: Array in [[false, 0.0], [true, 0.0], [false, 0.6], [true, 0.6]]:
+		var after: bool = row[0]
 		before_each()
 		var third: Fighter = _world.add("第三者")
 		_put(third, 0.0, -12.0)
@@ -312,8 +314,9 @@ func test_分身が出る前の画面を見て撃った弾は_分身に当たら
 		assert_eq(clone.born_at, _world.time)
 		var seen: float = clone.born_at if after else before
 		_run(5)
+		_world.time += row[1]
 		assert_true(_world.fire(_me, -PI / 2.0, 0.0, seen, false))
-		assert_eq([clone.hp < Rules.MAX_HP, _foe.hp < Rules.MAX_HP], [after, not after])
+		assert_eq([clone.hp < Rules.MAX_HP, _foe.hp < Rules.MAX_HP], [after, not after], "遅れ %s 秒" % row[1])
 
 
 ## 画面に映り始める時刻と、弾が当たり始める時刻がそろう。

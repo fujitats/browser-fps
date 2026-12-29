@@ -38,10 +38,10 @@ class GodotWorld extends World {
   fallen = new Map();
   clonesOf(id) { return [...this.players.values()].filter((p) => p.owner === id); }
   fire(id, shot) {
-    const shooter = this.players.get(id), rewound = Math.max(this.time - 0.4, Math.min(this.time, shot.viewTime ?? this.time));
+    const shooter = this.players.get(id), seen = shot.viewTime ?? this.time, rewound = Math.max(this.time - 0.4, Math.min(this.time, seen));
     const eye = [shooter.x, eyeHeight(shooter), shooter.z], look = lookDir(shot.yaw, shot.pitch);
     // まだ画面にいなかった分身と、目が体の中にある自分の分身には当てない
-    const solid = [...this.players].filter(([, p]) => !p.owner || (rewound >= p.bornAt && !(p.owner === id && rayPlayer(eye, look, this.positionAt(p, rewound)).dist === 0)));
+    const solid = [...this.players].filter(([, p]) => !p.owner || (seen >= p.bornAt && !(p.owner === id && rayPlayer(eye, look, this.positionAt(p, rewound)).dist === 0)));
     const world = Object.create(this, { players: { value: new Map(solid) }, credit: { value: this.credit ?? this.players }, firing: { value: true } });
     return super.fire.call(world, id, shot);
   }
