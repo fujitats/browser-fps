@@ -38,7 +38,7 @@ static func read() -> Settings:
 		if file.has_section_key(DISPLAY_SECTION, "horizontal_fov"):
 			settings.fov = _fov(file.get_value(DISPLAY_SECTION, "horizontal_fov"))
 		else:
-			settings.fov = _fov_from_vertical(file.get_value(DISPLAY_SECTION, "fov", null))
+			settings.fov = _fov_from_vertical(file.get_value(DISPLAY_SECTION, "fov", 75))
 		settings.max_fps = _max_fps(file.get_value(DISPLAY_SECTION, "max_fps", AUTO_FPS))
 	return settings
 

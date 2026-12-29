@@ -96,6 +96,14 @@ func test_視野角は両方の画面に映り_次に開いても残る() -> voi
 	assert_eq(_open().arena.fov, 110.0)
 
 
+func test_視野角を保存する前の設定でも_初めの視野で開く() -> void:
+	var file: ConfigFile = ConfigFile.new()
+	file.set_value("player", "name", "テスト")
+	file.save(Settings.PATH)
+	assert_eq(Settings.read().fov, Settings.DEFAULT_FOV)
+	assert_eq(Settings.read().player_name, "テスト")
+
+
 func test_画面の縦横比が変わっても_横の角度は同じ() -> void:
 	var before: Vector2i = get_window().size
 	for shape: Vector2i in [Vector2i(1280, 720), Vector2i(1680, 720), Vector2i(960, 720), Vector2i(560, 720)]:
