@@ -195,6 +195,8 @@ func test_倒すと左上に記録が出る() -> void:
 	_main.play.session.event_happened.emit(kill)
 	_main._process(DT)
 	assert_eq(_main.hud._feed.text, "ボット1 が テスト を倒しました")
+	_main.hud.reset()
+	assert_eq(_main.hud._feed.text, "", "次の試合に残さない")
 
 
 func test_ほかの人の頭の上に名前を出さない() -> void:

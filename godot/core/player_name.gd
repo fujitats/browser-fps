@@ -13,5 +13,15 @@ static func clean(name: String) -> String:
 	for c: String in name:
 		if c.unicode_at(0) >= 0x20 and c.unicode_at(0) != 0x7f:
 			kept += c
-	kept = kept.lstrip(SPACES).rstrip(SPACES).left(MAX_LENGTH)
+	kept = _shorten(kept.lstrip(SPACES).rstrip(SPACES))
 	return FALLBACK if kept.is_empty() else kept
+
+
+## JS と同じ数え方で長さをそろえる。絵文字などは1つで2文字と数え、半分だけ残ることになるものは除く。
+static func _shorten(name: String) -> String:
+	var length: int = 0
+	for i: int in name.length():
+		length += 2 if name.unicode_at(i) > 0xffff else 1
+		if length > MAX_LENGTH:
+			return name.left(i)
+	return name

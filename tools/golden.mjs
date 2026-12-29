@@ -119,7 +119,7 @@ const scatters = Array.from({ length: 60 }, (_, i) => {
 // ---- 名前 ----
 // JS の trim が取り除く空白すべてと、似ていても取り除かない文字(ゼロ幅の空白など)
 const spaces = [0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0, 0x1680, ...Array.from({ length: 11 }, (_, i) => 0x2000 + i), 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff];
-const names = ['', '名前', '  a\tb\n ', '\u0001名\u007f前', '\u0001\u3000 ', 'あいうえおかきくけこさしすせそ', '\u3000あいうえおかきくけこさ\u3000しす',
+const names = ['', '名前', '  a\tb\n ', '\u0001名\u007f前', '\u0001\u3000 ', 'あいうえおかきくけこさしすせそ', '\u3000あいうえおかきくけこさ\u3000しす', '😀'.repeat(7), '名😀前',
   ...[...spaces, 0x85, 0x180e, 0x200b, 0x2060].map((c) => String.fromCodePoint(c)).flatMap((c) => [c + c, `${c}名${c}前${c}`])].map((name) => [name, cleanName(name)]);
 
 // ---- 倒した記録(左上) ----

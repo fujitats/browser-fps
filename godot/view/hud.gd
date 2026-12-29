@@ -129,6 +129,7 @@ func reset() -> void:
 	_found_left = 0.0
 	aim.hurt = 0.0
 	_killer = ""
+	_feed.text = ""
 	for line: Node in _kills.get_children():
 		line.queue_free()
 
