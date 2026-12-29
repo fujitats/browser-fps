@@ -131,6 +131,13 @@ func test_撃つ_倒す_復活するが_両方の画面で同じ() -> void:
 		shooter.play.controls.scoping = true
 		shooter.play.controls.firing = true
 		_run(seats, 5)
+		shooter.play.controls.firing = false
+		assert_true(victim.play.alive, "胴への一発では倒れない")
+		for seat: Seat in seats:
+			assert_eq(seat.play.buffer.latest().find(victim.session.my_id).hp, Rules.MAX_HP - Rules.BODY_SHOT_MAX)
+		_run(seats, 100) # リロードが終わるまで待つ
+		shooter.play.controls.firing = true
+		_run(seats, 5)
 		shooter.play.controls.scoping = false
 		assert_false(victim.play.alive)
 		for seat: Seat in seats:

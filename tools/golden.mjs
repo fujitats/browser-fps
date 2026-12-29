@@ -19,6 +19,21 @@ import { Soundscape } from '../js/view/soundscape.js';
 import { HurtFrom } from '../js/view/hurtfrom.js';
 import { becameReady, blinkAbility, scanAbility } from '../js/view/ability.js';
 
+/**
+ * 頭以外に当たった1回の射撃で減る体力の上限。Godot 版だけの決まりで、godot/core/rules.gd の BODY_SHOT_MAX と同じ値にする。
+ * js/ は変えず、記録を作る間だけ射撃の威力をこの値で止める。ほかの動きは、今までどおり JS 版と突き合わせられる。
+ */
+const BODY_SHOT_MAX = 50;
+class GodotWorld extends World {
+  fire(id, shot) {
+    this.firing = true;
+    try { return super.fire(id, shot); } finally { this.firing = false; }
+  }
+  damage(shooter, victim, head, amount) {
+    super.damage(shooter, victim, head, this.firing && !head ? Math.min(BODY_SHOT_MAX, amount) : amount);
+  }
+}
+
 /** 32ビットの乱数(mulberry32)。Godot 側の tests/seeded_random.gd と同じ列になる。 */
 function seeded(seed) {
   let a = seed >>> 0;
@@ -147,7 +162,7 @@ if (guestMessages.filter((m) => m[1]).length < 10 || guestMessages.filter((m) =>
 const codes = ['', 'abc234', ' ABC-234 ', 'ABC23', 'ABC2345', 'あABC234', 'ａｂｃ２３４'].map((text) => [text, normalizeCode(text)]);
 /** 部屋の親が配るものの、実際の試合での形。出来事は種類ごとに1つずつ。 */
 function hostMessages() {
-  const world = new World({ random: seeded(31) }), a = world.add('親'), b = world.add('参加者'), seen = new Map();
+  const world = new GodotWorld({ random: seeded(31) }), a = world.add('親'), b = world.add('参加者'), seen = new Map();
   world.add('ボット1', { bot: true });
   for (let i = 0; i < 3; i++) world.update(1 / 60);
   const at = (p, x) => ({ x, y: 0, z: -18, yaw: x < 0 ? -Math.PI / 2 : Math.PI / 2, pitch: Math.atan2(-0.7, 10), crouch: 0, sliding: false, stepOffset: 0, life: p.life });
@@ -155,7 +170,7 @@ function hostMessages() {
   world.update(1 / 60);
   world.scanFrom(a.id, at(a, -5));
   world.scanFrom(a.id, at(a, -5));
-  world.shootFrom(a.id, { ...at(a, -5), viewTime: world.time, scoped: true });
+  world.shootFrom(a.id, { ...at(a, -5), pitch: 0, viewTime: world.time, scoped: true }); // 倒した知らせも出るよう、頭を狙う
   const events = [...world.takeEvents(), { type: 'joined', name: '参加者' }, { type: 'left', name: '参加者' }];
   for (const e of events) seen.set(e.type + (e.marks === null), e);
   if (seen.size !== 8) throw new Error(`部屋の親が配る出来事がそろっていません: ${[...seen.keys()]}`);
@@ -261,9 +276,9 @@ for (let i = 0; i < 90; i++) {
 // ---- 復活後の無敵 ----
 /** a が b を倒し、復活した b と決まった手順でやり取りする。1手ごとに [手, 引数, 2人の無敵の残り, b の体力, b が生きているか] を残す。 */
 function guardScene(script) {
-  const world = new World({ random: seeded(21) }), a = world.add('a'), b = world.add('b');
+  const world = new GodotWorld({ random: seeded(21) }), a = world.add('a'), b = world.add('b');
   const pose = (p, x, life = p.life) => ({ x, y: 0, z: -18, yaw: x < 0 ? -Math.PI / 2 : Math.PI / 2, pitch: Math.atan2(-0.7, 10), crouch: 0, sliding: false, stepOffset: 0, life });
-  const shoot = (p, x, life, scoped) => world.shootFrom(p.id, { ...pose(p, x, life), viewTime: world.time, scoped });
+  const shoot = (p, x, life, scoped) => world.shootFrom(p.id, { ...pose(p, x, life), ...(scoped && { pitch: 0 }), viewTime: world.time, scoped }); // スコープでは頭を狙い、一発で倒す
   const actions = {
     wait: (frames) => { for (let i = 0; i < frames; i++) world.update(1 / 60); },
     place: () => { world.move(a.id, pose(a, -5)); world.move(b.id, pose(b, 5)); world.update(1 / 60); }, // 向かい合わせに置く
@@ -290,7 +305,7 @@ for (const steps of guard) if (!steps.some((s) => s[0] === 'hit' && s[3] > 0 && 
 /** 倒す時を1更新ずつずらす。[倒すまでの更新回数, 倒された直後の復活までの残り, 復活した直後の無敵の残り, 復活から299回更新して撃たれた後の体力, 300回目の後の体力] */
 const guardEdges = [];
 for (let frames = 0; frames <= 240; frames++) {
-  const world = new World({ random: seeded(22) }), a = world.add('a'), b = world.add('b');
+  const world = new GodotWorld({ random: seeded(22) }), a = world.add('a'), b = world.add('b');
   for (let i = 0; i < frames; i++) world.update(1 / 60);
   world.damage(a, b, false, RULES.maxHp);
   const row = [frames, world.snapshot().players[1].respawnIn];
@@ -392,7 +407,7 @@ function listenTo(myId) {
 // ---- 試合まるごと ----
 /** 人は決まった操作をし、ボットは同じ乱数の列で考える。全部の判断・命中・得点・復活が同じになるはず。 */
 function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y, z] に立ったまま。ボットが追ってくる
-  const world = new World({ random: seeded(seed) }), script = seeded(seed + 1000);
+  const world = new GodotWorld({ random: seeded(seed) }), script = seeded(seed + 1000);
   const me = world.add('自分');
   for (let i = 1; i <= bots; i++) world.add(`ボット${i}`, { bot: true });
   let body = null, life = 0, input = null, left = 0, shoot = 0;
@@ -456,7 +471,7 @@ const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 
 }
 
 const golden = {
-  rules: RULES, body: BODY, scan: SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
+  rules: RULES, bodyShotMax: BODY_SHOT_MAX, body: BODY, scan: SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
   boxes: BOXES.map((b) => [...b.min, ...b.max, b.color]),
   movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, version: VERSION, guestMessages, codes, hostMessages: hostMessages(), killLog: await killLog(), hurtFrom: hurtFrom(), abilities, paths, interpolation, guard, guardEdges, recipes: recipeBook, mixing, hearing, footings, matches,
 };

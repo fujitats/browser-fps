@@ -200,7 +200,7 @@ func _pose_at(player: Fighter, at: float) -> Pose:
 	return Pose.of(player, player.yaw, player.pitch, player.life)
 
 
-## scoped なら残弾をすべて使い、その威力を合わせた1発を撃つ。
+## scoped なら残弾をすべて使い、その威力を合わせた1発を撃つ(頭以外には上限がある)。
 ## view_time は撃った人の画面に映っていた時刻。相手をその時点の位置と姿勢に戻して判定する。
 func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: bool) -> bool:
 	if not shooter.alive:
@@ -232,7 +232,7 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	shot.bullets = bullets
 	_events.append(shot)
 	if victim != null:
-		_damage(shooter, victim, head, Rules.bullet_damage(head, dist) * bullets)
+		_damage(shooter, victim, head, Rules.shot_damage(head, dist, bullets))
 	return true
 
 
