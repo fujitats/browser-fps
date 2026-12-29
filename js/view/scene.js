@@ -7,20 +7,6 @@ const FOV = 75, SCOPE_FOV = 25;
 /** 覗いている間も、画面上で同じだけ視点が動いて見えるようにする倍率。 */
 export const SCOPE_SENSITIVITY = Math.tan((SCOPE_FOV * Math.PI) / 360) / Math.tan((FOV * Math.PI) / 360);
 
-function nameSprite(text) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256; canvas.height = 64;
-  const g = canvas.getContext('2d');
-  g.font = 'bold 34px system-ui, sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineWidth = 6; g.strokeStyle = '#000'; g.strokeText(text, 128, 32);
-  g.fillStyle = '#fff'; g.fillText(text, 128, 32);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas) }));
-  sprite.scale.set(1.6, 0.4, 1);
-  sprite.position.y = BODY.height + 0.45;
-  return sprite;
-}
-
 const mesh = (w, h, d, color, x = 0, y = 0, z = 0) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
   m.position.set(x, y, z);
@@ -38,7 +24,7 @@ function avatar(p) {
   head.position.y = BODY.eye;
   head.add(mesh(0.45, 0.4, 0.45, 0xf0c7a0), mesh(0.36, 0.1, 0.05, 0x1b2030, 0, 0.03, -0.24));
   head.add(mesh(0.12, 0.14, 0.7, 0x222831, 0.3, -0.3, -0.35));
-  upper.add(torso, head, nameSprite(p.name));
+  upper.add(torso, head);
   group.add(upper, legs);
   group.userData = { head, torso, upper, legs };
   setPose(group, p);
@@ -158,7 +144,7 @@ export class Scene {
 
   dispose(object) {
     object.removeFromParent();
-    object.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+    object.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
   }
 
   clear() {
