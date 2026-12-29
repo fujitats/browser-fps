@@ -210,14 +210,15 @@ const guard = [
 ].map(guardScene);
 for (const steps of guard) if (!steps.some((s) => s[0] === 'hit' && s[3] > 0 && s[4] === RULES.maxHp) || steps.at(-1)[4] >= RULES.maxHp) throw new Error('無敵の記録に、当たらない所と当たる所の両方がありません。guardScene() の手順を直してください。');
 
-/** 倒す時を1更新ずつずらす。[倒すまでの更新回数, 復活した直後の残り, 復活から299回更新して撃たれた後の体力, 300回目の後の体力] */
+/** 倒す時を1更新ずつずらす。[倒すまでの更新回数, 倒された直後の復活までの残り, 復活した直後の無敵の残り, 復活から299回更新して撃たれた後の体力, 300回目の後の体力] */
 const guardEdges = [];
 for (let frames = 0; frames <= 240; frames++) {
   const world = new World({ random: seeded(22) }), a = world.add('a'), b = world.add('b');
   for (let i = 0; i < frames; i++) world.update(1 / 60);
   world.damage(a, b, false, RULES.maxHp);
+  const row = [frames, world.snapshot().players[1].respawnIn];
   while (!b.alive) world.update(1 / 60);
-  const row = [frames, world.guardLeft(b)];
+  row.push(world.guardLeft(b));
   for (let i = 0; i < 299; i++) world.update(1 / 60);
   world.damage(a, b, false, 25);
   row.push(b.hp);

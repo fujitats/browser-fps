@@ -183,7 +183,7 @@ export class World {
         x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, crouch: p.crouch, sliding: p.sliding,
         hp: p.hp, alive: p.alive, kills: p.kills, deaths: p.deaths, life: p.life,
         guard: this.guardLeft(p),
-        respawnIn: p.alive ? 0 : Math.max(0, p.respawnAt - this.time),
+        respawnIn: p.alive ? 0 : Math.min(RULES.respawnDelay, Math.max(0, p.respawnAt - this.time)), // 足し算の誤差で3秒を超え、「4秒後」と出ないようにする
       })),
     };
   }

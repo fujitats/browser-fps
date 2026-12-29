@@ -46,7 +46,7 @@ func test_復活後の無敵() -> void:
 			assert_true(same([world.guard_left(a), world.guard_left(b), b.hp, int(b.alive)], step.slice(2), "%d 手目の %s" % [i, step[0]]))
 
 
-## いつ倒されても、残りはちょうど5秒から始まり、復活から299回目の更新までは防ぎ、300回目では当たる。
+## いつ倒されても、復活までの残りはちょうど3秒から、無敵の残りはちょうど5秒から始まり、復活から299回目の更新までは防ぎ、300回目では当たる。
 ## 時刻は足し算でずれるので、倒す時を1更新ずつずらして試す。
 func test_復活後の無敵は_いつ復活してもちょうど5秒() -> void:
 	for want: Array in golden("guardEdges"):
@@ -55,9 +55,10 @@ func test_復活後の無敵は_いつ復活してもちょうど5秒() -> void:
 		var b: Fighter = world.add("b")
 		_updates(world, int(want[0]))
 		world._damage(a, b, false, Rules.MAX_HP)
+		var got: Array = [want[0], world.snapshot().players[1].respawn_in]
 		while not b.alive:
 			world.update(1.0 / 60.0)
-		var got: Array = [want[0], world.guard_left(b)]
+		got.append(world.guard_left(b))
 		_updates(world, 299)
 		world._damage(a, b, false, 25)
 		got.append(b.hp)
@@ -65,8 +66,9 @@ func test_復活後の無敵は_いつ復活してもちょうど5秒() -> void:
 		world._damage(a, b, false, 25)
 		got.append(b.hp)
 		assert_true(same(got, want, "%d 回目に倒したとき" % int(want[0])))
-		assert_true(same(got, [want[0], Rules.GUARD_TIME, 100, 75], "%d 回目に倒したときの決まり" % int(want[0])))
-		assert_eq(ceili(got[1]), 5, "表示の始まり")
+		assert_true(same(got, [want[0], Rules.RESPAWN_DELAY, Rules.GUARD_TIME, 100, 75], "%d 回目に倒したときの決まり" % int(want[0])))
+		assert_eq(ceili(got[1]), 3, "復活までの秒数の表示の始まり")
+		assert_eq(ceili(got[2]), 5, "無敵の表示の始まり")
 
 
 func _updates(world: GameWorld, count: int) -> void:

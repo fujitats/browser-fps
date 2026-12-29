@@ -296,6 +296,7 @@ func snapshot() -> Snapshot:
 		v.deaths = p.deaths
 		v.life = p.life
 		v.guard = guard_left(p)
-		v.respawn_in = 0.0 if p.alive else maxf(0.0, p.respawn_at - time)
+		# 足し算の誤差で3秒を超え、「4秒後」と出ないようにする
+		v.respawn_in = 0.0 if p.alive else clampf(p.respawn_at - time, 0.0, Rules.RESPAWN_DELAY)
 		s.players.append(v)
 	return s

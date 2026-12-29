@@ -740,11 +740,15 @@ try {
   pass(w, 4.9); w.fire(a.id, level); const before = b.hp === 100 && shown(w, b) > 0;
   pass(w, 0.2); w.fire(a.id, level); out.expire = before && b.hp === 75 && shown(w, b) === 0;
   // いつ倒されても、残りはちょうど5から始まり、復活から299回目の更新までは防ぎ、300回目では当たる。時刻は足し算でずれるので、倒す時をずらして試す
-  const { Hud: Face } = await import('./js/view/hud.js'), face = new Face(), wrong = [];
+  const { Hud: Face } = await import('./js/view/hud.js'), face = new Face(), wrong = [], late = [];
   for (let frames = 0; frames <= 240; frames++) {
     w = new World({ random: () => 0.5 }); a = w.add('a'); b = w.add('b');
     for (let i = 0; i < frames; i++) w.update(1 / 60);
     w.damage(a, b, false, 100);
+    const wait = w.snapshot().players[1].respawnIn;
+    face.update({ id: 1, hp: 0, alive: false, guard: 0, respawnIn: wait }, { ammo: 12, reloading: false }, [], 0, { scoped: false, blinkWait: 0 });
+    const notice = document.getElementById('respawnIn').textContent;
+    if (Math.abs(wait - 3) > 1e-6 || wait > 3 || notice !== '3秒後に復活します。') late.push(`${frames}回目: ${wait} ${notice}`);
     while (!b.alive) w.update(1 / 60);
     const start = shown(w, b);
     face.update({ id: 1, hp: 100, alive: true, guard: start }, { ammo: 12, reloading: false }, [], 0, { scoped: false, blinkWait: 0 });
@@ -754,6 +758,7 @@ try {
     w.update(1 / 60); w.damage(a, b, false, 25);
     if (Math.abs(start - 5) > 1e-6 || start > 5 || text !== '無敵 5' || last !== 100 || b.hp !== 75 || shown(w, b) !== 0) wrong.push(`${frames}回目: ${start} ${text} ${last} ${b.hp}`);
   }
+  out.wait = late.length === 0; out.waitNote = `${late.length}通りが違う ${late.slice(0, 2).join(' / ')}`;
   out.exact = wrong.length === 0; out.exactNote = `${wrong.length}通りが違う ${wrong.slice(0, 2).join(' / ')}`;
   // クリックの知らせで終わる。前の命の知らせでは終わらない
   ({ w, a, b } = setup());
@@ -794,10 +799,10 @@ try {
   return out;
 })()
 '@
-  $labels = [ordered]@{ first = '復活すると5秒の無敵になり、最初の出現ではならない'; safe = '無敵の間は、撃たれてもスコープの一発でも体力が減らず倒れない'; expire = '5秒たつまでは当たらず、過ぎると当たる'; exact = 'いつ復活しても、残りは5から始まり、ちょうど5秒で終わる'
+  $labels = [ordered]@{ first = '復活すると5秒の無敵になり、最初の出現ではならない'; safe = '無敵の間は、撃たれてもスコープの一発でも体力が減らず倒れない'; expire = '5秒たつまでは当たらず、過ぎると当たる'; wait = 'いつ倒されても、復活までの表示は「3秒後」から始まる'; exact = 'いつ復活しても、残りは5から始まり、ちょうど5秒で終わる'
     click = 'クリックの知らせで無敵が終わり、前の命の知らせでは終わらない'; shoot = 'クリックの知らせを送らずに撃っても、無敵は終わる'; others = '移動・リロード・サーチでは終わらない'
     bot = 'ボットも復活後は無敵で、自分から撃つと終わる'; message = 'おかしなクリックの知らせは捨てる'; look = '無敵の相手は体が半透明に光り、終わると元に戻る'; hud = '自分の無敵の残り秒数が照準の下に出て、照準と撃破の名前に重ならず、終わると消える' }
-  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $guard.$k $(if ($k -eq 'exact') { $guard.exactNote }) }
+  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $guard.$k $(if ($k -in 'exact', 'wait') { $guard."${k}Note" }) }
 
   }
   if ($Part -eq 'height') {
