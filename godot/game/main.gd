@@ -11,6 +11,7 @@ var arena: ArenaView = ArenaView.new()
 var hud: Hud = Hud.new()
 var menu: Menu = Menu.new()
 var sounds: Sounds = Sounds.new()
+var soundscape: Soundscape = null
 var _settings: Settings
 ## 今押されているキー。左右の Shift のように同じ操作のキーが複数あるので、1つずつ覚える
 var _held: Dictionary[int, Key] = {}
@@ -36,7 +37,10 @@ func _ready() -> void:
 	menu.leave_pressed.connect(leave)
 	menu.reticle_pressed.connect(_toggle_reticle)
 	menu.fullscreen_pressed.connect(_toggle_fullscreen)
+	menu.volume_changed.connect(_on_volume_changed)
+	menu.volume_chosen.connect(sounds.play_name.bind(SoundCue.Name.SHOT)) # 決めた音量を聞かせる
 	_show_reticle()
+	_show_volume()
 
 
 func _fit_scale() -> void:
@@ -56,8 +60,9 @@ func start() -> void:
 	play = Play.new(SoloSession.new(menu.player_name))
 	play.event_happened.connect(_on_event)
 	play.shot.connect(_on_shot)
-	play.reload_started.connect(sounds.play.bind(Sounds.Name.RELOAD))
-	play.blinked.connect(sounds.play.bind(Sounds.Name.BLINK))
+	play.reload_started.connect(sounds.play_name.bind(SoundCue.Name.RELOAD))
+	soundscape = Soundscape.new(sounds)
+	play.moved.connect(_on_moved)
 	play.hurt.connect(_on_hurt)
 	hud.reset()
 	hud.visible = true
@@ -163,6 +168,7 @@ func _physics_process(delta: float) -> void:
 		elif _was_captured:
 			pause()
 	play.tick(delta, _now())
+	soundscape.settle()
 
 
 func _process(delta: float) -> void:
@@ -171,7 +177,11 @@ func _process(delta: float) -> void:
 		return
 	if play.buffer.latest() == null:
 		return
-	arena.show_players(play.buffer.sample(_now()), play.session.my_id)
+	var now: float = _now()
+	var players: Array[Snapshot.PlayerView] = play.buffer.sample(now)
+	sounds.mixer.listen(PackedFloat64Array([play.body.x, play.body.eye_height(), play.body.z]), play.yaw)
+	soundscape.others(players, play.session.my_id, now)
+	arena.show_players(players, play.session.my_id)
 	arena.show_marks(play.shown_marks(), minf(1.0, play.scan_left))
 	arena.show_play(play, delta)
 	var spread: float = 0.0
@@ -185,38 +195,37 @@ static func _now() -> float:
 
 
 func _on_event(e: GameEvent) -> void:
+	soundscape.event(e, play.session.my_id, _now())
 	var mine: bool = e.by == play.session.my_id
 	match e.kind:
 		GameEvent.Kind.SHOT:
 			arena.add_tracer(e.from, e.to, mine, e.scoped)
-			if not mine:
-				var far: float = sqrt((e.from[0] - play.body.x) ** 2 + (e.from[2] - play.body.z) ** 2)
-				sounds.play(Sounds.Name.HEAVY_SHOT if e.scoped else Sounds.Name.SHOT, maxf(0.1, 1.0 - far / 40.0))
 		GameEvent.Kind.HIT when mine:
 			hud.flash_hit(e.head, e.amount)
-			sounds.play(Sounds.Name.HIT)
 		GameEvent.Kind.KILL:
 			if mine:
 				hud.add_kill(e.target_name)
-				sounds.play(Sounds.Name.KILL)
 			if e.target == play.session.my_id:
 				hud.set_killer(e.by_name)
 		GameEvent.Kind.SCAN:
 			hud.alert_found(play.scan_summary(e.marks))
-			sounds.play(Sounds.Name.SCAN)
 		GameEvent.Kind.SCANNED:
 			hud.alert_seen()
-			sounds.play(Sounds.Name.SCANNED)
 
 
 func _on_shot(scoped: bool) -> void:
 	arena.kick(scoped)
-	sounds.play(Sounds.Name.HEAVY_SHOT if scoped else Sounds.Name.SHOT)
+	var cue: SoundCue = SoundCue.new(SoundCue.Name.HEAVY_SHOT if scoped else SoundCue.Name.SHOT)
+	cue.heat = play.weapon.shot_heat
+	sounds.play(cue)
+
+
+func _on_moved(dt: float) -> void:
+	soundscape.own(play, dt)
 
 
 func _on_hurt() -> void:
 	hud.flash_hurt()
-	sounds.play(Sounds.Name.HURT)
 
 
 func _toggle_reticle() -> void:
@@ -228,6 +237,18 @@ func _toggle_reticle() -> void:
 func _show_reticle() -> void:
 	hud.aim.cross = _settings.cross_reticle
 	menu.show_reticle(_settings.cross_reticle)
+
+
+func _on_volume_changed(kind: Settings.Volume, value: int) -> void:
+	_settings.volumes[kind] = value
+	_settings.save()
+	_show_volume()
+
+
+func _show_volume() -> void:
+	var volumes: Dictionary[Settings.Volume, int] = _settings.volumes
+	sounds.mixer.set_volume(volumes[Settings.Volume.MASTER] / 100.0, volumes[Settings.Volume.EFFECTS] / 100.0)
+	menu.show_volume(volumes)
 
 
 func _toggle_fullscreen() -> void:

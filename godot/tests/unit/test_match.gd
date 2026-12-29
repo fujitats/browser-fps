@@ -131,7 +131,11 @@ func _replay(scene: Dictionary) -> bool:
 	var next_step: int = 0
 	var next_event: int = 0
 	var perch: Array = [] if scene.perch == null else scene.perch # 人が立ったままの場所 [x, y, z]。空なら動き回る
+	var recorder: SoundRecorder = SoundRecorder.new()
+	var ears: Soundscape = Soundscape.new(recorder)
+	var play: Play = Play.new(SoloSession.new("", 0)) # 音のきっかけに、自分の体と様子を渡すための入れ物
 	for i: int in int(scene.frames):
+		recorder.frame = i
 		left -= 1
 		if next_step < scene.steps.size() and int(scene.steps[next_step][0]) == i:
 			var s: Array = scene.steps[next_step]
@@ -158,8 +162,20 @@ func _replay(scene: Dictionary) -> bool:
 				_shoot_nearest(world, me, body, shoot == 2)
 			if me.weapon.ammo == 0:
 				world.reload(me.id, life)
+		if body != null:
+			play.body = body
+		play.life = life
+		play.alive = me.alive
+		play.hp = me.hp
+		play.controls.scoping = shoot == 2
+		play.scan_wait = maxf(0.0, play.scan_wait - 1.0 / 60.0)
+		ears.own(play, 1.0 / 60.0)
 		world.update(1.0 / 60.0)
 		for e: GameEvent in world.take_events():
+			if e.only == 0 or e.only == me.id:
+				ears.event(e, me.id, i / 59.9)
+			if e.kind == GameEvent.Kind.SCAN and e.only == me.id:
+				play.scan_wait = e.wait
 			if next_event >= scene.events.size():
 				fail_test("%s: JS 版にない出来事が起きました(%d フレーム目)" % [label, i])
 				return false
@@ -169,6 +185,11 @@ func _replay(scene: Dictionary) -> bool:
 				if want[1] != _kind_name(e):
 					fail_test("%s: %d フレーム目の出来事が違います。Godot %s、JS %s" % [label, i, _kind_name(e), want[1]])
 				return false
+		ears.settle()
+		ears.others(world.snapshot().players, me.id, i / 60.0)
+		_nudge(ears._my_steps) # 足音が1コマずれないよう、記録を作ったときと同じだけ半歩を増やす
+		for other: Soundscape.Other in ears._others.values():
+			_nudge(other.steps)
 		if i % 30 == 29:
 			var row: Array = scene.samples[floori(i / 30.0)]
 			var n: int = 0
@@ -177,7 +198,31 @@ func _replay(scene: Dictionary) -> bool:
 					return false
 				n += 1
 	assert_eq(next_event, scene.events.size(), label + " の出来事の数")
-	return true
+	var heard: Array[Array] = recorder.heard
+	recorder.free()
+	return _same_sounds(heard, scene.sounds, label)
+
+
+func _nudge(steps: Soundscape.Steps) -> void:
+	if steps._walked == 1.05:
+		steps._walked += 0.013
+
+
+## 鳴らした音の順番・時・場所・鳴らし分けが同じか。
+func _same_sounds(got: Array[Array], want: Array, label: String) -> bool:
+	for i: int in mini(got.size(), want.size()):
+		if got[i][1] != want[i][1] or got[i].size() != want[i].size():
+			fail_test("%s: %d 番目の音が違います。Godot %s、JS %s" % [label, i, got[i], want[i]])
+			return false
+		var numbers: Array = want[i].slice(2).map(func(v: Variant) -> float: return NAN if v == null else float(v))
+		if not same([got[i][0]] + got[i].slice(2).filter(_known), [want[i][0]] + numbers.filter(_known), "%s の %d 番目の音 %s" % [label, i, want[i][1]]):
+			return false
+	assert_eq(got.size(), want.size(), label + " の音の数")
+	return got.size() == want.size()
+
+
+func _known(v: float) -> bool:
+	return not is_nan(v)
 
 
 func _shoot_nearest(world: GameWorld, me: Fighter, body: PlayerBody, scoped: bool) -> void:

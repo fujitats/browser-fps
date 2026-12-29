@@ -109,14 +109,27 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 
 - GDScript の変数・引数・戻り値には、すべて型を書きます。書き忘れるとスクリプトが読み込まれず、テストが失敗します(`project.godot` の `untyped_declaration`)。
 - 計算には `float`(64ビット)を使います。`Vector3` は32ビットで JS 版と結果がずれるので、表示だけで使います。
-- JS 版の数値と動きを正とします。`js/core/` を変えたら `godot/core/` も合わせます。`js/view/hud.js` の倒した記録(文・行数・残る秒数)も同じです。食い違うと GitHub Actions のテストが失敗します。
+- JS 版の数値と動きを正とします。`js/core/` を変えたら `godot/core/` も合わせます。`js/view/hud.js` の倒した記録(文・行数・残る秒数)と、音(`js/view/` の `audio.js`・`mixer.js`・`soundscape.js`・`footing.js`)も同じです。食い違うと GitHub Actions のテストが失敗します。
+
+### 音
+
+`godot/view/` の中で、役割を次のように分けています。
+
+| ファイル | 役割 |
+| --- | --- |
+| `soundscape.gd` | いつ、どこで、どの音を鳴らすか |
+| `sound_recipes.gd` | 音の中身(重ねる波とノイズの数値) |
+| `sound_synth.gd`・`sound_echo.gd` | 波形と残響の合成 |
+| `sound_mixer.gd` | 位置と距離、同時に鳴る数の上限、音割れの防止、音量 |
+
+Web 版の Godot では、鳴らす途中で残響やフィルターをかけられません。そのため、残響とこもり具合は波形に入れておき、音割れの防止は全体の音量を動かして行います。JS 版とは作り方が違うので、波形まで同じにはなりません。テストで突き合わせるのは、音の数値と、鳴らすきっかけ・場所です。
 
 ### テスト
 
 画面を開かずに流せます(約10秒)。`godot` は Godot 4.7.2 の実行ファイルに読み替えてください。
 
 ```powershell
-node tools/golden.mjs                                             # js/core/ を変えたときだけ(Node.js 24)
+node tools/golden.mjs                                             # js/core/ か音を変えたときだけ(Node.js 24)
 godot --headless --path godot --import                            # 初回と、ファイルを足したとき
 godot --headless --path godot -s addons/gut/gut_cmdln.gd
 ```
