@@ -143,7 +143,8 @@ export class World {
   damage(shooter, victim, head, amount) {
     if (this.guardLeft(victim) > 0) return;
     victim.hp = Math.max(0, victim.hp - amount);
-    this.events.push({ type: 'hit', by: shooter.id, target: victim.id, head, amount });
+    this.events.push({ type: 'hit', by: shooter.id, target: victim.id, head, amount,
+      from: [shooter.x, eyeHeight(shooter), shooter.z] });
     if (victim.hp > 0) return;
     victim.alive = false;
     victim.deaths += 1;
