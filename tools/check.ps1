@@ -238,6 +238,11 @@ function Set-AimAt($page, [int]$targetId, [double]$height = 0.9) {
   Invoke-Js $page "(() => { const s = window.__debug.state(); const t = s.shown.find(p => p.id === $targetId); const dx = t.x - s.body.x, dz = t.z - s.body.z; window.__debug.aim(Math.atan2(-dx, -dz), Math.atan2(t.y + $height - (s.body.y + 1.6), Math.hypot(dx, dz))); })()" | Out-Null
 }
 
+# 復活後の無敵が終わるまで待つ。$page の画面に届いている状態で見る
+function Wait-Unguarded($page, [int]$id) {
+  if (-not (Wait-Js $page "(() => { const p = window.__debug.state().latest.players.find((p) => p.id === $id); return p.alive && p.guard === 0; })()" 10)) { throw "無敵が終わりません ($($page.label))" }
+}
+
 $server = $null; $signal = $null; $edgeA = $null; $edgeB = $null
 try {
   $server = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\serve.ps1`" -Port $Port"
@@ -674,8 +679,8 @@ try {
   const { VERSION, PROTOCOL, versionOf } = await import('./js/core/protocol.js');
   const { BOXES } = await import('./js/core/map.js');
   const higher = BOXES.map((b, i) => (i === 5 ? { ...b, max: [b.max[0], b.max[1] + 0.45, b.max[2]] } : b));
-  const versions = [VERSION, versionOf(PROTOCOL, ['scan'], higher), versionOf(PROTOCOL + 1, ['scan'], BOXES), versionOf(PROTOCOL, [], BOXES), 3, 4, 5, 6];
-  out.version = new Set(versions).size === versions.length && VERSION === versionOf(PROTOCOL, ['scan'], BOXES.map((b) => ({ ...b })));
+  const versions = [VERSION, versionOf(PROTOCOL, ['scan', 'guard'], higher), versionOf(PROTOCOL + 1, ['scan', 'guard'], BOXES), versionOf(PROTOCOL, ['scan'], BOXES), 3, 4, 5, 6];
+  out.version = new Set(versions).size === versions.length && VERSION === versionOf(PROTOCOL, ['scan', 'guard'], BOXES.map((b) => ({ ...b })));
   // 壁の向こうの影が、実際に描いた画素に出る。消すと元の絵に戻る。マップに左右されないよう、上空に壁を1枚置いて試す
   const { Scene } = await import('./js/view/scene.js');
   const screen = { min: [-5, 95, -5], max: [5, 110, -4], color: 0x46536e };
@@ -701,6 +706,82 @@ try {
     moved = '動いた直後でも、使った位置から25mで決める(境目を内へも外へも)'; version = '番号が同じでも、地形か機能が違えば違う版になる'
     dead = '倒れている間・復活前・おかしな知らせのサーチは捨てる'; through = '影が壁の向こうでも描かれ、時間が過ぎると消える' }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $scan.$k }
+
+  Write-Host '--- 復活後の無敵 ---'
+  $guard = Invoke-Js $a @'
+(async () => {
+  const { World } = await import('./js/core/world.js');
+  const { RULES } = await import('./js/core/rules.js');
+  const { parseGuestMessage } = await import('./js/core/protocol.js');
+  const { Scene } = await import('./js/view/scene.js');
+  const { Hud } = await import('./js/view/hud.js');
+  const out = {}, level = { yaw: -Math.PI / 2, pitch: Math.atan2(-0.7, 10) };
+  // a が b を倒し、復活した b を a の10m先に置いたところから始める
+  const setup = () => {
+    const w = new World({ random: () => 0.5 }), a = w.add('a'), b = w.add('b');
+    const first = w.guardLeft(a) === 0 && w.guardLeft(b) === 0;
+    Object.assign(a, { x: -5, y: 0, z: -18 });
+    w.damage(a, b, false, 100);
+    while (!b.alive) w.update(1 / 60);
+    Object.assign(b, { x: 5, y: 0, z: -18 });
+    w.history = []; w.takeEvents(); // 出現した場所の記録が残っていると、そこに戻して判定される
+    return { w, a, b, first };
+  };
+  const pass = (w, seconds) => { for (let i = 0; i < Math.round(seconds * 60); i++) w.update(1 / 60); };
+  const pose = (p) => ({ x: p.x, y: p.y, z: p.z, yaw: 0, pitch: 1, crouch: 0, sliding: false, life: p.life });
+  const shown = (w, p) => w.snapshot().players.find((q) => q.id === p.id).guard;
+  let { w, a, b, first } = setup();
+  out.first = first && RULES.guardTime === 5 && shown(w, b) === 5 && shown(w, a) === 0;
+  w.fire(a.id, level); w.update(0.2); w.fire(a.id, { ...level, scoped: true });
+  const list = w.takeEvents();
+  out.safe = b.hp === 100 && b.alive && a.kills === 1 && list.length === 2 && list.every((e) => e.type === 'shot' && Math.abs(e.to[0] - 5) < 1);
+  // 5秒の境目。直前は当たらず、過ぎれば当たる
+  ({ w, a, b } = setup());
+  pass(w, 4.9); w.fire(a.id, level); const before = b.hp === 100 && shown(w, b) > 0;
+  pass(w, 0.2); w.fire(a.id, level); out.expire = before && b.hp === 75 && shown(w, b) === 0;
+  // クリックの知らせで終わる。前の命の知らせでは終わらない
+  ({ w, a, b } = setup());
+  w.dropGuard(b.id, b.life - 1); const kept = w.guardLeft(b) === 5;
+  w.dropGuard(b.id, b.life); w.fire(a.id, level); out.click = kept && b.hp === 75;
+  // クリックの知らせを送らない参加者も、撃てば終わる。弾がなくて撃てなくても終わる
+  out.shoot = [12, 0].every((ammo) => {
+    ({ w, a, b } = setup()); b.weapon.ammo = ammo;
+    w.shootFrom(b.id, { ...pose(b), life: b.life - 1, viewTime: w.time, scoped: false }); const old = w.guardLeft(b) === 5;
+    w.shootFrom(b.id, { ...pose(b), viewTime: w.time, scoped: false }); return old && w.guardLeft(b) === 0;
+  });
+  ({ w, a, b } = setup());
+  w.move(b.id, pose(b)); b.weapon.ammo = 1; w.reload(b.id, b.life); w.scanFrom(b.id, pose(b)); out.others = w.guardLeft(b) === 5;
+  // ボットも復活後は無敵で、自分から撃つと終わる
+  let seed = 7; w = new World({ random: () => (seed = (seed * 16807) % 2147483647) / 2147483647 });
+  const p = w.add('p'), bot = w.add('bot', { bot: true });
+  w.damage(p, bot, false, 100); while (!bot.alive) w.update(1 / 60);
+  Object.assign(p, { x: -5, y: 0, z: -18 }); Object.assign(bot, { x: 5, y: 0, z: -18 }); w.history = []; w.takeEvents();
+  w.fire(p.id, level); const botSafe = bot.hp === 100 && w.guardLeft(bot) === 5 && Math.abs(w.takeEvents()[0].to[0] - 5) < 1;
+  let ended = null;
+  for (let i = 0; i < 290 && ended === null; i++) { w.update(1 / 60); if (w.takeEvents().some((e) => e.type === 'shot' && e.by === bot.id)) ended = w.guardLeft(bot); else if (w.guardLeft(bot) === 0) ended = -1; }
+  out.bot = botSafe && ended === 0;
+  out.message = parseGuestMessage({ type: 'unguard', life: 2, x: 1 }) && Object.keys(parseGuestMessage({ type: 'unguard', life: 2, x: 1 })).join() === 'type,life'
+    && [undefined, '2', 1.5].every((life) => parseGuestMessage({ type: 'unguard', life }) === null);
+  // 見た目: 体のすべての部品が半透明になって光り、終わると元に戻る
+  const view = new Scene(document.createElement('canvas')), body = { id: 1, name: 'a', color: 0x123456, alive: true, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch: 0, sliding: false };
+  const look = (guard) => { view.setPlayers([{ ...body, guard }], 0); const all = []; view.avatars.get(1).traverse((o) => { if (o.material?.emissive) all.push(o.material); }); return all; };
+  const plain = (m) => !m.transparent && m.opacity === 1 && m.emissive.getHex() === 0;
+  const off = look(0).every(plain), on = look(3).every((m) => m.transparent && m.opacity < 0.7 && m.opacity > 0.3 && m.emissive.getHex() !== 0);
+  out.look = look(0).length >= 6 && off && on && look(0).every(plain);
+  view.clear(); view.renderer.dispose();
+  // 自分の画面: 残り秒数が照準に重ならない所に出て、終わると消える
+  const hud = new Hud(), el = (id) => document.getElementById(id), menu = el('hud').hidden; el('hud').hidden = false;
+  const self = (guard) => hud.update({ id: 1, hp: 100, alive: true, guard }, { ammo: 12, reloading: false }, [], 0, { scoped: false, blinkWait: 0 });
+  self(3.2); const text = el('guardLeft').getBoundingClientRect();
+  out.hud = !el('guard').hidden && el('guardLeft').textContent === '無敵 4' && text.height > 0 && text.bottom < el('crosshair').getBoundingClientRect().top - 20;
+  self(0); out.hud &&= el('guard').hidden; el('hud').hidden = menu; hud.reset();
+  return out;
+})()
+'@
+  $labels = [ordered]@{ first = '復活すると5秒の無敵になり、最初の出現ではならない'; safe = '無敵の間は、撃たれてもスコープの一発でも体力が減らず倒れない'; expire = '5秒たつまでは当たらず、過ぎると当たる'
+    click = 'クリックの知らせで無敵が終わり、前の命の知らせでは終わらない'; shoot = 'クリックの知らせを送らずに撃っても、無敵は終わる'; others = '移動・リロード・サーチでは終わらない'
+    bot = 'ボットも復活後は無敵で、自分から撃つと終わる'; message = 'おかしなクリックの知らせは捨てる'; look = '無敵の相手は体が半透明に光り、終わると元に戻る'; hud = '自分の無敵の残り秒数が照準の上に出て、終わると消える' }
+  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $guard.$k }
 
   }
   if ($Part -eq 'height') {
@@ -1153,7 +1234,7 @@ try {
   Invoke-Click $a
   Start-Sleep -Milliseconds 200
   $s = Get-State $a
-  Assert-That 'クリックで撃つと弾が減る' ($s.ammo -lt 12) "残り=$($s.ammo)"
+  Assert-That 'クリックで撃つと弾が減る' ($s.ammo -lt 12) "残り=$($s.ammo) 生存=$($s.alive) 体力=$($s.hp)"
   Invoke-Hold $a 'KeyR' 100
   Assert-That 'Rでリロードが始まる' (Get-State $a).reloading
   Assert-That 'リロードが終わると12発' (Wait-Js $a 'window.__debug.state().ammo === 12' 5)
@@ -1322,6 +1403,18 @@ try {
   $scoreB = (Get-State $b).latest.players | ForEach-Object { "$($_.id):$($_.kills)/$($_.deaths)" }
   Assert-That '得点が両画面で一致' (($scoreA -join ' ') -eq ($scoreB -join ' ') -and ($scoreA -contains "${idA}:1/0")) "親=$($scoreA -join ' ') 参加者=$($scoreB -join ' ')"
   Assert-That '参加者が復活する' (Wait-Js $b 'window.__debug.state().alive && window.__debug.state().hp === 100' 8)
+  # 復活後の無敵。どちらの画面にも出て、ほかの操作では終わらず、右クリックで両方から消える
+  $selfOn = "window.__debug.state().latest.players.find(p => p.id === window.__debug.state().myId).guard > 0 && !document.querySelector('#guard').hidden"
+  $selfOff = "window.__debug.state().latest.players.find(p => p.id === window.__debug.state().myId).guard === 0 && document.querySelector('#guard').hidden"
+  $shownOn = (Wait-Js $b $selfOn 2) -and (Wait-Js $a "window.__debug.glowing($idB)" 2)
+  Invoke-Hold $b 'Space' 60; Invoke-Hold $b 'KeyW' 100
+  $still = (Invoke-Js $b $selfOn) -and (Invoke-Js $a "window.__debug.glowing($idB)")
+  Send-Mouse $b 'mousePressed' 640 360 'right'
+  $left = Invoke-Js $a "window.__debug.state().latest.players.find(p => p.id === $idB).guard" # 5秒たって終わったのではないことを見る
+  $gone = (Wait-Js $b $selfOff 1) -and (Wait-Js $a "!window.__debug.glowing($idB)" 1)
+  Send-Mouse $b 'mouseReleased' 640 360 'right'
+  Assert-That '復活した参加者の無敵が両方の画面に出て、移動やジャンプでは終わらない' ($shownOn -and $still)
+  Assert-That '参加者の右クリックで、無敵が両方の画面から消える' $gone "押した直後に親が持っていた残り=$left"
 
   # 動いている相手への命中(画面に映った位置を撃つ)
   Move-ToFrontSide $b 6
@@ -1395,6 +1488,10 @@ try {
   $killsA = Invoke-Js $a 'window.__killsMatch()'; $killsB = Invoke-Js $b 'window.__killsMatch()'
   Assert-That '倒した相手と倒された相手の名前が、親にも参加者にも正しく出る' ($killsA.ok -and $killsB.ok -and $killsA.text -like '*さんか を撃破*さんか に倒されました。*' -and $killsB.text -like '*おや を撃破*おや に倒されました。*') "親=$($killsA.text) 参加者=$($killsB.text)"
   if (-not (Wait-Js $a 'window.__debug.state().alive' 8)) { throw '親が復活しません' }
+  $shownOn = (Wait-Js $a $selfOn 2) -and (Wait-Js $b "window.__debug.glowing($idA)" 2)
+  Invoke-Js $a 'window.__debug.aim(0, 1.2)' | Out-Null
+  Invoke-Click $a
+  Assert-That '親の無敵も両方の画面に出て、左クリックで両方から消える' ($shownOn -and (Wait-Js $a $selfOff 1) -and (Wait-Js $b "!window.__debug.glowing($idA)" 1))
   Move-ToFrontSide $a -6
 
   # 上の命中で倒れていることがある。位置の知らせを8秒止めると切断と見なされるので、復活と移動を先に済ませる
@@ -1444,12 +1541,20 @@ try {
   Move-ToFrontSide $b 14
   Start-Sleep -Milliseconds 300
   Watch-Kills $b
+  Send-Mouse $b 'mousePressed' 640 360 'right' # 押したまま倒される
   Invoke-Js $c '__first.shoot(); 1' | Out-Null
   $firstKill = Wait-Js $b "document.querySelector('#dead').innerText.startsWith('一人目 に倒されました。')" 3
   if (-not (Wait-Js $b 'window.__debug.state().alive' 8)) { throw '参加者が復活しません' }
+  $began = Get-Date
+  $held = Invoke-Js $b "$selfOn && !window.__debug.state().scoping"
+  Send-Mouse $b 'mouseReleased' 640 360 'right'
+  Wait-Unguarded $b $idB
+  $lasted = ((Get-Date) - $began).TotalSeconds
+  Assert-That '押し続けていたボタンでは終わらず、クリックしなければ5秒で終わる' ($held -and $lasted -gt 4 -and $lasted -lt 6.5) "$([Math]::Round($lasted, 1))秒"
   Wait-Frame $b
   Assert-That '復活すると、前に倒された相手の名前が消える' ($firstKill -and (Invoke-Js $b "document.querySelector('#killer').textContent === ''"))
   Move-ToFrontSide $b 14
+  Wait-Unguarded $a $idB
   Start-Sleep -Milliseconds 300
   Invoke-Js $a $slow | Out-Null
   Start-Sleep -Milliseconds 300
@@ -1479,6 +1584,7 @@ try {
   Move-To $b 9 -18; Move-To $b 9 -3.5
   $roof = (Get-State $b).body.y
   Assert-That '参加者が階段で屋上に上がり、親の画面にも届く' ([Math]::Abs($roof - 3.3) -lt 0.01 -and (Wait-Js $a "Math.abs(window.__debug.state().shown.find(p => p.id === $idB).y - 3.3) < 0.01" 3)) "高さ=$roof"
+  Wait-Unguarded $a $idB; Wait-Unguarded $b $idA
   Set-AimAt $a $idB; Wait-Frame $a; Save-Shot $a '11-guest-on-roof'
   $from = Invoke-Js $a 'window.__debug.events.length'
   Invoke-Click $a
@@ -1551,7 +1657,7 @@ try {
     await until(() => got.length);
     const me = got.find((m) => m.type === 'welcome');
     const pose = (x) => ({ x, y: 0, z: 21, yaw: 0, pitch: 0, crouch: 0, sliding: false, life: 1 });
-    return { id: me?.id, first: got[0]?.type, link, close, pose, only: () => got.filter((m) => m.event?.only).map((m) => m.event) };
+    return { id: me?.id, first: got[0]?.type, link, close, pose, snapshots: () => got.filter((m) => m.snapshot).map((m) => m.snapshot), only: () => got.filter((m) => m.event?.only).map((m) => m.event) };
   };
   const out = { refused: [] };
   for (const version of [3, 4, 5, 6, VERSION + 'x', undefined]) { const c = await enter(version); out.refused.push(c.first); c.close(); }
@@ -1566,11 +1672,34 @@ try {
   out.moved = ids.includes(near.id) && !ids.includes(far.id);
   out.outside = user.only().length === 1 && near.only().map((e) => e.type).join() === 'scanned' && far.only().length === 0;
   for (const c of [user, near, far]) c.close();
+  // 復活後の無敵。hunter が prey を倒し、復活した prey を目の前で撃つ。無敵かどうかは親から届く状態で見る
+  const hunter = await enter(VERSION), prey = await enter(VERSION);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const latest = (c) => c.snapshots().at(-1)?.players.find((p) => p.id === prey.id);
+  const place = (c, x, life) => c.link.send({ type: 'state', ...c.pose(x), life });
+  const strike = async () => { hunter.link.send({ type: 'fire', ...hunter.pose(-21), yaw: -Math.PI / 2, pitch: Math.atan2(-0.7, 4), viewTime: 1e8, scoped: false }); await wait(300); return latest(hunter).hp; };
+  const keep = setInterval(() => { for (const c of [hunter, prey]) c.link.send({ type: 'reload', life: 0 }); }, 1000); // 黙っていると切断と見なされる
+  place(hunter, -21, 1); place(prey, -17, 1); await wait(300);
+  hunter.link.send({ type: 'fire', ...hunter.pose(-21), yaw: -Math.PI / 2, pitch: Math.atan2(-0.7, 4), viewTime: 1e8, scoped: true });
+  out.died = await until(() => latest(prey)?.alive === false);
+  hunter.link.send({ type: 'reload', life: 1 });
+  await until(() => latest(prey)?.life === 2);
+  place(prey, -17, 2); await wait(200);
+  const safe = await strike();
+  prey.link.send({ type: 'unguard', life: 1 }); await wait(200); // 前の命のクリック
+  const kept = latest(hunter).guard > 0 && latest(prey).guard > 0;
+  prey.link.send({ type: 'unguard', life: 2 }); await wait(200);
+  const ended = latest(hunter).guard === 0 && latest(prey).guard === 0;
+  const hurt = await strike();
+  clearInterval(keep);
+  out.guard = { ok: out.died && safe === 100 && kept && ended && hurt === 75, text: [out.died, safe, kept, ended, hurt].join(' ') };
+  hunter.close(); prey.close();
   return out;
 })()
 "@
   Assert-That '版が違う参加者(3・4・5・6・別の地形など)は断られる' (@($direct.refused | Where-Object { $_ -eq 'version' }).Count -eq 6) ($direct.refused -join ' ')
   Assert-That '参加者が動いた直後に使っても、使った位置から見つかる' $direct.moved
+  Assert-That '無敵の参加者は撃たれても減らず、クリックが親に届くと全員の状態が変わって当たる' $direct.guard.ok $direct.guard.text
   Assert-That '3人目の、25mの外にいる参加者には何も届かない' $direct.outside
   Send-Cdp $extra[0] 'Page.navigate' @{ url = 'about:blank' } | Out-Null
 

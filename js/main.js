@@ -368,6 +368,7 @@ if (params.has('debug')) { // 自動確認用。狙いを合わせるときと�
     },
     aim: (yaw, pitch) => { game.yaw = yaw; game.pitch = pitch; },
     forceScan: () => game.session.scan(state(game)), // 画面側の待ち時間を通さない
+    glowing: (id) => { let on = false; scene.avatars.get(id)?.traverse((o) => { on ||= Boolean(o.material?.transparent); }); return on; },
     scan: () => ({ ...game.scan, shown: scene.marks.children.length }),
   };
 }
