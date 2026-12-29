@@ -14,7 +14,7 @@ const PLAYER_FIELDS: Dictionary[String, Is] = {
 	"yaw": Is.NUMBER, "pitch": Is.NUMBER, "crouch": Is.NUMBER, "sliding": Is.FLAG, "hp": Is.COUNT, "alive": Is.FLAG,
 	"kills": Is.COUNT, "deaths": Is.COUNT, "life": Is.ID, "guard": Is.NUMBER, "respawnIn": Is.NUMBER,
 }
-## 出来事の種類ごとに必ずある欄。scan の marks は、まだ使えなかったときに null になるので別に見る
+## 出来事の種類ごとに必ずある欄。scan の marks は、まだ使えなかったときに null になる(欄そのものは必ずある)ので別に見る
 const EVENT_FIELDS: Dictionary[String, Dictionary] = {
 	"shot": {"by": Is.ID, "from": Is.POINT, "to": Is.POINT, "scoped": Is.FLAG, "bullets": Is.COUNT},
 	"hit": {"by": Is.ID, "target": Is.ID, "head": Is.FLAG, "amount": Is.COUNT, "from": Is.POINT},
@@ -255,7 +255,7 @@ static func to_event(value: Variant) -> GameEvent:
 	e.wait = _number(d, "wait")
 	e.from = _point(d.get("from"))
 	e.to = _point(d.get("to"))
-	if e.kind == GameEvent.Kind.SCAN and not d.get("marks") is Array and d.get("marks") != null:
+	if e.kind == GameEvent.Kind.SCAN and not (d.has("marks") and (d.marks == null or d.marks is Array)):
 		return null
 	e.accepted = d.get("marks") is Array
 	if e.accepted:

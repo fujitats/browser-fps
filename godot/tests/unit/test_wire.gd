@@ -83,7 +83,7 @@ func test_欄が1つでも足りないか型が違えば読まない() -> void:
 	for event: Dictionary in raw.events:
 		assert_not_null(Wire.to_event(event), event.type)
 		for bad: Dictionary in _broken(event):
-			if event.type == "scan" and bad.get("marks") == null: # null は「まだ使えなかった」という正しい返事
+			if event.type == "scan" and bad.has("marks") and bad.marks == null: # null は「まだ使えなかった」という正しい返事。欄が無いのは壊れた知らせ
 				continue
 			assert_null(Wire.to_event(bad), str(bad))
 		if event.get("marks") is Array:

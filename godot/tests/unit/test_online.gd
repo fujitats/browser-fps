@@ -265,7 +265,8 @@ func test_壊れた入室の返事では入らない() -> void:
 func test_正しい試合のようすが途絶えると_ほかの知らせが届いていても終わる() -> void:
 	for bad: Dictionary in [{"type": "new"}, {}, {"type": "event", "event": {"type": "new"}}, {"type": "snapshot"},
 			{"type": "snapshot", "snapshot": {"time": 99, "players": []}, "events": []}, {"type": "snapshot", "snapshot": _snapshot_with([1]), "events": []},
-			{"type": "snapshot", "snapshot": ONLY_ID, "events": []}, {"type": "snapshot", "snapshot": _with_id(2.5), "events": []}]:
+			{"type": "snapshot", "snapshot": ONLY_ID, "events": []}, {"type": "snapshot", "snapshot": _with_id(2.5), "events": []},
+			{"type": "snapshot", "snapshot": _snapshot_with([1, 2])}, {"type": "snapshot", "snapshot": _snapshot_with([1, 2]), "events": null}]:
 		before_each()
 		var seats: Array[Seat] = _pair()
 		var guest: Seat = seats[1]

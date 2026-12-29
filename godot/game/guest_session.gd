@@ -94,13 +94,12 @@ func _on_received(_from: int, m: Dictionary) -> void:
 	match m.get("type"):
 		"snapshot":
 			var snapshot: Snapshot = _read_with(my_id, m.get("snapshot"))
-			if snapshot == null:
+			if snapshot == null or not m.get("events") is Array: # 出来事がなくても、空の並びは必ず届く
 				return
 			_silent = 0.0
 			snapshot_ready.emit(snapshot)
-			if m.get("events") is Array:
-				for event: Variant in m.events:
-					_happen(event)
+			for event: Variant in m.events:
+				_happen(event)
 		"event":
 			_happen(m.get("event"))
 		"bye":
