@@ -112,6 +112,34 @@ func _facing(x: float, life: int, head: bool = false) -> Pose:
 	return Pose.of(body, -PI / 2.0 if x < 0.0 else PI / 2.0, 0.0 if head else atan2(-0.7, 10.0), life)
 
 
+## マップの隅から隅(約62m)でも見つける。倒れている相手と自分は入れず、使えるまでの12秒は変わらない。
+func test_サーチは_どれだけ離れていても_生きている相手全員を見つける() -> void:
+	var world: GameWorld = GameWorld.new(SeededRandom.new(1))
+	var me: Fighter = world.add("自分")
+	for i: int in 4:
+		world.add("相手%d" % i)
+	world.update(1.0 / 60.0)
+	var places: Array[Vector2] = [Vector2(-21.5, -21.5), Vector2(-19.0, -21.5), Vector2(21.5, 21.5), Vector2(21.5, -21.5), Vector2(0.0, 18.0)]
+	var i: int = 0
+	for p: Fighter in world.players.values():
+		p.x = places[i].x
+		p.y = 0.0
+		p.z = places[i].y
+		i += 1
+	var dead: Fighter = world.players.values()[4]
+	dead.alive = false
+	world.take_events()
+	var pose: Pose = _facing(0.0, me.life)
+	pose.x = me.x
+	pose.z = me.z
+	world.scan_from(me.id, pose)
+	var result: GameEvent = world.take_events()[0]
+	assert_eq(result.marks.map(func(m: GameEvent.Mark) -> Vector2: return Vector2(m.x, m.z)), [places[1], places[2], places[3]])
+	assert_eq(result.wait, 12.0)
+	world.scan_from(me.id, pose)
+	assert_false(world.take_events()[0].accepted, "続けては使えない")
+
+
 ## 覗いて全弾を撃つ。頭以外は、近くでも遠くでも、足でも、しゃがんだ相手でも、2回当てて倒れる。頭は1回で倒れる。
 func test_スコープの一発は_頭だけが一撃() -> void:
 	for far: float in [2.0, 10.0, 20.0, 34.0]:

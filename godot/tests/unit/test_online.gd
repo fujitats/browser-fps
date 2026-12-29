@@ -293,6 +293,32 @@ func test_サーチの結果は使った人だけに届く() -> void:
 	assert_eq(seats[0].kinds(GameEvent.Kind.SCANNED).size(), 1)
 
 
+func test_サーチは_25mより遠い全員を見せ_部屋の親と参加者のどちらが使っても同じ() -> void:
+	var seats: Array[Seat] = [_host(1)]
+	_run(seats, 2)
+	seats.append(_guest("一人目"))
+	seats.append(_guest("二人目"))
+	_run(seats, 10)
+	var world: GameWorld = seats[0].session._world
+	var places: Array[Vector2] = [Vector2(-20.0, -20.0), Vector2(20.0, 20.0), Vector2(20.0, -20.0)] # 互いに 40m 以上離れた隅
+	for i: int in seats.size():
+		seats[i].play.body = PlayerBody.at(places[i].x, 0.0, places[i].y)
+	_run(seats, 5)
+	for user: Seat in [seats[0], seats[1]]:
+		for seat: Seat in seats:
+			seat.events.clear()
+		var others: Array = world.players.keys().filter(func(id: int) -> bool: return id != user.session.my_id)
+		user.play.scan()
+		_run(seats, 5)
+		assert_eq(user.play.shown_marks().map(func(m: GameEvent.Mark) -> int: return m.id), others, "ボットも含む全員")
+		for mark: GameEvent.Mark in user.play.shown_marks():
+			for i: int in seats.size():
+				if seats[i].session.my_id == mark.id:
+					assert_almost_eq(Vector2(mark.x, mark.z), places[i], Vector2(0.1, 0.1), "届いた位置")
+		for seat: Seat in seats:
+			assert_eq(seat.kinds(GameEvent.Kind.SCANNED).size(), 0 if seat == user else 1, "見られた人への知らせ")
+
+
 func test_自分が受けたダメージは_混んでいても捨てさせない() -> void:
 	var seats: Array[Seat] = _pair()
 	var world: GameWorld = seats[0].session._world

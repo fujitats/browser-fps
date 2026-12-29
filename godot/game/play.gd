@@ -107,7 +107,7 @@ func shown_marks() -> Array[GameEvent.Mark]:
 ## サーチの結果を1行で。いちばん近い相手は、今の視線から見た向きと距離も伝える。
 func scan_summary(marks: Array[GameEvent.Mark]) -> String:
 	if marks.is_empty():
-		return "近くに相手はいません"
+		return "いま見つかる相手はいません"
 	var best: GameEvent.Mark = null
 	var best_far: float = INF
 	for m: GameEvent.Mark in marks:
