@@ -57,13 +57,15 @@ const movement = [
     run(`ブリンク(${n})`, [-18, 0, 0], [{ frames: 1, jump: true }, { frames: 15 }, { frames: 1, jump: true, ...how }, { frames: 150, ...how }])),
   run('細かい刻みのブリンク', [-18, 0, 0], [{ frames: 2, jump: true }, { frames: 40 }, { frames: 2, jump: true, pitch: 0.5 }, { frames: 200, pitch: 0.5 }], { rate: 144 }),
   run('階段を上って橋を渡る', [-9, 0, 12.2], [{ frames: 100, ...W }, { frames: 60, ...W, yaw: 0.2 }, { frames: 120, ...RUN, yaw: -Math.PI / 2 }]),
+  run('2階の踊り場から屋上へ上がる', [-15.75, 3.3, 3.6], [{ frames: 90, ...W }, { frames: 40, ...W, yaw: -Math.PI / 2 }]),
+  run('離れの上から屋上へ上がる', [-13.2, 3.3, -11.8], [{ frames: 90, ...W, yaw: Math.PI }]),
   run('低い通路をしゃがんで通り、出るまで立てない', [-5.5, 0, -10], [{ frames: 60, ...W, yaw: -Math.PI / 2, crouch: true }, { frames: 200, ...W, yaw: -Math.PI / 2 }]),
   run('木箱に跳び乗る', [-3, 0, 2.5], [{ frames: 1, ...W, jump: true }, { frames: 60, ...W }]),
   run('天井に当たる', [-11, 0, 0], [{ frames: 1, jump: true }, { frames: 12 }, { frames: 1, jump: true, pitch: 1.5 }, { frames: 60, pitch: 1.5 }]),
 ];
 { // でたらめな入力。場所と操作の組み合わせを広く通す
   const random = seeded(7);
-  const starts = [...SPAWNS.map(([x, z]) => [x, 0, z]), [-10, 0, 0], [-9.5, 3.3, 0], [0, 3.3, 0], [9, 0, 6.5]];
+  const starts = [...SPAWNS.map(([x, z]) => [x, 0, z]), [-10, 0, 0], [-9.5, 3.3, 0], [0, 3.3, 0], [9, 0, 6.5], [-9.5, 6.6, 2.5]];
   const rates = [60, 60, 45, 144];
   for (let n = 0; n < 48; n++) {
     let yaw = random() * 7 - 3.5;
