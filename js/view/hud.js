@@ -1,5 +1,6 @@
 // 画面の文字表示。名前は相手が決めた字なので textContent だけで出す。
 import { RULES } from '../core/rules.js';
+import { becameReady } from './ability.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -11,6 +12,7 @@ export class Hud {
     this.hurt = 0;
     this.alertLeft = { seen: 0, found: 0 };
     this.scoreKey = '';
+    this.abilities = {};
     $('feed').replaceChildren();
     $('kills').replaceChildren();
     $('killer').replaceChildren();
@@ -25,10 +27,22 @@ export class Hud {
     $(line).textContent = text;
   }
 
-  /** サーチの待ち時間と、短い知らせの残り。 */
-  scan(wait, dt) {
-    $('scan').textContent = wait > 0 ? `サーチ(E) ${wait.toFixed(1)}` : 'サーチ(E) OK';
-    $('scan').classList.toggle('waiting', wait > 0);
+  /** 能力のアイコン。id は scan か blink、now は ability.js が決めた状態。 */
+  ability(id, now) {
+    const box = $(id), before = this.abilities[id];
+    this.abilities[id] = now;
+    for (const state of ['ready', 'active', 'cooling', 'off']) box.classList.toggle(state, now.state === state);
+    if (becameReady(before, now)) {
+      box.classList.add('flash');
+      box.onanimationend = () => box.classList.remove('flash');
+    } else if (!before || now.state !== 'ready') box.classList.remove('flash');
+    box.style.setProperty('--fill', now.fill);
+    box.querySelector('.seconds').textContent = now.seconds || '';
+    box.querySelector('.use')?.classList.toggle('spent', now.uses === 0);
+  }
+
+  /** 短い知らせの残り。 */
+  tickAlerts(dt) {
     for (const line of ['seen', 'found']) {
       this.alertLeft[line] = Math.max(0, this.alertLeft[line] - dt);
       $(line).hidden = this.alertLeft[line] === 0;
@@ -66,13 +80,10 @@ export class Hud {
   flashHit(head, amount) { this.hit = 1; $('hitAmount').textContent = amount; $('hitmarker').style.color = head ? '#ff7a5c' : '#fff'; }
   flashHurt() { this.hurt = 1; }
 
-  /** aim = { scoped, blinkWait } */
-  update(me, weapon, players, dt, { scoped, blinkWait }) {
+  update(me, weapon, players, dt, { scoped }) {
     $('scope').hidden = !scoped;
     $('crosshair').hidden = scoped;
     $('scopeText').textContent = weapon.reloading ? 'リロード中…' : `全弾 ×${weapon.ammo}`;
-    $('blink').textContent = blinkWait > 0 ? `ブリンク ${blinkWait.toFixed(1)}` : 'ブリンク OK';
-    $('blink').classList.toggle('waiting', blinkWait > 0);
     $('healthValue').textContent = me.hp;
     $('healthBar').style.width = `${(me.hp / RULES.maxHp) * 100}%`;
     $('ammoValue').textContent = weapon.ammo;
