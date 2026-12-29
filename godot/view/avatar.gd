@@ -6,6 +6,8 @@ var _upper: Node3D = Node3D.new() # 胴から上。しゃがむと丸ごと下�
 var _torso: Node3D = Node3D.new() # 滑るときに反るのは胴だけ。頭は当たり判定と同じ、足元の真上に置く
 var _legs: Node3D = Node3D.new() # 付け根を軸に、しゃがむと前へ折れる
 var _head: Node3D = Node3D.new()
+var _materials: Array[StandardMaterial3D] = []
+var _guarded: bool = false
 
 
 func _init(p: Snapshot.PlayerView) -> void:
@@ -21,6 +23,8 @@ func _init(p: Snapshot.PlayerView) -> void:
 	_upper.add_child(_head)
 	add_child(_upper)
 	add_child(_legs)
+	for part: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		_materials.append(part.material_override as StandardMaterial3D)
 
 
 func show_state(p: Snapshot.PlayerView) -> void:
@@ -33,3 +37,18 @@ func show_state(p: Snapshot.PlayerView) -> void:
 	_legs.rotation.x = PI / 2.0 * p.crouch
 	_legs.scale.y = 1.3 if p.sliding else 1.0 - 0.35 * p.crouch
 	_head.rotation.x = p.pitch
+	_show_guard(p.guard > 0.0, Time.get_ticks_msec() / 1000.0)
+
+
+## 復活後の無敵。体を水色に光らせ、1秒に1回ほどの速さで透け方を変える。now は秒。
+func _show_guard(on: bool, now: float) -> void:
+	if not on and not _guarded:
+		return
+	_guarded = on
+	var wave: float = 0.5 + 0.5 * sin(now * TAU)
+	for material: StandardMaterial3D in _materials:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if on else BaseMaterial3D.TRANSPARENCY_DISABLED
+		material.albedo_color.a = 0.35 + 0.3 * wave if on else 1.0
+		material.emission_enabled = on
+		material.emission = Shapes.color(Shapes.GUARD_COLOR)
+		material.emission_energy_multiplier = 0.45 + 0.4 * wave

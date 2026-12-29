@@ -1,6 +1,6 @@
 class_name AimOverlay
 extends Control
-## 画面の中央に描くもの。照準(点か、真ん中の空いた十字)・弾の散る範囲の輪・スコープの枠・攻撃を受けたときの赤い縁。
+## 画面の中央に描くもの。照準(点か、真ん中の空いた十字)・弾の散る範囲の輪・スコープの枠・画面の縁の色(攻撃を受けたときの赤、復活後の無敵の水色)。
 
 const ARM: float = 7.0
 
@@ -10,6 +10,8 @@ var scoped: bool = false
 var spread: float = 0.0
 ## 攻撃を受けたときの赤さ。0〜1
 var hurt: float = 0.0
+## 復活後の無敵か
+var guarded: bool = false
 
 
 func _init() -> void:
@@ -18,8 +20,10 @@ func _init() -> void:
 
 func _draw() -> void:
 	var center: Vector2 = size / 2.0
+	if guarded:
+		_draw_edge(Shapes.color(Shapes.GUARD_COLOR, 0.69), 70.0)
 	if hurt > 0.0:
-		_draw_hurt()
+		_draw_edge(Color(0.87, 0.13, 0.07, hurt * 0.8), 140.0)
 	if scoped:
 		_draw_scope(center)
 	elif cross:
@@ -49,9 +53,8 @@ func _draw_scope(center: Vector2) -> void:
 	draw_line(center - Vector2(radius, 0.0), center + Vector2(radius, 0.0), hair, 1.0)
 
 
-func _draw_hurt() -> void:
-	var depth: float = 140.0
-	var edge: Color = Color(0.87, 0.13, 0.07, hurt * 0.8)
+## 画面の縁から depth の幅で、内側へ薄くなる色を塗る。
+func _draw_edge(edge: Color, depth: float) -> void:
 	var clear: Color = Color(edge, 0.0)
 	var outer: Array[Vector2] = [Vector2.ZERO, Vector2(size.x, 0.0), size, Vector2(0.0, size.y)]
 	var inner: Array[Vector2] = [Vector2(depth, depth), Vector2(size.x - depth, depth), size - Vector2(depth, depth), Vector2(depth, size.y - depth)]

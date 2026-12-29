@@ -34,6 +34,54 @@ func test_画面に出す位置の補間() -> void:
 		assert_true(same([p.x, p.y, p.z, p.yaw, p.pitch, p.crouch], row.shown, "%s 秒の表示" % row.time))
 
 
+## 1手ごとの、2人の無敵の残り・撃たれた人の体力と生死。
+func test_復活後の無敵() -> void:
+	for steps: Array in golden("guard"):
+		var world: GameWorld = GameWorld.new(SeededRandom.new(21))
+		var a: Fighter = world.add("a")
+		var b: Fighter = world.add("b")
+		for i: int in steps.size():
+			var step: Array = steps[i]
+			_guard_action(world, a, b, step[0], int(step[1]))
+			assert_true(same([world.guard_left(a), world.guard_left(b), b.hp, int(b.alive)], step.slice(2), "%d 手目の %s" % [i, step[0]]))
+
+
+func _guard_action(world: GameWorld, a: Fighter, b: Fighter, action: String, value: int) -> void:
+	match action:
+		"wait":
+			for i: int in value:
+				world.update(1.0 / 60.0)
+		"place":
+			world.move(a.id, _facing(-5.0, a.life))
+			world.move(b.id, _facing(5.0, b.life))
+			world.update(1.0 / 60.0)
+		"hit":
+			world.shoot_from(a.id, _facing(-5.0, a.life), world.time, value == 1)
+			if value == 1: # 弾を使い切るので装填する
+				world.reload(a.id, a.life)
+		"click":
+			world.drop_guard(b.id, b.life - value)
+		"shoot":
+			world.shoot_from(b.id, _facing(5.0, b.life - value), world.time, false)
+		"empty":
+			b.weapon.ammo = 0
+		"others":
+			b.weapon.ammo = 1
+			world.move(b.id, _facing(5.0, b.life))
+			world.reload(b.id, b.life)
+			world.scan_from(b.id, _facing(5.0, b.life))
+		_:
+			fail_test("知らない手です: " + action)
+
+
+## 向かい合って、10m先の胴を狙う姿勢。
+func _facing(x: float, life: int) -> Pose:
+	var body: Body = Body.new()
+	body.x = x
+	body.z = -18.0
+	return Pose.of(body, -PI / 2.0 if x < 0.0 else PI / 2.0, atan2(-0.7, 10.0), life)
+
+
 func test_試合まるごと() -> void:
 	for scene: Dictionary in golden("matches"):
 		assert_true(_replay(scene), "種 %d の試合" % int(scene.seed))
@@ -94,7 +142,7 @@ func _replay(scene: Dictionary) -> bool:
 			var row: Array = scene.samples[floori(i / 30.0)]
 			var n: int = 0
 			for p: Fighter in world.players.values():
-				if not same([p.x, p.y, p.z, p.yaw, p.pitch, p.hp, p.kills, p.deaths, p.weapon.ammo], row[n], "%s の %d フレーム目の %s" % [label, i, p.name]):
+				if not same([p.x, p.y, p.z, p.yaw, p.pitch, p.hp, p.kills, p.deaths, p.weapon.ammo, world.guard_left(p)], row[n], "%s の %d フレーム目の %s" % [label, i, p.name]):
 					return false
 				n += 1
 	assert_eq(next_event, scene.events.size(), label + " の出来事の数")

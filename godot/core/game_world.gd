@@ -72,6 +72,7 @@ func _spawn(player: Fighter) -> void:
 	player.step_offset = 0.0
 	player.hp = Rules.MAX_HP
 	player.alive = true
+	player.guard_until = time + Rules.GUARD_TIME if player.life > 0 else 0.0 # 初めての出現では無敵にしない
 	player.life += 1
 	if player.bot: # 倒される前にたどっていた道は捨てる
 		player.brain = BotBrain.new()
@@ -82,6 +83,18 @@ func _spawn(player: Fighter) -> void:
 func _current(id: int, life: int) -> Fighter:
 	var p: Fighter = players.get(id)
 	return p if p != null and p.alive and life == p.life else null
+
+
+## 復活後の無敵の残り秒。0 なら無敵ではない。
+func guard_left(player: Fighter) -> float:
+	return maxf(0.0, player.guard_until - time) if player.alive else 0.0
+
+
+## 本人がクリックしたので無敵を終える。
+func drop_guard(id: int, life: int) -> void:
+	var p: Fighter = _current(id, life)
+	if p != null:
+		p.guard_until = 0.0
 
 
 ## 人の位置・向き・姿勢を受け取る。
@@ -179,6 +192,7 @@ func _pose_at(player: Fighter, at: float) -> Pose:
 func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: bool) -> bool:
 	if not shooter.alive:
 		return false
+	shooter.guard_until = 0.0 # 無敵のまま撃てないよう、クリックの知らせがなくてもここで終える。ボットもここを通る
 	var bullets: int = shooter.weapon.try_fire(0.25, scoped)
 	if bullets == 0:
 		return false
@@ -210,6 +224,8 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 
 
 func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int) -> void:
+	if guard_left(victim) > 0.0:
+		return
 	victim.hp = maxi(0, victim.hp - amount)
 	var hit: GameEvent = GameEvent.new(GameEvent.Kind.HIT)
 	hit.by = shooter.id
@@ -277,6 +293,7 @@ func snapshot() -> Snapshot:
 		v.kills = p.kills
 		v.deaths = p.deaths
 		v.life = p.life
+		v.guard = guard_left(p)
 		v.respawn_in = 0.0 if p.alive else maxf(0.0, p.respawn_at - time)
 		s.players.append(v)
 	return s

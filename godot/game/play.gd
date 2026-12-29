@@ -21,6 +21,8 @@ var pitch: float = 0.0
 var life: int = 0
 var hp: int = Rules.MAX_HP
 var alive: bool = false
+## 復活後の無敵か。決めるのは判定する側で、ここは届いた状態の写し
+var guarded: bool = false
 ## サーチの待ち時間、表示の残り、見つけた位置
 var scan_wait: float = 0.0
 var scan_left: float = 0.0
@@ -66,6 +68,12 @@ func reload() -> void:
 	if alive and weapon.start_reload():
 		session.reload(life)
 		reload_started.emit()
+
+
+## 左右どちらかのボタンを押したとき。復活後の無敵はここで終わる。
+func click() -> void:
+	if guarded:
+		session.unguard(life)
 
 
 ## 使えるかどうかは判定する側が決める。表示も待ち時間も、その答えが届いてから始める。
@@ -142,10 +150,14 @@ func _on_snapshot(snapshot: Snapshot) -> void:
 		life = me.life
 		weapon.refill()
 		scan_left = 0.0
+		# 倒される前から押していたボタンでは撃たず、覗かない。押し直したクリックで無敵が終わる
+		controls.firing = false
+		controls.scoping = false
 	elif me.hp < hp:
 		hurt.emit()
 	hp = me.hp
 	alive = me.alive
+	guarded = me.guard > 0.0
 
 
 func _on_event(event: GameEvent) -> void:

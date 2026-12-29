@@ -181,6 +181,35 @@ for (let i = 0; i < 90; i++) {
     view: buffer.viewTime(at), shown: [shown.x, shown.y, shown.z, shown.yaw, shown.pitch, shown.crouch] });
 }
 
+// ---- 復活後の無敵 ----
+/** a が b を倒し、復活した b と決まった手順でやり取りする。1手ごとに [手, 引数, 2人の無敵の残り, b の体力, b が生きているか] を残す。 */
+function guardScene(script) {
+  const world = new World({ random: seeded(21) }), a = world.add('a'), b = world.add('b');
+  const pose = (p, x, life = p.life) => ({ x, y: 0, z: -18, yaw: x < 0 ? -Math.PI / 2 : Math.PI / 2, pitch: Math.atan2(-0.7, 10), crouch: 0, sliding: false, stepOffset: 0, life });
+  const shoot = (p, x, life, scoped) => world.shootFrom(p.id, { ...pose(p, x, life), viewTime: world.time, scoped });
+  const actions = {
+    wait: (frames) => { for (let i = 0; i < frames; i++) world.update(1 / 60); },
+    place: () => { world.move(a.id, pose(a, -5)); world.move(b.id, pose(b, 5)); world.update(1 / 60); }, // 向かい合わせに置く
+    hit: (scoped) => { shoot(a, -5, a.life, Boolean(scoped)); if (scoped) world.reload(a.id, a.life); }, // 弾を使い切るので装填する
+    click: (back) => world.dropGuard(b.id, b.life - back), // back = 1 なら、倒される前の命の知らせ
+    shoot: (back) => shoot(b, 5, b.life - back, false),
+    empty: () => { b.weapon.ammo = 0; },
+    others: () => { b.weapon.ammo = 1; world.move(b.id, pose(b, 5)); world.reload(b.id, b.life); world.scanFrom(b.id, pose(b, 5)); },
+  };
+  return script.map(([name, value = 0]) => {
+    actions[name](value);
+    return [name, value, world.guardLeft(a), world.guardLeft(b), b.hp, b.alive ? 1 : 0];
+  });
+}
+const REVIVE = [['place'], ['hit', 1], ['wait', 182], ['place']]; // 倒されて、復活したところまで
+const guard = [
+  [...REVIVE, ['hit'], ['others'], ['wait', 285], ['hit'], ['wait', 20], ['hit']], // 5秒の直前は当たらず、過ぎると当たる
+  [...REVIVE, ['click', 1], ['hit'], ['wait', 15], ['click'], ['hit']],
+  [...REVIVE, ['shoot', 1], ['hit'], ['wait', 15], ['shoot'], ['hit']],
+  [...REVIVE, ['hit'], ['empty'], ['wait', 15], ['shoot'], ['hit']], // 弾がなくて撃てなくても終わる
+].map(guardScene);
+for (const steps of guard) if (!steps.some((s) => s[0] === 'hit' && s[3] > 0 && s[4] === RULES.maxHp) || steps.at(-1)[4] >= RULES.maxHp) throw new Error('無敵の記録に、当たらない所と当たる所の両方がありません。guardScene() の手順を直してください。');
+
 // ---- 試合まるごと ----
 /** 人は決まった操作をし、ボットは同じ乱数の列で考える。全部の判断・命中・得点・復活が同じになるはず。 */
 function match(seed, bots, seconds, roof = false) { // roof: 人は屋上に立ったまま。ボットが階段を上って追ってくる
@@ -220,7 +249,7 @@ function match(seed, bots, seconds, roof = false) { // roof: 人は屋上に立�
       else if (e.type === 'scan') events.push([...base, e.only, e.wait, e.marks ? e.marks.length : -1, ...(e.marks ?? []).flatMap((m) => [m.id, m.life, m.x, m.y, m.z, m.crouch])]);
       else events.push([...base, e.only]);
     }
-    if (i % 30 === 29) samples.push([...world.players.values()].map((p) => [p.x, p.y, p.z, p.yaw, p.pitch, p.hp, p.kills, p.deaths, p.weapon.ammo]));
+    if (i % 30 === 29) samples.push([...world.players.values()].map((p) => [p.x, p.y, p.z, p.yaw, p.pitch, p.hp, p.kills, p.deaths, p.weapon.ammo, world.guardLeft(p)]));
   }
   return { seed, bots, roof, steps, events, samples, frames: seconds * 60 };
 }
@@ -236,7 +265,7 @@ const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 
 const golden = {
   rules: RULES, body: BODY, scan: SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
   boxes: BOXES.map((b) => [...b.min, ...b.max, b.color]),
-  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, killLog: await killLog(), paths, interpolation, matches,
+  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, killLog: await killLog(), paths, interpolation, guard, matches,
 };
 const folder = new URL('../godot/tests/golden/', import.meta.url);
 mkdirSync(folder, { recursive: true });
