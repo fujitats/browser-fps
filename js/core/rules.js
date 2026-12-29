@@ -11,6 +11,7 @@ export const RULES = Object.freeze({
   fireInterval: 0.18,
   reloadTime: 1.4,
   respawnDelay: 3,
+  guardTime: 5, // 復活してから無敵でいられる秒。左右どちらかのクリックか、撃った時点で先に終わる
   maxHumans: 6,
   soloBots: 3,
   roomBots: 2,

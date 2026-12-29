@@ -34,6 +34,8 @@ export function parseGuestMessage(m) {
     }
     case 'reload':
       return Number.isInteger(m.life) ? { type: 'reload', life: m.life } : null;
+    case 'unguard':
+      return Number.isInteger(m.life) ? { type: 'unguard', life: m.life } : null;
     case 'scan': {
       const pose = parsePose(m);
       return pose && { type: 'scan', ...pose };
@@ -51,4 +53,4 @@ export function versionOf(protocol, features, boxes) {
 }
 
 // 部屋に入るときに比べる版。通信の形を変えたら、PROTOCOL を上げるか、ここに名前を足す。地形の違いは自動で分かる
-export const VERSION = versionOf(PROTOCOL, ['scan', 'hitfrom'], BOXES);
+export const VERSION = versionOf(PROTOCOL, ['scan', 'hitfrom', 'guard'], BOXES);

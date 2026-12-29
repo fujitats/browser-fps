@@ -27,6 +27,8 @@ var _health: Label = _text(30)
 var _health_bar: ProgressBar = ProgressBar.new()
 var _ammo: Label = _text(30)
 var _scope_text: Label = _text(16, READY_COLOR)
+## 復活後の無敵の残り秒
+var _guard: Label = _text(14, READY_COLOR)
 var _dead: Label = _text(26)
 var _killer: String = ""
 ## 誰が誰を倒したかの記録
@@ -46,6 +48,7 @@ func _init() -> void:
 	_place(_seen, Vector4(0, 0.27, 1, 0.27), Vector4(0, 0, 0, 26))
 	_place(_found, Vector4(0, 0.27, 1, 0.27), Vector4(0, 26, 0, 52))
 	_place(_scope_text, Vector4(0, SCOPE_TEXT_TOP, 1, SCOPE_TEXT_TOP), Vector4.ZERO)
+	_place(_guard, Vector4(0, 0.5, 1, 0.5), Vector4(0, 22, 0, 44)) # 照準の少し下。上は、低い窓でサーチの知らせに重なる
 	_place(_dead, Vector4(0, 0.4, 1, 0.4), Vector4(0, 0, 0, 40))
 	_place(_scan, Vector4(1, 1, 1, 1), Vector4(-224, -134, -24, -112), HORIZONTAL_ALIGNMENT_RIGHT)
 	_place(_blink, Vector4(1, 1, 1, 1), Vector4(-224, -110, -24, -88), HORIZONTAL_ALIGNMENT_RIGHT)
@@ -195,9 +198,12 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	aim.scoped = play.alive and play.controls.scoping
 	aim.spread = spread
 	aim.hurt = maxf(0.0, aim.hurt - dt * 2.0)
+	aim.guarded = me.guard > 0.0
 	aim.queue_redraw()
 	_scope_text.visible = aim.scoped
 	_scope_text.text = "リロード中…" if play.weapon.reloading else "全弾 ×%d" % play.weapon.ammo
+	_guard.visible = me.guard > 0.0
+	_guard.text = "無敵 %d" % ceili(me.guard)
 	_dead.visible = not me.alive
 	if me.alive:
 		_killer = "" # 次に倒されたとき、前の相手の名前を出さない
