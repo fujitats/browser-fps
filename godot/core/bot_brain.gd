@@ -9,7 +9,8 @@ const KEEP_SECONDS: float = 0.4
 const SIGHT_RANGE: float = 35.0
 const AIM_ERROR: float = 0.07
 
-var _bot: Fighter
+## 動かしている体。think の間だけ持つ(互いに持ち合うと、試合を終えてもメモリに残る)
+var _bot: Fighter = null
 
 var _seen: float = 0.0
 ## 途切れずに見えている時間
@@ -46,12 +47,12 @@ var _found_dist: float = 0.0
 var _found_aim_y: float = 0.0
 
 
-func _init(bot: Fighter) -> void:
-	_bot = bot
+func _init() -> void:
 	Nav.prepare()
 
 
-func think(world: GameWorld, dt: float) -> void:
+func think(world: GameWorld, bot: Fighter, dt: float) -> void:
+	_bot = bot
 	_vx = 0.0
 	_vz = 0.0
 	_jump = false
@@ -66,6 +67,8 @@ func think(world: GameWorld, dt: float) -> void:
 	else:
 		_search(world.random, dt)
 	_blocked = BodyPhysics.step_body(_bot, _vx, _vz, _jump, dt) != BodyPhysics.HIT_NONE
+	_bot = null
+	_found = null
 
 
 ## 見える相手のうち、いちばん近い人を探す。

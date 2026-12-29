@@ -74,7 +74,7 @@ func _spawn(player: Fighter) -> void:
 	player.alive = true
 	player.life += 1
 	if player.bot: # 倒される前にたどっていた道は捨てる
-		player.brain = BotBrain.new(player)
+		player.brain = BotBrain.new()
 	player.weapon.refill()
 
 
@@ -239,7 +239,7 @@ func update(dt: float) -> void:
 			if time >= p.respawn_at:
 				_spawn(p)
 		elif p.bot:
-			p.brain.think(self, dt)
+			p.brain.think(self, p, dt)
 	var frame: PastFrame = PastFrame.new()
 	frame.time = time
 	for p: Fighter in players.values():

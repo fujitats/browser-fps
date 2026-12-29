@@ -34,9 +34,10 @@ func _run(frames: int) -> void:
 		_main.play.tick(DT, _time)
 
 
-func _key(code: Key, pressed: bool = true) -> void:
+func _key(code: Key, pressed: bool = true, location: KeyLocation = KEY_LOCATION_UNSPECIFIED) -> void:
 	var event: InputEventKey = InputEventKey.new()
 	event.physical_keycode = code
+	event.location = location
 	event.pressed = pressed
 	_main._input(event)
 
@@ -61,6 +62,29 @@ func test_歩く_走る_滑る() -> void:
 	_key(KEY_C)
 	_run(2)
 	assert_true(body.sliding)
+
+
+func test_同じ操作のキーは_片方を離しても続く() -> void:
+	var controls: Controls = _main.play.controls
+	_key(KEY_C)
+	_key(KEY_CTRL)
+	_key(KEY_CTRL, false)
+	assert_true(controls.crouch)
+	_key(KEY_C, false)
+	assert_false(controls.crouch)
+	_key(KEY_SHIFT, true, KEY_LOCATION_LEFT)
+	_key(KEY_SHIFT, true, KEY_LOCATION_RIGHT)
+	_key(KEY_SHIFT, false, KEY_LOCATION_LEFT)
+	assert_true(controls.sprint)
+	_key(KEY_SHIFT, false, KEY_LOCATION_RIGHT)
+	assert_false(controls.sprint)
+
+
+func test_視点は真上と真下の手前で止まる() -> void:
+	_main.play.look(0.5, 9.0)
+	assert_eq(_main.play.pitch, Play.PITCH_LIMIT)
+	_main.play.look(0.0, -9.0)
+	assert_eq(_main.play.pitch, -Play.PITCH_LIMIT)
 
 
 func test_跳んでブリンク() -> void:

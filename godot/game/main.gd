@@ -12,13 +12,16 @@ var hud: Hud = Hud.new()
 var menu: Menu = Menu.new()
 var sounds: Sounds = Sounds.new()
 var _settings: Settings
+## 今押されているキー。左右の Shift のように同じ操作のキーが複数あるので、1つずつ覚える
+var _held: Dictionary[int, Key] = {}
 ## マウスが一度でも固定されたか。固定が外れたら(Esc など)一時停止にする
 var _was_captured: bool = false
 
 
 func _ready() -> void:
 	# 画素の細かい画面でも文字が小さくならないようにする
-	get_window().content_scale_factor = maxf(1.0, DisplayServer.screen_get_scale())
+	_fit_scale()
+	get_window().size_changed.connect(_fit_scale)
 	_settings = Settings.read()
 	add_child(arena)
 	var layer: CanvasLayer = CanvasLayer.new()
@@ -34,6 +37,12 @@ func _ready() -> void:
 	menu.reticle_pressed.connect(_toggle_reticle)
 	menu.fullscreen_pressed.connect(_toggle_fullscreen)
 	_show_reticle()
+
+
+func _fit_scale() -> void:
+	var scale: float = maxf(1.0, DisplayServer.screen_get_scale())
+	if get_window().content_scale_factor != scale:
+		get_window().content_scale_factor = scale
 
 
 func start() -> void:
@@ -65,13 +74,14 @@ func resume() -> void:
 
 func pause() -> void:
 	paused = true
-	play.controls.release_all()
+	_release_all()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	menu.show_pause()
 
 
 func leave() -> void:
 	play = null
+	_held.clear()
 	paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	arena.clear()
@@ -82,7 +92,12 @@ func leave() -> void:
 
 func _notification(what: int) -> void:
 	if play != null and (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT):
-		play.controls.release_all() # 離したことが届かないので、押されたままにしない
+		_release_all() # 離したことが届かないので、押されたままにしない
+
+
+func _release_all() -> void:
+	_held.clear()
+	play.controls.release_all()
 
 
 func _input(event: InputEvent) -> void:
@@ -100,28 +115,28 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_key(event: InputEventKey) -> void:
+	var id: int = event.physical_keycode * 4 + event.location # 左右を分ける
+	if event.pressed:
+		_held[id] = event.physical_keycode
+	else:
+		_held.erase(id)
+	var held: Array[Key] = _held.values()
 	var controls: Controls = play.controls
-	var pressed: bool = event.pressed
+	controls.forward = held.has(KEY_W)
+	controls.back = held.has(KEY_S)
+	controls.left = held.has(KEY_A)
+	controls.right = held.has(KEY_D)
+	controls.jump = held.has(KEY_SPACE)
+	controls.sprint = held.has(KEY_SHIFT)
+	controls.crouch = held.has(KEY_C) or held.has(KEY_CTRL)
+	if not event.pressed or event.echo:
+		return
 	match event.physical_keycode:
-		KEY_W:
-			controls.forward = pressed
-		KEY_S:
-			controls.back = pressed
-		KEY_A:
-			controls.left = pressed
-		KEY_D:
-			controls.right = pressed
-		KEY_SPACE:
-			controls.jump = pressed
-		KEY_SHIFT:
-			controls.sprint = pressed
-		KEY_C, KEY_CTRL:
-			controls.crouch = pressed
-		KEY_R when pressed and not event.echo:
+		KEY_R:
 			play.reload()
-		KEY_E when pressed and not event.echo:
+		KEY_E:
 			play.scan()
-		KEY_ESCAPE when pressed:
+		KEY_ESCAPE:
 			pause()
 
 

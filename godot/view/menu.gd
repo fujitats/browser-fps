@@ -47,7 +47,7 @@ func _init() -> void:
 	name_label.text = "名前"
 	_title = _panel("ブロックアリーナ", [_row([name_label, _name]), _start, _status, _options(), _help(TITLE_HELP)])
 	var note: Label = Label.new()
-	note.text = "対戦は止まりません。"
+	note.text = "対戦は止まりません(ブラウザのタブを裏に回している間は止まります)。"
 	_pause = _panel("一時停止", [note, _button("ゲームに戻る", resume_pressed), _options(), _help(PAUSE_HELP), _button("退出してタイトルへ", leave_pressed)])
 	show_title()
 

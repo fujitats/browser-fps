@@ -35,6 +35,7 @@ theme/custom_font="res://assets/MPLUS1p-Regular.ttf"
 [physics]
 
 common/physics_ticks_per_second=60
+common/max_physics_steps_per_frame=30
 
 [rendering]
 
