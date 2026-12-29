@@ -1,8 +1,8 @@
 ﻿# 開発用の通し確認。Edge を画面なしで起動し、キーとマウスの入力を送って確かめる。
-# 何も付けないと、独立した7組(basic / height / move / solo / online / room / relay)を同時に走らせる。-Part で1組だけにできる。
+# 何も付けないと、独立した8組(basic / height / move / sound / solo / online / room / relay)を同時に走らせる。-Part で1組だけにできる。
 # 使い方: powershell -ExecutionPolicy Bypass -File tools\check.ps1
 # オンラインの確認には、インターネットと PeerJS の公開サーバーが要る。
-param([ValidateSet('all', 'basic', 'height', 'move', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'))
+param([ValidateSet('all', 'basic', 'height', 'move', 'sound', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'))
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -11,7 +11,7 @@ New-Item -ItemType Directory -Force $Shots | Out-Null
 
 if ($Part -eq 'all') {
   $n = 0
-  $jobs = foreach ($name in 'basic', 'height', 'move', 'solo', 'online', 'room', 'relay') {
+  $jobs = foreach ($name in 'basic', 'height', 'move', 'sound', 'solo', 'online', 'room', 'relay') {
     $n++
     $log = Join-Path $Shots "$name.log"
     $p = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Part $name -Port $($Port + $n) -Shots `"$Shots`""
@@ -26,7 +26,7 @@ if ($Part -eq 'all') {
     Get-Content $job.log, "$($job.log).err" | ForEach-Object { Write-Host $_ }
   }
   if ($failed) { Write-Host "失敗した組: $($failed -join ', ')"; exit 1 }
-  Write-Host "7組すべて成功 / 画面の写し: $Shots"
+  Write-Host "8組すべて成功 / 画面の写し: $Shots"
   exit 0
 }
 
@@ -1172,6 +1172,260 @@ try {
   Assert-That '選んだ照準は開き直しても残り、保存できなくても切り替えられる' ($kept -eq 'cross,cross,照準:十字,照準:十字' -and $back -eq 'dot,cross,照準:点,照準:点') "$kept -> $back"
 
   }
+  if ($Part -eq 'sound') {
+  Write-Host '--- 音の作り方(画面の外で書き出して測る) ---'
+  Open-Game $a '?debug=1&bots=0'
+  $made = Invoke-Js $a @'
+(async () => {
+  const { Mixer } = await import('./js/view/mixer.js'), { recipes } = await import('./js/view/audio.js');
+  const RATE = 44100;
+  // 音を1つ書き出し、左右の大きさと、中心の高さの目安(ゼロを横切る回数)を測る
+  const render = async (name, options, ear = [0, 0, 0], yaw = 0) => {
+    const context = new OfflineAudioContext(2, RATE * 2, RATE), mixer = new Mixer(context);
+    mixer.listen(ear, yaw);
+    recipes[name](mixer, options);
+    const buffer = await context.startRendering(), [l, r] = [buffer.getChannelData(0), buffer.getChannelData(1)];
+    let peak = 0, left = 0, right = 0, cross = 0, bad = false;
+    for (let i = 0; i < l.length; i++) {
+      peak = Math.max(peak, Math.abs(l[i]), Math.abs(r[i])); left += l[i] ** 2; right += r[i] ** 2;
+      if (!Number.isFinite(l[i])) bad = true;
+      if (i && l[i] * l[i - 1] < 0) cross += l[i] ** 2 > 1e-8 ? 1 : 0;
+    }
+    return { peak, left: Math.sqrt(left), right: Math.sqrt(right), cross, bad, tail: Math.max(...l.slice(-2000).map(Math.abs)) };
+  };
+  const out = { peaks: {}, wrong: [] };
+  for (const name of Object.keys(recipes)) {
+    const m = await render(name);
+    out.peaks[name] = Number(m.peak.toFixed(3));
+    if (m.bad || m.peak < 0.015 || m.peak > 0.95 || m.tail > 0.01) out.wrong.push(name);
+  }
+  const side = { shot: 8, stepSprint: 4, blink: 6, impactWall: 5, slide: 4 };
+  out.side = [];
+  for (const [name, d] of Object.entries(side)) {
+    const right = await render(name, { at: [d, 0, 0] }), left = await render(name, { at: [-d, 0, 0] }), turned = await render(name, { at: [d, 0, 0] }, [0, 0, 0], Math.PI);
+    if (right.right < right.left * 1.5 || left.left < left.right * 1.5 || turned.left < turned.right * 1.5) out.side.push(name);
+  }
+  const level = async (name, d) => { const m = await render(name, { at: [0, 0, -d] }); return m.left + m.right; };
+  out.far = [await level('shot', 5), await level('shot', 15), await level('shot', 40), await level('stepWalk', 3), await level('stepWalk', 12), await level('stepWalk', 30)].map((v) => Number(v.toFixed(3)));
+  // 足音。届く距離の差、上下の階、間の壁、床の材質
+  const ground = { at: [0, 0, -4] }, rms = (m) => m.left + m.right;
+  out.steps = Object.fromEntries(await Promise.all(['stepCrouch', 'stepWalk', 'stepSprint'].map(async (name) => [name,
+    await Promise.all([4, 10, 20, 30].map(async (d) => Number((await level(name, d)).toFixed(4))))])));
+  out.soft = [await level('land', 20), rms(await render('land', { at: [0, 0, -20], strength: 0.1 })), rms(await render('land', { at: [0, 0, -20], strength: 1 }))].map((v) => Number(v.toFixed(4)));
+  // 高さの目安は、ゼロを横切る回数ではなく、低い成分(150Hz 以下)の割合で測る。ゆらぎを除くため、乱数を固定する
+  const low = async (options) => {
+    const context = new OfflineAudioContext(2, RATE, RATE), mixer = new Mixer(context, { random: (() => { let n = 1; return () => (n = (n * 16807) % 2147483647) / 2147483647; })() });
+    recipes.stepWalk(mixer, { ...ground, ...options });
+    const x = (await context.startRendering()).getChannelData(0); let y = 0, all = 0, bass = 0;
+    for (const s of x) { y += (s - y) * (1 - Math.exp(-2 * Math.PI * 150 / RATE)); all += s * s; bass += y * y; }
+    return { bass: bass / all, power: Math.sqrt(all) };
+  };
+  const [same, up, down, wall, block, deck] = [await low({}), await low({ level: 1 }), await low({ level: -1 }), await low({ blocked: true }), await low({ floor: 'block' }), await low({ floor: 'deck' })];
+  out.storey = [down.bass, same.bass, up.bass].map((v) => Number(v.toFixed(3)));
+  out.wallPower = [wall.power, same.power].map((v) => Number(v.toFixed(3)));
+  out.floors = [block.bass, same.bass, deck.bass].map((v) => Number(v.toFixed(3)));
+  out.vary = new Set(await Promise.all([1, 2, 3, 4].map(async () => (await render('shot')).peak.toFixed(5)))).size;
+  // 上限。大事な音は残り、弱い音は断られ、鳴り終わるか消した音は残らない
+  const context = new OfflineAudioContext(2, RATE * 2, RATE), mixer = new Mixer(context), at = [2, 0, 0];
+  for (let i = 0; i < 100; i++) recipes.stepWalk(mixer, { at });
+  out.cap = [mixer.voices.size];
+  for (let i = 0; i < 24; i++) recipes.shot(mixer);
+  out.cap.push(mixer.voices.size, [...mixer.voices].filter((v) => v.priority === 2).length);
+  out.refused = recipes.stepWalk(mixer, { at }) === null;
+  const kept = [...mixer.voices];
+  await context.startRendering();
+  await new Promise((r) => setTimeout(r, 200));
+  out.left = [mixer.voices.size, kept.filter((v) => !v.done).length];
+  // 入れ替えで消えかけている音も数える。返ってきた音を全部持っておき、片付いていないものを直接数える
+  const crowd = new Mixer(new OfflineAudioContext(2, RATE, RATE)), asked = [], open = () => asked.filter((v) => !v.done).length;
+  let most = 0;
+  for (let i = 0; i < 300; i++) { asked.push(recipes.shot(crowd)); most = Math.max(most, open()); }
+  await new Promise((r) => setTimeout(r, 100)); // 消えかけの音は、鳴り終わるのを待たずに片付く
+  const faded = open();
+  for (const v of asked) v.stop();
+  await new Promise((r) => setTimeout(r, 200));
+  // 上限を小さくしても、例外にならず、上限まで鳴らして入れ替える
+  out.small = [1, 2, 4, 5].map((maxVoices) => {
+    const few = new Mixer(new OfflineAudioContext(2, RATE, RATE), { maxVoices }), held = [];
+    let peak = 0;
+    try {
+      for (let i = 0; i < 20; i++) { held.push(recipes.shot(few)); peak = Math.max(peak, held.filter((v) => !v.done).length); }
+      return `${maxVoices}:${peak}${held.at(-1).stopping ? ' 新しい音が鳴らない' : ''}`;
+    } catch (e) { return `${maxVoices}:${e.name}`; }
+  }).join(' ');
+  out.crowd = [most, faded < most, open(), crowd.voices.size].join(' ');
+  return out;
+})()
+'@
+  Write-Host "  最大の振れ: $($made.peaks | ConvertTo-Json -Compress)"
+  Assert-That 'どの音も鳴り、音割れせず、鳴り終わる' ($made.wrong.Count -eq 0) ($made.wrong -join ' ')
+  Assert-That '相手の音は、鳴った側から大きく聞こえ、振り向くと左右が入れ替わる' ($made.side.Count -eq 0) ($made.side -join ' ')
+  $f = $made.far
+  Assert-That '遠い音ほど小さく、足音は遠くでは鳴らない' ($f[0] -gt $f[1] * 1.3 -and $f[1] -gt $f[2] * 1.3 -and $f[2] -gt 0 -and $f[3] -gt $f[4] * 1.5 -and $f[4] -gt 0 -and $f[5] -eq 0) ($f -join ' ')
+  $st = $made.steps; $text = $st | ConvertTo-Json -Compress
+  Assert-That 'しゃがみ歩きは10mで聞こえず、歩きは20mで聞こえず、ダッシュは20mでも聞こえて30mで消える' ($st.stepCrouch[0] -gt 0 -and $st.stepCrouch[1] -eq 0 -and $st.stepWalk[1] -gt 0 -and $st.stepWalk[2] -eq 0 -and $st.stepSprint[2] -gt 0 -and $st.stepSprint[3] -eq 0) "4/10/20/30m=$text"
+  Assert-That '同じ距離なら、しゃがみ・歩き・ダッシュの順に大きい' ($st.stepWalk[0] -gt $st.stepCrouch[0] * 3 -and $st.stepSprint[0] -gt $st.stepWalk[0] * 1.3)
+  Assert-That '着地は、高い所から落ちたほど大きく遠くまで聞こえる' ($made.soft[1] -eq 0 -and $made.soft[0] -gt 0 -and $made.soft[2] -gt $made.soft[0] * 1.5) "20m先で 普通=$($made.soft[0]) 弱=$($made.soft[1]) 強=$($made.soft[2])"
+  Assert-That '上の階の足音は低く響き、下の階の足音は軽くなる' ($made.storey[0] -lt $made.storey[1] - 0.05 -and $made.storey[2] -gt $made.storey[1] + 0.05) "低い成分の割合: 下=$($made.storey[0]) 同じ階=$($made.storey[1]) 上=$($made.storey[2])"
+  Assert-That '壁や床の向こうの足音は小さくなる' ($made.wallPower[0] -lt $made.wallPower[1] * 0.8) ($made.wallPower -join ' ')
+  Assert-That '床の材質で足音が変わる' ([Math]::Abs($made.floors[0] - $made.floors[1]) -gt 0.03 -and [Math]::Abs($made.floors[2] - $made.floors[1]) -gt 0.03) "低い成分の割合: 箱=$($made.floors[0]) 地面=$($made.floors[1]) 板=$($made.floors[2])"
+  Assert-That '同じ音でも、毎回少しずつ違う' ($made.vary -ge 3)
+  Assert-That '同時に鳴る数は24までで、自分の音を優先する' (($made.cap -join ',') -eq '24,24,24' -and $made.refused) ($made.cap -join ',')
+  Assert-That '300音を続けて求めても、消えかけの音を含めて24までで、止めれば全部片付く' ($made.crowd -eq '24 True 0 0') $made.crowd
+  Assert-That '上限を1〜5にしても、例外にならず上限を守る' ($made.small -eq '1:1 2:2 4:4 5:5') $made.small
+  Assert-That '鳴り終わった音は片付く' (($made.left -join ',') -eq '0,0') ($made.left -join ',')
+
+  Write-Host '--- 音のきっかけ ---'
+  # 本物の音を鳴らしながら、名前と渡した値を記録する
+  $listen = "(async () => { const { sounds } = await import('./js/view/audio.js'); window.__heard = []; window.__played = {}; for (const k of Object.keys(sounds)) { const play = sounds[k]; sounds[k] = (o) => { const v = play(o); window.__heard.push(k); if (v) window.__played[k] = (window.__played[k] ?? 0) + 1; return v; }; } return 1; })()"
+  $heard = "window.__heard.join(' ')"
+  function Reset-Heard { Invoke-Js $a 'window.__heard.length = 0; 1' | Out-Null }
+  function Test-Heard([string]$name) { Wait-Js $a "window.__heard.includes('$name')" 3 }
+  Invoke-Js $a $listen | Out-Null
+  $synthetic = Invoke-Js $a @'
+(async () => {
+  const { Soundscape } = await import('./js/view/soundscape.js'), { sounds } = await import('./js/view/audio.js');
+  const calls = [], real = { ...sounds };
+  for (const k of Object.keys(sounds)) sounds[k] = (o) => { calls.push([k, o]); return { move() {}, stop() { calls.push(['stop:' + k]); } }; };
+  const names = () => calls.splice(0).map(([k]) => k).join(' '), out = {};
+  try {
+    const s = new Soundscape(), shot = (by, to = [0, 1, -9]) => ({ type: 'shot', by, from: [0, 1, 0], to, scoped: false });
+    const play = async (...events) => { events.forEach((e) => s.event(e, 1)); await null; await null; return names(); };
+    out.wall = await play(shot(1));
+    out.body = await play(shot(1), { type: 'hit', by: 1, target: 2, head: false });
+    out.head = await play(shot(1), { type: 'hit', by: 1, target: 2, head: true }, { type: 'kill', by: 1, target: 2 });
+    out.sky = await play(shot(1, [0, 101, 0]));
+    out.taken = await play(shot(2), { type: 'hit', by: 2, target: 1, head: true });
+    out.batch = await play(shot(3), { type: 'hit', by: 3, target: 2, head: false }, shot(3));
+    out.scan = await play({ type: 'scan', marks: [] }, { type: 'scan', marks: null }, { type: 'scanned' });
+    for (let i = 0; i < 4; i++) s.event(shot(5), 1);
+    out.heat = calls.filter(([k]) => k === 'shot').map(([, o]) => o.heat).join(' ');
+    await null; await null; names();
+    // 自分: 撃たれる、倒される、復活する
+    const body = { x: 0, y: 0, z: 0, vy: 0, onGround: true, crouch: 0, sliding: false, blinkWait: 0 }, status = { life: 1, alive: true, hp: 100, scoping: false, scanWait: 0 };
+    const own = (b, st) => { s.own({ ...body, ...b }, { ...status, ...st }, 1 / 60); return names(); };
+    out.own = [own(), own({}, { hp: 75 }), own({}, { hp: 0, alive: false }), own({}, { hp: 0, alive: false }), own({}, { life: 2 })].join('|');
+    // 相手: 歩く、走る、跳ぶ、着地する、滑る、ブリンク
+    let t = 0; const p = { id: 2, alive: true, life: 1, x: -20, y: 0, z: -20, crouch: 0, sliding: false };
+    const go = (seconds, vx, more = () => {}) => { for (let i = 0; i < seconds * 60; i++) { t += 1 / 60; p.x += vx / 60; more(i / 60); s.others([{ ...p }], 1, t); } const at = calls.every(([k, o]) => k.startsWith('stop') || Array.isArray(o?.at)); return (at ? '' : '位置なし ') + names(); };
+    go(0.1, 0);
+    out.walk = go(1, 6); out.sprint = go(1, 9); out.creep = go(1, 3, () => { p.crouch = 1; }); p.crouch = 0; go(0.1, 0);
+    out.still = go(1, 0);
+    out.jump = go(0.8, 0, (s) => { p.y = Math.max(0, 7 * s - 10 * s * s); });
+    out.slide = go(0.5, 9, () => { p.sliding = true; p.crouch = 1; }) + '|' + go(0.05, 3, () => { p.sliding = false; });
+    p.crouch = 0; p.y = 8; go(0.1, 0);
+    out.drop = go(1, 0, (s) => { p.y = Math.max(0, 8 - 10 * s * s); }); // 8m 落ちる。速くてもブリンクとは取り違えない
+    out.blink = go(0.15, -24);
+    // 相手のいる場所と自分の位置から、階・壁・床を読む。床は、今のマップから条件に合う箱を探して使う
+    const { BOXES } = await import('./js/core/map.js'), { footing } = await import('./js/view/footing.js');
+    const top = (b) => ({ x: (b.min[0] + b.max[0]) / 2, y: b.max[1], z: (b.min[2] + b.max[2]) / 2 });
+    const slab = top(BOXES.filter((b) => b.min[1] > 2.5).sort((a, b) => (b.max[0] - b.min[0]) * (b.max[2] - b.min[2]) - (a.max[0] - a.min[0]) * (a.max[2] - a.min[2]))[0]); // いちばん広い屋根
+    const under = { ...slab, y: 0, crouch: 0 }, look = (me, other) => { const o = new Soundscape(); o.own({ ...body, ...me }, status, 1 / 60); names(); return o.from({ crouch: 0, ...other }); };
+    const over = look(under, slab), below = look(slab, under), open = look({ x: -14, y: 0, z: -18 }, { x: -6, y: 0, z: -18 });
+    out.place = [over.level, over.blocked, over.floor, below.level, below.blocked, below.indoor, open.level, open.blocked, open.floor, open.indoor].join(' ');
+    // 落ちた勢いで、着地の強さが変わる。しゃがんで受けると弱まる
+    const fell = (vy, crouch = 0) => { own({}, {}); s.own({ ...body, vy, onGround: false, crouch }, status, 1 / 60); calls.length = 0; s.own({ ...body, crouch }, status, 1 / 60); const hit = calls.find(([k]) => k === 'land'); calls.length = 0; return hit[1].strength.toFixed(2); };
+    out.fall = [fell(-7), fell(-12), fell(-12, 1)].join(' ');
+    // 届く位置が揺れても、進んだ距離ぶんの足音が鳴る。位置の知らせは30Hz、画面は60Hz で、実物と同じ補間を通す
+    const { SnapshotBuffer } = await import('./js/core/interpolation.js');
+    const travel = (seconds, position) => {
+      const o = new Soundscape(), buffer = new SnapshotBuffer();
+      calls.length = 0;
+      for (let i = 0; i <= seconds * 60; i++) {
+        if (i % 2 === 0) buffer.push({ time: i / 60, players: [{ id: 2, alive: true, life: 1, y: 0, z: -18, yaw: 0, pitch: 0, crouch: 0, sliding: false, x: -20 + position(i / 60, i / 2) }] }, i / 60);
+        o.others(buffer.sample(i / 60), 1, i / 60);
+      }
+      const kinds = calls.splice(0).map(([k]) => k);
+      return `${kinds.length}${kinds.every((k) => k === 'stepWalk') ? '' : ' ' + [...new Set(kinds)].join()}`;
+    };
+    const burst = 0.8 / 6, stops = (rest) => (s) => { const n = Math.floor(s / (burst + rest)); return Math.min(10, n + Math.min(1, (s - n * (burst + rest)) / burst)) * 0.8; };
+    out.travel = [travel(2.2, (s) => Math.min(12, s * 6)), travel(3, stops(0.1)), travel(9, stops(0.7)), travel(2.2, (s, n) => Math.min(12, Math.floor(n / 2) * 0.4)), travel(3, () => 0)];
+    // 範囲の外から滑ってくる相手。本物の音の部品につなぎ、範囲に入ったところから鳴って、相手について動くことを見る
+    const { Mixer } = await import('./js/view/mixer.js'), { recipes } = await import('./js/view/audio.js');
+    const slideIn = (from, to) => {
+      const mixer = new Mixer(new OfflineAudioContext(2, 44100, 44100)), o = new Soundscape(), made = [], mock = sounds.slide;
+      sounds.slide = (options) => { const v = recipes.slide(mixer, options); if (v) made.push([v, Math.round(options.at[0])]); return v; };
+      for (let i = 0; i <= 60; i++) o.others([{ id: 2, alive: true, life: 1, x: from + (to - from) * i / 60, y: 0, z: 0, crouch: 1, sliding: i > 0 }], 1, 10 + i / 60);
+      sounds.slide = mock; calls.length = 0;
+      const [v, start] = made[0] ?? [];
+      return made.length ? `${made.length}回 ${start}m から ${v.panner.positionX.value.toFixed(0)}m 音量${v.out.gain.value > 0.1 ? 'あり' : 'なし'}` : '0回';
+    };
+    out.slideIn = [slideIn(30, 20), slideIn(20, 12), slideIn(36, 27)].join(' / ');
+    p.x = 15; out.jumpCut = go(1 / 60, 0); p.x = -15; p.life = 2; out.reborn = go(1 / 60, 0);
+  } finally { Object.assign(sounds, real); }
+  return out;
+})()
+'@
+  Assert-That '着弾は、壁・体・頭・空で分かれる' ($synthetic.wall -eq 'impactWall' -and $synthetic.body -eq 'hit impactBody' -and $synthetic.head -eq 'hit kill impactHead' -and $synthetic.sky -eq '') "壁=$($synthetic.wall) 体=$($synthetic.body) 頭と撃破=$($synthetic.head) 空=$($synthetic.sky)"
+  Assert-That '自分が受けた弾に着弾の音は重ねず、続けて届いた射撃も取り違えない' ($synthetic.taken -eq 'shot' -and $synthetic.batch -eq 'shot shot impactBody impactWall') "$($synthetic.taken) / $($synthetic.batch)"
+  Assert-That '透視は、使った側と見られた側で違う音になり、使えなかったときは鳴らない' ($synthetic.scan -eq 'scan scanned') $synthetic.scan
+  Assert-That '相手の連射でも、音が少しずつ変わる' ($synthetic.heat -eq '0 0.125 0.25 0.375') $synthetic.heat
+  Assert-That '出現・ダメージ・倒された・復活が1回ずつ鳴る' ($synthetic.own -eq 'respawn|hurt|death||respawn') $synthetic.own
+  Assert-That '相手の足音は、歩き・ダッシュ・しゃがみで変わり、止まれば鳴らない' ($synthetic.walk -match '^(stepWalk ?){2,3}$' -and $synthetic.sprint -match '^(stepSprint ?){3,4}$' -and $synthetic.creep -match '^crouch (stepCrouch ?){1,3}$' -and $synthetic.still -eq '') "$($synthetic.walk) / $($synthetic.sprint) / $($synthetic.creep) / $($synthetic.still)"
+  Assert-That '相手のジャンプ・着地・スライディング・ブリンクが鳴る' ($synthetic.jump -eq 'jump land' -and $synthetic.drop -eq 'land' -and $synthetic.slide -like 'slide|stop:slide*' -and $synthetic.blink -match '\bblink\b') "$($synthetic.jump) / 落下=$($synthetic.drop) / $($synthetic.slide) / $($synthetic.blink)"
+  $tr = $synthetic.travel; $n = @($tr | ForEach-Object { [int]("$_" -replace '\D.*$', '') })
+  Assert-That '小刻みに止まっても、位置の更新が揺れても、進んだ距離ぶんの足音が鳴る' ($n[0] -in 5, 6 -and $n[1] -in 3, 4 -and $n[2] -ge 3 -and $n[3] -in 5, 6 -and $n[4] -eq 0 -and -not ($tr -match ' ')) "続けて12m / 0.1秒ずつ止まって8m / 0.7秒ずつ止まって8m / 0.4mずつ飛んで12m / 立ち止まり = $($tr -join ' / ')"
+  Assert-That '範囲の外から滑ってきた相手の音が、範囲に入ったところから1回だけ鳴り、相手について動く' ($synthetic.slideIn -eq '1回 24m から 20m 音量あり / 1回 20m から 12m 音量あり / 0回') $synthetic.slideIn
+  Assert-That '上下の階・間の床・屋内・床の材質を、マップの形から読む' ($synthetic.place -eq '1 true deck -1 true true 0 false ground false') $synthetic.place
+  Assert-That '着地は落ちた勢いで強くなり、しゃがんで受けると弱まる' ($synthetic.fall -eq '0.31 0.63 0.38') $synthetic.fall
+  Assert-That '相手が復活や通信の途切れで飛び移っても、動きの音は鳴らない' ($synthetic.jumpCut -eq '' -and $synthetic.reborn -eq '') "$($synthetic.jumpCut) / $($synthetic.reborn)"
+
+  Invoke-Click $a '#solo'
+  if (-not (Wait-Js $a '!!window.__debug.state()?.latest' 10)) { throw '1人用が始まりません' }
+  Disable-PointerLock $a
+  Assert-That '遊び始めると音が動き出す' (Wait-Js $a "window.__debug.audio()?.state === 'running'" 5)
+  Move-ToFrontSide $a -14
+  Invoke-Js $a "window.__debug.aim(-Math.PI / 2, 0); 1" | Out-Null
+  Reset-Heard; Invoke-Hold $a 'KeyW' 900
+  Assert-That '歩くと足音が鳴る' ((Invoke-Js $a $heard) -match '^(stepWalk ?){2,4}$') (Invoke-Js $a $heard)
+  Reset-Heard; Send-Key $a 'KeyW' 'keyDown'; Send-Key $a 'ShiftLeft' 'keyDown' 8; Start-Sleep -Milliseconds 600; Send-Key $a 'KeyC' 'keyDown'
+  Test-Heard 'slide' | Out-Null; Start-Sleep -Milliseconds 200
+  foreach ($key in 'KeyW', 'ShiftLeft', 'KeyC') { Send-Key $a $key 'keyUp' }
+  $run = Invoke-Js $a $heard
+  Assert-That 'ダッシュの足音とスライディングが鳴る' ($run -match 'stepSprint' -and $run -match '\bslide\b') $run
+  Start-Sleep -Milliseconds 400
+  Reset-Heard; Invoke-Hold $a 'KeyC' 400; Start-Sleep -Milliseconds 300
+  Assert-That 'しゃがむときと立つときに鳴る' ((Invoke-Js $a $heard) -eq 'crouch crouch') (Invoke-Js $a $heard)
+  Reset-Heard; Invoke-Hold $a 'Space' 60; Start-Sleep -Milliseconds 120; Invoke-Hold $a 'Space' 60
+  $ready = Test-Heard 'blinkReady'
+  $air = Invoke-Js $a $heard
+  Assert-That 'ジャンプ・ブリンク・着地・待ち時間の終わりが鳴る' ($ready -and $air -match '^jump blink (step\w+ )*land (step\w+ )*blinkReady$') $air
+  Reset-Heard; Invoke-Js $a "window.__debug.aim(-Math.PI / 2, -0.4); 1" | Out-Null; Invoke-Click $a
+  $wall = Test-Heard 'impactWall'
+  Send-Mouse $a 'mousePressed' 640 360 'right'; Start-Sleep -Milliseconds 300; Invoke-Click $a; Start-Sleep -Milliseconds 200; Send-Mouse $a 'mouseReleased' 640 360 'right'; Start-Sleep -Milliseconds 200
+  $gun = Invoke-Js $a $heard
+  Assert-That '射撃・着弾・スコープ・全弾の一発・リロードが鳴る' ($wall -and $gun -match '^shot impactWall scope heavyShot reload impactWall scope$') $gun
+  Reset-Heard; Invoke-Hold $a 'KeyE' 60
+  Assert-That '透視を使うと鳴り、12秒後に使えるようになった合図が鳴る' ((Test-Heard 'scan') -and (Wait-Js $a "window.__heard.includes('scanReady')" 15)) (Invoke-Js $a $heard)
+  $silent = Invoke-Js $a "['stepWalk', 'stepSprint', 'slide', 'crouch', 'jump', 'land', 'blink', 'blinkReady', 'shot', 'heavyShot', 'impactWall', 'scope', 'reload', 'scan', 'scanReady'].filter((k) => !window.__played[k]).join(' ')"
+  Assert-That '頼んだ音が実際に音の部品まで届いている' ($silent -eq '') $silent
+  $over = Invoke-Js $a "(async () => { const { sounds } = await import('./js/view/audio.js'); let most = 0; const made = []; for (let i = 0; i < 300; i++) { made.push(sounds.shot(), sounds.stepWalk({ at: [0, 0, 0] })); most = Math.max(most, window.__debug.audio().voices, made.filter((v) => v && !v.done).length); } return most; })()"
+  Assert-That '一度に600回頼んでも24で止まり、鳴り終わると0に戻る' ($over -eq 24 -and (Wait-Js $a 'window.__debug.audio().voices === 0' 5)) "最大=$over"
+
+  Write-Host '--- 音量 ---'
+  $volumes = "(() => { const v = window.__debug.audio(); return [...document.querySelectorAll('.volume input')].map((i) => i.value + ':' + i.nextElementSibling.textContent).join(' ') + ' ' + localStorage.getItem('volume.master') + ' ' + localStorage.getItem('volume.effects') + (v ? ' ' + v.master.toFixed(3) + ' ' + v.effects.toFixed(3) : ''); })()"
+  $before = Invoke-Js $a $volumes
+  Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'
+  Reset-Heard
+  $bar = Invoke-Js $a "(() => { const r = document.querySelector('#pause .volume input[name=master]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"
+  Send-Mouse $a 'mousePressed' $bar[0] $bar[1]; Send-Mouse $a 'mouseReleased' $bar[0] $bar[1] # 真ん中を押すと50
+  $sample = Test-Heard 'shot'
+  Invoke-Js $a "(() => { const i = document.querySelector('#pause .volume input[name=effects]'); i.value = 0; i.dispatchEvent(new Event('input')); return 1; })()" | Out-Null
+  $after = Invoke-Js $a $volumes
+  Save-Shot $a 'sound-pause'
+  Assert-That '一時停止の画面で音量を変えると、すぐ効き、保存され、タイトル側にも映る' ($before -eq '80:80 80:80 80:80 80:80   0.640 0.640'.Replace('   ', ' null null ') -and $after -eq '50:50 0:0 50:50 0:0 50 0 0.250 0.000') "$before -> $after"
+  Assert-That '音量を決めると、見本の音が鳴る' $sample
+  Open-Game $a '?debug=1&bots=0'
+  $kept = Invoke-Js $a $volumes
+  Invoke-Js $a "document.querySelector('#menu .panel').scrollTop = 0; 1" | Out-Null
+  Save-Shot $a 'sound-title'
+  Invoke-Click $a '#solo'; Wait-Js $a "window.__debug.audio()?.state === 'running'" 5 | Out-Null
+  Assert-That '開き直しても音量を覚えていて、遊び始めた音に効く' ($kept -eq '50:50 0:0 50:50 0:0 50 0' -and (Invoke-Js $a $volumes) -eq '50:50 0:0 50:50 0:0 50 0 0.250 0.000') "$kept"
+  Invoke-Js $a "localStorage.setItem('volume.master', 'abc'); localStorage.setItem('volume.effects', '999'); 1" | Out-Null
+  Open-Game $a '?debug=1&bots=0'
+  Assert-That '保存した値が壊れていれば、初めの音量に戻る' ((Invoke-Js $a $volumes) -like '80:80 80:80*') (Invoke-Js $a $volumes)
+
+  }
   if ($Part -eq 'solo') {
   Write-Host '--- 確認用のボット数の指定 ---'
   foreach ($case in @(@('0', 0), @('50', 3), @('-1', 3))) {
@@ -1439,6 +1693,24 @@ try {
   Send-Key $a 'KeyC' 'keyDown'
   Assert-That '親のしゃがみが参加者の画面に届く' (Wait-Js $b "window.__debug.state().shown.find(p => p.id === $idA).crouch === 1" 3)
   Send-Key $a 'KeyC' 'keyUp'
+
+  # 相手の足音: 届いている位置と姿勢だけから、両方の画面で相手のいる場所から鳴る。しゃがめば忍び足になる
+  $record = "(async () => { const { sounds } = await import('./js/view/audio.js'); window.__steps = []; for (const k of ['stepWalk', 'stepSprint', 'stepCrouch']) { const play = sounds[k]; sounds[k] = (o) => { if (o.at) window.__steps.push([k, o.at]); return play(o); }; } return 1; })()"
+  foreach ($case in @('参加者', $b, $a, $idB), @('親', $a, $b, $idA)) {
+    $who, $walker, $hearer, $walkerId = $case
+    Invoke-Js $hearer $record | Out-Null
+    $x = (Get-State $walker).body.x
+    Invoke-Js $walker "window.__debug.aim($(if ($x -gt 0) { 'Math.PI / 2' } else { '-Math.PI / 2' }), 0); 1" | Out-Null
+    $near = "(() => { const p = window.__debug.state().latest.players.find((p) => p.id === $walkerId), last = window.__steps.at(-1); return { kinds: [...new Set(window.__steps.map(([k]) => k))].join(' '), off: last ? Math.hypot(last[1][0] - p.x, last[1][2] - p.z) : 99 }; })()"
+    Invoke-Hold $walker 'KeyW' 700; Start-Sleep -Milliseconds 300
+    $walk = Invoke-Js $hearer $near
+    Send-Key $walker 'KeyC' 'keyDown'; Start-Sleep -Milliseconds 400; Invoke-Js $hearer 'window.__steps.length = 0; 1' | Out-Null
+    Invoke-Hold $walker 'KeyW' 900; Start-Sleep -Milliseconds 300
+    $sneak = Invoke-Js $hearer $near
+    Send-Key $walker 'KeyC' 'keyUp'
+    Assert-That "${who}の足音が、相手の画面でその場所から鳴り、しゃがむと忍び足になる" ($walk.kinds -eq 'stepWalk' -and $walk.off -lt 2.5 -and $sneak.kinds -eq 'stepCrouch') "歩き=$($walk.kinds) 位置の差=$([Math]::Round($walk.off, 1))m しゃがみ=$($sneak.kinds)"
+  }
+  Move-ToFrontSide $a -6
 
   # 参加者のスコープの一発: 親が威力を決め、親の画面でも専用の音が鳴る
   if (-not (Wait-Js $b 'window.__debug.state().alive && window.__debug.state().ammo === 12' 8)) { throw '参加者が復活しません' }
