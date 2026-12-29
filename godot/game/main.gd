@@ -194,7 +194,6 @@ func _on_event(e: GameEvent) -> void:
 			hud.flash_hit(e.head, e.amount)
 			sounds.play(Sounds.Name.HIT)
 		GameEvent.Kind.KILL:
-			hud.add_feed("%s が %s を倒しました" % [e.by_name, e.target_name])
 			if mine:
 				hud.add_kill(e.target_name)
 				sounds.play(Sounds.Name.KILL)

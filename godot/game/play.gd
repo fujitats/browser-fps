@@ -24,6 +24,7 @@ var alive: bool = false
 ## サーチの待ち時間、表示の残り、見つけた位置
 var scan_wait: float = 0.0
 var scan_left: float = 0.0
+var kill_log: KillLog = KillLog.new()
 var _marks: Array[GameEvent.Mark] = []
 var _since_pose: float = 0.0
 var _now: float = 0.0
@@ -41,6 +42,7 @@ func tick(dt: float, now: float) -> void:
 	weapon.update(dt)
 	scan_wait = maxf(0.0, scan_wait - dt)
 	scan_left = maxf(0.0, scan_left - dt)
+	kill_log.update(dt)
 	if alive:
 		var blink_wait: float = body.blink_wait
 		body.step(_move_input(), dt)
@@ -153,4 +155,6 @@ func _on_event(event: GameEvent) -> void:
 			return
 		_marks = event.marks
 		scan_left = Rules.SCAN_SHOW_TIME
+	elif event.kind == GameEvent.Kind.KILL:
+		kill_log.add(event.by_name, event.target_name)
 	event_happened.emit(event)

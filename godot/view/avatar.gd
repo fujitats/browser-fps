@@ -1,6 +1,6 @@
 class_name Avatar
 extends Node3D
-## ほかの人(ボット)の見た目。当たり判定と同じだけ体を下げて描く。
+## ほかの人(ボット)の見た目。当たり判定と同じだけ体を下げて描く。名前は出さない。
 
 var _upper: Node3D = Node3D.new() # 胴から上。しゃがむと丸ごと下がる
 var _torso: Node3D = Node3D.new() # 滑るときに反るのは胴だけ。頭は当たり判定と同じ、足元の真上に置く
@@ -17,16 +17,8 @@ func _init(p: Snapshot.PlayerView) -> void:
 	_head.add_child(Shapes.box(Vector3(0.45, 0.4, 0.45), Shapes.lit(0xf0c7a0), Vector3.ZERO))
 	_head.add_child(Shapes.box(Vector3(0.36, 0.1, 0.05), Shapes.lit(0x1b2030), Vector3(0.0, 0.03, -0.24)))
 	_head.add_child(Shapes.box(Vector3(0.12, 0.14, 0.7), Shapes.lit(0x222831), Vector3(0.3, -0.3, -0.35)))
-	var label: Label3D = Label3D.new()
-	label.text = p.name
-	label.font_size = 34
-	label.outline_size = 6
-	label.pixel_size = 0.00625
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position.y = Rules.HEIGHT + 0.45
 	_upper.add_child(_torso)
 	_upper.add_child(_head)
-	_upper.add_child(label)
 	add_child(_upper)
 	add_child(_legs)
 

@@ -96,9 +96,21 @@ func test_弾が人に当たる距離と部位() -> void:
 
 
 func test_名前を整える() -> void:
-	assert_eq(PlayerName.clean("  a\tb\n "), "ab")
-	assert_eq(PlayerName.clean("   "), "プレイヤー")
-	assert_eq(PlayerName.clean("あいうえおかきくけこさしすせそ").length(), 12)
+	for row: Array in golden("names"):
+		assert_eq(PlayerName.clean(row[0]), row[1], "「%s」" % (row[0] as String).c_escape())
+	assert_eq(PlayerName.clean("\u3000\u3000"), "プレイヤー", "全角の空白だけ")
+	assert_eq(PlayerName.clean("\u3000名\u3000前\u3000"), "名\u3000前", "全角の空白で囲んだ名前")
+
+
+func test_倒した記録の行() -> void:
+	var kill_log: KillLog = KillLog.new()
+	var i: int = 0
+	for step: Array in golden("killLog"):
+		kill_log.update(step[0])
+		if step[1] != null:
+			kill_log.add(step[1], step[2])
+		assert_eq(kill_log.texts(), PackedStringArray(step[3]), "%d 手目" % i)
+		i += 1
 
 
 func _body(pose: Dictionary) -> Body:

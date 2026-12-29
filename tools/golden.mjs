@@ -1,6 +1,6 @@
 // JS 版の計算を実際に動かし、Godot 版のテストが突き合わせる「正解の記録」を作る。
 // 使い方: node tools/golden.mjs   （書き出し先: godot/tests/golden/golden.json）
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { BOXES, HALF, SPAWNS, WAYPOINTS } from '../js/core/map.js';
 import { RULES, Weapon, bulletDamage } from '../js/core/rules.js';
 import { BODY, eyeHeight, rayMap, rayPlayer, standsOnGround } from '../js/core/physics.js';
@@ -10,6 +10,7 @@ import { scatter, spreadAngle } from '../js/core/spread.js';
 import { findPath } from '../js/core/nav.js';
 import { INTERP_DELAY, SnapshotBuffer } from '../js/core/interpolation.js';
 import { World } from '../js/core/world.js';
+import { cleanName } from '../js/core/protocol.js';
 
 /** 32ビットの乱数(mulberry32)。Godot 側の tests/seeded_random.gd と同じ列になる。 */
 function seeded(seed) {
@@ -115,6 +116,51 @@ const scatters = Array.from({ length: 60 }, (_, i) => {
   return { yaw, pitch, angle, dir: scatter(yaw, pitch, angle, scatterRandom) };
 });
 
+// ---- 名前 ----
+// JS の trim が取り除く空白すべてと、似ていても取り除かない文字(ゼロ幅の空白など)
+const spaces = [0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0, 0x1680, ...Array.from({ length: 11 }, (_, i) => 0x2000 + i), 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff];
+const names = ['', '名前', '  a\tb\n ', '\u0001名\u007f前', '\u0001\u3000 ', 'あいうえおかきくけこさしすせそ', '\u3000あいうえおかきくけこさ\u3000しす',
+  ...[...spaces, 0x85, 0x180e, 0x200b, 0x2060].map((c) => String.fromCodePoint(c)).flatMap((c) => [c + c, `${c}名${c}前${c}`])].map((name) => [name, cleanName(name)]);
+
+// ---- 倒した記録(左上) ----
+/** js/view/hud.js をブラウザなしで動かすための、中身だけの要素。使う機能だけを持つ。 */
+class FakeElement {
+  constructor() { this.children = []; this.parent = null; this.textContent = ''; }
+  append(...items) { for (const item of items) { if (item instanceof FakeElement) item.parent = this; this.children.push(item); } }
+  replaceChildren(...items) { this.children = []; this.append(...items); }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
+  get firstChild() { return this.children[0]; }
+}
+async function killLog() {
+  // 文は main.js が作る。画面なしでは動かせないので、書かれている式をそのまま取り出して使う
+  const source = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8').match(/hud\.feed\((`[^`]*倒しました[^`]*`)\)/);
+  if (!source) throw new Error('js/main.js に、倒した記録の文(hud.feed)が見つかりません。killLog() を今の書き方に合わせてください。');
+  const sentence = new Function('e', `return ${source[1]}`);
+  const elements = new Map(), timers = [], realTimeout = globalThis.setTimeout;
+  let clock = 0;
+  globalThis.document = { createElement: () => new FakeElement(),
+    getElementById: (id) => { if (!elements.has(id)) elements.set(id, new FakeElement()); return elements.get(id); } };
+  globalThis.setTimeout = (run, ms) => { timers.push({ at: clock + ms / 1000, run }); };
+  try {
+    const { Hud } = await import('../js/view/hud.js');
+    const hud = new Hud(), random = seeded(13), steps = [], fighters = ['自分', 'ボット1', 'ボット2', 'プレイヤー', '名 前'];
+    for (let i = 0; i < 200; i++) {
+      const dt = random() * (i % 40 < 20 ? 0.8 : 10); // 続けて倒す所(行数の上限)と、間の空く所(時間で消える)
+      clock += dt;
+      for (const t of timers.filter((t) => t.at <= clock)) { timers.splice(timers.indexOf(t), 1); t.run(); }
+      const by = fighters[Math.floor(random() * 5)], target = fighters[Math.floor(random() * 5)], kill = random() < 0.7;
+      if (kill) hud.feed(sentence({ byName: by, targetName: target }));
+      steps.push([dt, kill ? by : null, target, elements.get('feed').children.map((li) => li.textContent)]);
+    }
+    const most = Math.max(...steps.map((s) => s[3].length));
+    if (most < 5 || !steps.some((s) => !s[3].length)) throw new Error('倒した記録に、行が上限まで積まれる所と、全部消える所がありません。');
+    return steps;
+  } finally {
+    globalThis.setTimeout = realTimeout;
+    delete globalThis.document;
+  }
+}
+
 // ---- ボットの道 ----
 const paths = [];
 for (let i = 0; i < WAYPOINTS.length; i += 1) {
@@ -190,7 +236,7 @@ const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 
 const golden = {
   rules: RULES, body: BODY, scan: SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
   boxes: BOXES.map((b) => [...b.min, ...b.max, b.color]),
-  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, paths, interpolation, matches,
+  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, killLog: await killLog(), paths, interpolation, matches,
 };
 const folder = new URL('../godot/tests/golden/', import.meta.url);
 mkdirSync(folder, { recursive: true });

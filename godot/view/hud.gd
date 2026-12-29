@@ -5,9 +5,12 @@ extends Control
 const READY_COLOR: int = 0x7ae8ff
 const WAITING_COLOR: int = 0x8a97ae
 const WARM_COLOR: int = 0xffd27a
-const FEED_LINES: int = 5
-const FEED_SECONDS: float = 6.0
 const KILL_LINES: int = 3
+## 画面の高さに対する割合。低い画面では文字を縮め、スコープの文字の下に撃破の行がすべて収まるようにする
+const SCOPE_TEXT_TOP: float = 0.78
+const SCOPE_TEXT_SIZE: float = 0.043
+const KILL_SIZE: float = 0.028
+const KILL_BOTTOM: float = 0.025
 const KILL_SECONDS: float = 2.5
 const ALERT_SECONDS: float = 2.0
 
@@ -26,7 +29,8 @@ var _ammo: Label = _text(30)
 var _scope_text: Label = _text(16, READY_COLOR)
 var _dead: Label = _text(26)
 var _killer: String = ""
-var _feed: VBoxContainer = VBoxContainer.new()
+## 誰が誰を倒したかの記録
+var _feed: Label = _text(13)
 var _kills: VBoxContainer = VBoxContainer.new()
 var _scores: GridContainer = GridContainer.new()
 var _score_key: String = ""
@@ -41,21 +45,23 @@ func _init() -> void:
 	_place(_hit, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-100, -24, 100, 40))
 	_place(_seen, Vector4(0, 0.27, 1, 0.27), Vector4(0, 0, 0, 26))
 	_place(_found, Vector4(0, 0.27, 1, 0.27), Vector4(0, 26, 0, 52))
-	_place(_scope_text, Vector4(0, 0.78, 1, 0.78), Vector4(0, 0, 0, 24))
+	_place(_scope_text, Vector4(0, SCOPE_TEXT_TOP, 1, SCOPE_TEXT_TOP), Vector4.ZERO)
 	_place(_dead, Vector4(0, 0.4, 1, 0.4), Vector4(0, 0, 0, 40))
 	_place(_scan, Vector4(1, 1, 1, 1), Vector4(-224, -134, -24, -112), HORIZONTAL_ALIGNMENT_RIGHT)
 	_place(_blink, Vector4(1, 1, 1, 1), Vector4(-224, -110, -24, -88), HORIZONTAL_ALIGNMENT_RIGHT)
 	_place(_ammo, Vector4(1, 1, 1, 1), Vector4(-324, -66, -24, -20), HORIZONTAL_ALIGNMENT_RIGHT)
 	_place(_health, Vector4(0, 1, 0, 1), Vector4(24, -78, 244, -32), HORIZONTAL_ALIGNMENT_LEFT)
 	_place(_health_bar, Vector4(0, 1, 0, 1), Vector4(24, -28, 244, -20))
-	_place(_feed, Vector4(0, 0, 0, 0), Vector4(16, 44, 416, 200))
-	_place(_kills, Vector4(0, 1, 1, 1), Vector4(0, -120, 0, -20))
+	_place(_feed, Vector4(0, 0, 0, 0), Vector4(16, 44, 16, 44), HORIZONTAL_ALIGNMENT_LEFT)
+	_place(_kills, Vector4(0, 1, 1, 1), Vector4.ZERO)
 	_place(_scores, Vector4(1, 0, 1, 0), Vector4(-16, 12, -16, 12))
 	_health_bar.show_percentage = false
 	_health_bar.max_value = Rules.MAX_HP
 	_health_bar.add_theme_stylebox_override("background", _bar_style(Color(0.0, 0.0, 0.0, 0.5)))
 	_health_bar.add_theme_stylebox_override("fill", _bar_style(Shapes.color(0x5fd17a)))
-	_kills.alignment = BoxContainer.ALIGNMENT_END
+	_kills.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_kills.add_theme_constant_override("separation", 0)
+	resized.connect(_fit_height)
 	_scores.columns = 3
 	_scores.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_scores.add_theme_constant_override("h_separation", 16)
@@ -97,6 +103,25 @@ static func _bar_style(color: Color) -> StyleBoxFlat:
 	return style
 
 
+## 低い画面でも、スコープの文字と撃破の行が重ならないようにする。
+func _fit_height() -> void:
+	_scope_text.add_theme_font_size_override("font_size", _scaled(16, SCOPE_TEXT_SIZE))
+	_scope_text.offset_bottom = 0.0 # 前の大きさが残らないよう、文字の高さまで縮める
+	_kills.offset_bottom = -minf(20.0, size.y * KILL_BOTTOM)
+	_kills.offset_top = _kills.offset_bottom
+	for line: Label in _kills.get_children():
+		line.add_theme_font_size_override("font_size", _kill_size())
+
+
+## 画面の高さに対する割合で決めた文字の大きさ。largest より大きくはしない。
+func _scaled(largest: int, share: float) -> int:
+	return clampi(floori(size.y * share), 1, largest)
+
+
+func _kill_size() -> int:
+	return _scaled(18, KILL_SIZE)
+
+
 ## 新しい試合の前に、前の試合の表示を消す。
 func reset() -> void:
 	_hit_left = 0.0
@@ -104,7 +129,7 @@ func reset() -> void:
 	_found_left = 0.0
 	aim.hurt = 0.0
 	_killer = ""
-	for line: Node in _feed.get_children() + _kills.get_children():
+	for line: Node in _kills.get_children():
 		line.queue_free()
 
 
@@ -129,34 +154,25 @@ func alert_found(text: String) -> void:
 	_found.text = text
 
 
-func add_feed(text: String) -> void:
-	_add_line(_feed, text, 13, 0xeef2f8, FEED_LINES, FEED_SECONDS)
-
-
 ## 自分が倒した相手。新しいものを下に足し、3人まで積む。
 func add_kill(target_name: String) -> void:
-	_add_line(_kills, "%s を撃破" % target_name, 18, 0xff9a7a, KILL_LINES, KILL_SECONDS)
+	var line: Label = _text(_kill_size(), 0xff9a7a)
+	line.text = "%s を撃破" % target_name
+	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_kills.add_child(line)
+	while _kills.get_child_count() > KILL_LINES:
+		var oldest: Node = _kills.get_child(0)
+		_kills.remove_child(oldest)
+		oldest.queue_free()
+	var fade: Tween = line.create_tween()
+	fade.tween_interval(KILL_SECONDS * 0.8)
+	fade.tween_property(line, "modulate:a", 0.0, KILL_SECONDS * 0.2)
+	fade.tween_callback(line.queue_free)
 
 
 ## 自分を倒した相手。復活を待つ間の表示に出る。
 func set_killer(killer_name: String) -> void:
 	_killer = killer_name
-
-
-func _add_line(list: VBoxContainer, text: String, font_size: int, rgb: int, most: int, seconds: float) -> void:
-	var line: Label = _text(font_size, rgb)
-	line.text = text
-	if list == _kills:
-		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	list.add_child(line)
-	while list.get_child_count() > most:
-		var oldest: Node = list.get_child(0)
-		list.remove_child(oldest)
-		oldest.queue_free()
-	var fade: Tween = line.create_tween()
-	fade.tween_interval(seconds * 0.8)
-	fade.tween_property(line, "modulate:a", 0.0, seconds * 0.2)
-	fade.tween_callback(line.queue_free)
 
 
 ## spread は弾が散る範囲の半径(画面の長さ)。
@@ -169,6 +185,7 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	_seen.visible = _seen_left > 0.0
 	_found_left = maxf(0.0, _found_left - dt)
 	_found.visible = _found_left > 0.0
+	_feed.text = "\n".join(play.kill_log.texts())
 	_show_wait(_scan, "サーチ(E)", play.scan_wait)
 	_show_wait(_blink, "ブリンク", play.body.blink_wait)
 	_health.text = "体力 %d" % me.hp
