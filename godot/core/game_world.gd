@@ -92,9 +92,10 @@ func _spawn(player: Fighter) -> void:
 
 
 ## 復活したら、サーチをすぐ使えるようにする。画面の待ち時間も消えるよう、本人に残り0秒を知らせる。
+## 本人の待ち時間は返事が届いてから始まり、ここより後に終わる。期限が過ぎていても、使っていれば知らせる。
 ## ブリンクとスライディングの待ち時間は本人の画面の体が持ち、復活で体ごと作り直すので、ここでは扱わない。
 func _reset_scan(player: Fighter) -> void:
-	if player.scan_ready_at <= time:
+	if player.scan_ready_at == 0.0: # 前の命で使っていない
 		return
 	player.scan_ready_at = 0.0
 	var ready: GameEvent = GameEvent.new(GameEvent.Kind.SCAN)

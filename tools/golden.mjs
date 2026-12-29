@@ -35,7 +35,7 @@ class GodotWorld extends World {
   /** 復活でサーチの待ち時間が消え、本人に残り0秒を知らせる。これも Godot 版だけの決まり。 */
   spawn(player) {
     super.spawn(player);
-    if (player.scanReadyAt <= this.time) return;
+    if (player.scanReadyAt === 0) return; // 前の命で使っていない。期限が過ぎていても、使っていれば知らせる
     player.scanReadyAt = 0;
     this.events.push({ type: 'scan', only: player.id, wait: 0, marks: null });
   }
