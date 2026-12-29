@@ -23,7 +23,7 @@ import { becameReady, blinkAbility, scanAbility } from '../js/view/ability.js';
  * 弾1発の威力。スコープの一発の値と、距離による減り方(0m から滑らかに減る)は Godot 版だけの決まりで、godot/core/rules.gd と合わせる。
  * js/ は変えず、記録を作る間だけ射撃の威力を差し替える。ほかの動きは、今までどおり JS 版と突き合わせられる。
  */
-const SCOPED_BODY_DAMAGE = 10, SCOPED_HEAD_DAMAGE = 20;
+const SCOPED_BODY_DAMAGE = 5, SCOPED_HEAD_DAMAGE = 10;
 const { falloffStart: _start, ...GODOT_RULES } = RULES; // Godot 版に、減り始める距離の数値はない
 function godotDamage(head, distance, scoped) {
   const full = scoped ? (head ? SCOPED_HEAD_DAMAGE : SCOPED_BODY_DAMAGE) : (head ? RULES.headDamage : RULES.bodyDamage);
