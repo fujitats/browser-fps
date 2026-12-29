@@ -674,8 +674,9 @@ try {
   const { VERSION, PROTOCOL, versionOf } = await import('./js/core/protocol.js');
   const { BOXES } = await import('./js/core/map.js');
   const higher = BOXES.map((b, i) => (i === 5 ? { ...b, max: [b.max[0], b.max[1] + 0.45, b.max[2]] } : b));
-  const versions = [VERSION, versionOf(PROTOCOL, ['scan'], higher), versionOf(PROTOCOL + 1, ['scan'], BOXES), versionOf(PROTOCOL, [], BOXES), 3, 4, 5, 6];
-  out.version = new Set(versions).size === versions.length && VERSION === versionOf(PROTOCOL, ['scan', 'hitfrom'], BOXES.map((b) => ({ ...b })));
+  // 地形・番号・機能を1つずつだけ変えて比べる。2つ以上変えると、片方が版に入っていなくても気づけない
+  const now = ['scan', 'hitfrom'], versions = [VERSION, versionOf(PROTOCOL, now, higher), versionOf(PROTOCOL + 1, now, BOXES), versionOf(PROTOCOL, ['scan'], BOXES), versionOf(PROTOCOL, [], BOXES), 3, 4, 5, 6];
+  out.version = new Set(versions).size === versions.length && VERSION === versionOf(PROTOCOL, now, BOXES.map((b) => ({ ...b })));
   // 壁の向こうの影が、実際に描いた画素に出る。消すと元の絵に戻る。マップに左右されないよう、上空に壁を1枚置いて試す
   const { Scene } = await import('./js/view/scene.js');
   const screen = { min: [-5, 95, -5], max: [5, 110, -4], color: 0x46536e };
@@ -725,7 +726,7 @@ try {
   // 画面に出た弧の向き。0 = 上、時計回り
   const hud = document.querySelector('#hud'), root = document.querySelector('#hurtFrom'), marks = new HurtFrom(root);
   hud.hidden = false;
-  const look = (i = 0) => { const r = root.querySelectorAll('.main')[i].getBoundingClientRect(); return Math.atan2(r.x + r.width / 2 - innerWidth / 2, innerHeight / 2 - r.y - r.height / 2); };
+  const look = (i = 0) => { const r = root.querySelectorAll('path.main')[i].getBoundingClientRect(); return Math.atan2(r.x + r.width / 2 - innerWidth / 2, innerHeight / 2 - r.y - r.height / 2); };
   const eye = [3, 1.6, -4], ways = [[[3, 1.6, -14], 0], [[13, 1.6, -4], Math.PI / 2], [[3, 1.6, 6], Math.PI], [[-7, 1.6, -4], -Math.PI / 2]]; // yaw 0 は -z を向く
   out.ways = ways.every(([from, angle]) => { marks.clear(); marks.add(1, from, 25); marks.update(eye, 0, 0); return near(look(), angle); });
   // 左へ90度向くと、正面にあった弧は右へ回る。自分が動いても、撃たれた場所を指し続ける
@@ -735,7 +736,7 @@ try {
   // 4人から同時に撃たれたら4つ。同じ人に続けて撃たれたら1つのまま、新しい位置へ移る
   marks.clear(); ways.forEach(([from], i) => marks.add(i, from, 25)); marks.update(eye, 0, 0);
   out.many = root.children.length === 4 && ways.every(([, angle], i) => near(look(i), angle));
-  const css = (i) => { const el = root.children[i]; return [Number(el.style.opacity), parseFloat(getComputedStyle(el.querySelector('.main')).strokeWidth)]; };
+  const css = (i) => { const el = root.children[i]; return [Number(el.style.opacity), parseFloat(getComputedStyle(el.querySelector('path.main')).strokeWidth)]; };
   const one = css(0); marks.add(0, ways[2][0], 25); marks.update(eye, 0, 0); const two = css(0);
   out.many &&= root.children.length === 4 && near(look(0), Math.PI) && two[0] > one[0] && two[1] > one[1];
   // 強いほど濃く・太く・長い
@@ -743,16 +744,40 @@ try {
   const power = [10, 25, 50, 300].map(lasts);
   out.power = power.every((p, i) => i === 0 || p.every((v, k) => v > power[i - 1][k])) && power[0][0] >= 0.5 && power[0][2] >= 1 && power[3][2] < 2.2;
   // 上下の差は、足した細い弧の内外で分かる
-  const side = (y) => { marks.clear(); marks.add(1, [3, y, -14], 25); marks.update(eye, 0, 0); return ['above', 'below'].filter((k) => getComputedStyle(root.querySelector('.' + k)).visibility === 'visible').join(); };
+  const side = (y) => { marks.clear(); marks.add(1, [3, y, -14], 25); marks.update(eye, 0, 0); return ['above', 'below'].filter((k) => getComputedStyle(root.querySelector('path.' + k)).visibility === 'visible').join(); };
   out.height = side(4.9) === 'above' && side(1.6) === '' && side(-1.7) === 'below';
+  // 真上・真下(水平の差がほぼない)では、どちらを向いても同じ輪を出し、上下だけを伝える。撃たれた場所を通り過ぎる間も同じ
+  const seen = () => [...root.firstChild.children].filter((el) => { const c = getComputedStyle(el); return c.display !== 'none' && c.visibility === 'visible'; }).map((el) => `${el.tagName}.${el.getAttribute('class')}`).join();
+  const ring = (at, from, want) => { marks.clear(); marks.add(1, from, 25); return [0, Math.PI / 2, Math.PI, 5].every((yaw) => { marks.update(at, yaw, 0); return seen() === want && getComputedStyle(root.firstChild).transform === 'none'; }); };
+  out.overhead = ring([0, 0, 0], [0, 4, 0], 'circle.main,circle.above') && ring([0, 4, 0], [0.3, 0, 0.3], 'circle.main,circle.below') && ring([0, 1.6, 0], [0, 1.6, 0], 'circle.main');
+  marks.update([0, 1.6, 0.6], 0, 0); out.overhead &&= seen() === 'path.main' && near(look(), 0); // 少し離れれば、また向きを指す
   marks.clear(); hud.hidden = true;
   return out;
 })()
 '@
   $labels = [ordered]@{ fired = 'ダメージの知らせに、撃った時点の位置が載る'; bot = 'ボットの弾のダメージにも、撃った位置が載る'; ways = '前・右・後ろ・左から撃たれると、弧がその向きに出る'
     follow = '自分が向きや場所を変えると、弧が撃たれた場所を指し続ける'; many = '複数の相手から撃たれるとそれぞれの向きに出て、同じ相手の分は1つにまとまる'
-    power = 'ダメージが大きいほど、濃く・太く・長く出る'; height = '高い所と低い所から撃たれたことが、弧の形で分かる' }
+    power = 'ダメージが大きいほど、濃く・太く・長く出る'; height = '高い所と低い所から撃たれたことが、弧の形で分かる'; overhead = '真上や真下から撃たれると、向きを指さずに輪で上下だけを伝える' }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $hurt.$k }
+  # 低い窓でも、サーチの知らせ2行と、正面の高い所からの弧が重ならない。弧の枠(線の太さを含む)の上端と比べる
+  $rows = foreach ($height in 360, 400, 450, 480, 720, 1080) {
+    Send-Cdp $a 'Emulation.setDeviceMetricsOverride' @{ width = 1280; height = $height; deviceScaleFactor = 1; mobile = $false } | Out-Null
+    Wait-Frame $a
+    Invoke-Js $a @'
+(async () => {
+  const { HurtFrom } = await import('./js/view/hurtfrom.js'), $ = (id) => document.getElementById(id), marks = new HurtFrom($('hurtFrom'));
+  $('hud').hidden = $('seen').hidden = $('found').hidden = false;
+  $('seen').textContent = '位置を見られました'; $('found').textContent = '3人見つけました(近いのは後ろ 25m)';
+  marks.add(1, [0, 4.9, -10], 300); marks.update([0, 1.6, 0], 0, 0);
+  const found = $('found').getBoundingClientRect(), seen = $('seen').getBoundingClientRect(), box = $('hurtFrom').firstChild.getBoundingClientRect(), arc = $('hurtFrom').querySelector('path.above').getBoundingClientRect();
+  const row = { size: innerHeight, gap: Math.round((box.top - found.bottom) * 10) / 10, half: Math.round(box.height / 2), ok: seen.height > 0 && seen.bottom <= found.top + 0.01 && found.bottom <= box.top && arc.height > 0 && box.top <= arc.top };
+  marks.clear(); $('hud').hidden = $('seen').hidden = $('found').hidden = true;
+  return row;
+})()
+'@
+  }
+  Send-Cdp $a 'Emulation.setDeviceMetricsOverride' @{ width = 1280; height = 720; deviceScaleFactor = 1; mobile = $false } | Out-Null
+  Assert-That '低い窓でも、サーチの知らせ2行と正面の弧が重ならない' (@($rows).Count -eq 6 -and -not @($rows | Where-Object { -not $_.ok })) (($rows | ForEach-Object { "$($_.size)px:間$($_.gap) 半径$($_.half)" }) -join ' / ')
 
   }
   if ($Part -eq 'height') {
@@ -1372,7 +1397,7 @@ try {
   $shooter = (Get-State $a).body
   Invoke-Js $b @"
 (() => {
-  const frame = () => new Promise((r) => requestAnimationFrame(r)), arc = () => document.querySelector('#hurtFrom .main');
+  const frame = () => new Promise((r) => requestAnimationFrame(r)), arc = () => document.querySelector('#hurtFrom path.main');
   window.__from = window.__debug.events.length;
   window.__hurt = (async () => {
     for (const end = performance.now() + 5000; !arc() && performance.now() < end;) await frame();
@@ -1493,7 +1518,7 @@ try {
   Set-AimAt $b $idA; Invoke-Click $b
   $shot = "window.__debug.events.slice($from)"
   Assert-That '混雑中でも撃った位置から判定して当たる' (Wait-Js $a "$shot.some(e => e.type === 'shot' && e.by === $idB && Math.abs(e.from[0] - $($real.x)) < 0.1) && $shot.some(e => e.type === 'hit' && e.by === $idB && e.target === $idA)" 5)
-  Assert-That '混雑中でも、親に届くダメージに参加者が撃った位置が載る' (Invoke-Js $a "(() => { const h = $shot.find(e => e.type === 'hit' && e.by === $idB && e.target === $idA); return !!h && Math.abs(h.from[0] - $($real.x)) < 0.1 && !!document.querySelector('#hurtFrom .main'); })()")
+  Assert-That '混雑中でも、親に届くダメージに参加者が撃った位置が載る' (Invoke-Js $a "(() => { const h = $shot.find(e => e.type === 'hit' && e.by === $idB && e.target === $idA); return !!h && Math.abs(h.from[0] - $($real.x)) < 0.1 && !!document.querySelector('#hurtFrom path.main'); })()")
   # サーチも、使った位置が一緒に届く
   Move-ToFrontSide $b 6
   if (-not (Wait-Js $b 'window.__debug.scan().wait === 0' 13)) { throw 'サーチの待ち時間が終わりません' }
@@ -1538,7 +1563,7 @@ try {
   # 倒されないダメージも、混雑で捨てられずに向きが出る
   $from = Invoke-Js $b 'window.__debug.events.length'
   Invoke-Js $c '__second.poke(); 1' | Out-Null
-  Assert-That '親の送信が混んでいても、撃たれた向きが参加者に届く' (Wait-Js $b "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.target === $idB && Math.abs(e.from[0] - 18) < 0.01) && document.querySelectorAll('#hurtFrom .main').length === 1 && window.__debug.state().alive" 1)
+  Assert-That '親の送信が混んでいても、撃たれた向きが参加者に届く' (Wait-Js $b "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.target === $idB && Math.abs(e.from[0] - 18) < 0.01) && document.querySelectorAll('#hurtFrom path.main').length === 1 && window.__debug.state().alive" 1)
   Start-Sleep -Milliseconds 300
   Invoke-Js $c '__second.shoot(); 1' | Out-Null
   $named = Wait-Js $b "document.querySelector('#dead').innerText.startsWith('二人目 に倒されました。')" 2
