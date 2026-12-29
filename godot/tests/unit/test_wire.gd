@@ -67,3 +67,42 @@ func test_読めない知らせは捨てる() -> void:
 		assert_null(Wire.to_event(raw), str(raw))
 	for raw: Variant in [null, [], {}, {"players": 1.0}, {"players": [1.0]}]:
 		assert_null(Wire.to_snapshot(raw), str(raw))
+
+
+## JS 版が実際に配った正しいものから、欄を1つずつ消すか、違う型に替える。どれか1つでも欠ければ読まない。
+func test_欄が1つでも足りないか型が違えば読まない() -> void:
+	var raw: Dictionary = golden("hostMessages")
+	assert_not_null(Wire.to_snapshot(raw.snapshot))
+	for bad: Dictionary in _broken(raw.snapshot):
+		assert_null(Wire.to_snapshot(bad), "試合のようす: " + str(bad.keys()))
+	for i: int in raw.snapshot.players.size(): # 本人だけでなく、誰の行が壊れていても読まない
+		for bad: Dictionary in _broken(raw.snapshot.players[i]):
+			var snapshot: Dictionary = raw.snapshot.duplicate(true)
+			snapshot.players[i] = bad
+			assert_null(Wire.to_snapshot(snapshot), str(bad))
+	for event: Dictionary in raw.events:
+		assert_not_null(Wire.to_event(event), event.type)
+		for bad: Dictionary in _broken(event):
+			if event.type == "scan" and bad.get("marks") == null: # null は「まだ使えなかった」という正しい返事
+				continue
+			assert_null(Wire.to_event(bad), str(bad))
+		if event.get("marks") is Array:
+			for bad: Dictionary in _broken(event.marks[0]):
+				assert_null(Wire.to_event(event.merged({"marks": [bad]}, true)), str(bad))
+
+
+## good の欄を1つだけ、消したもの・null・違う型・数なら範囲や整数から外れたものにした写し。
+func _broken(good: Dictionary) -> Array[Dictionary]:
+	var made: Array[Dictionary] = []
+	for key: String in good:
+		var without: Dictionary = good.duplicate(true)
+		without.erase(key)
+		made.append(without)
+		var wrong: Array = [null, {}, "1" if not good[key] is String else 1.0]
+		if good[key] is float:
+			wrong.append_array([true, INF, NAN])
+		if key in ["id", "life", "hp", "kills", "deaths", "color", "by", "target", "only", "bullets", "amount"]:
+			wrong.append_array([good[key] + 0.5, -1.0, 1e300])
+		for value: Variant in wrong:
+			made.append(good.merged({key: value}, true))
+	return made

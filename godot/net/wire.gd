@@ -5,6 +5,28 @@ extends RefCounted
 
 ## 部屋に入るときに比べる版。JS 版の VERSION(通信の形と地形から作る)の写しで、違えばテストが失敗する
 const VERSION: String = "4+scan+hitfrom+guard+map1ti02lv"
+## 欄に入るべきもの。ID は1以上、COUNT は0以上の整数、POINT は3つの数。数はどれも有限
+enum Is { ID, COUNT, NUMBER, FLAG, TEXT, POINT }
+
+## 部屋の親から届く、1人分の状態に必ずある欄
+const PLAYER_FIELDS: Dictionary[String, Is] = {
+	"id": Is.ID, "name": Is.TEXT, "bot": Is.FLAG, "color": Is.COUNT, "x": Is.NUMBER, "y": Is.NUMBER, "z": Is.NUMBER,
+	"yaw": Is.NUMBER, "pitch": Is.NUMBER, "crouch": Is.NUMBER, "sliding": Is.FLAG, "hp": Is.COUNT, "alive": Is.FLAG,
+	"kills": Is.COUNT, "deaths": Is.COUNT, "life": Is.ID, "guard": Is.NUMBER, "respawnIn": Is.NUMBER,
+}
+## 出来事の種類ごとに必ずある欄。scan の marks は、まだ使えなかったときに null になるので別に見る
+const EVENT_FIELDS: Dictionary[String, Dictionary] = {
+	"shot": {"by": Is.ID, "from": Is.POINT, "to": Is.POINT, "scoped": Is.FLAG, "bullets": Is.COUNT},
+	"hit": {"by": Is.ID, "target": Is.ID, "head": Is.FLAG, "amount": Is.COUNT, "from": Is.POINT},
+	"kill": {"by": Is.ID, "target": Is.ID, "byName": Is.TEXT, "targetName": Is.TEXT},
+	"scan": {"only": Is.ID, "wait": Is.NUMBER},
+	"scanned": {"only": Is.ID},
+	"joined": {"name": Is.TEXT},
+	"left": {"name": Is.TEXT},
+}
+const MARK_FIELDS: Dictionary[String, Is] = {"id": Is.ID, "life": Is.ID, "x": Is.NUMBER, "y": Is.NUMBER, "z": Is.NUMBER, "crouch": Is.NUMBER}
+## 桁落ちせずに表せる整数の上限
+const LARGEST_WHOLE: float = 9007199254740991.0
 const BYE: Dictionary = {"type": "bye"}
 const FULL: Dictionary = {"type": "full"}
 const WRONG_VERSION: Dictionary = {"type": "version"}
@@ -129,37 +151,63 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 
 ## 人の番号。1以上の整数でなければ 0。
 static func to_id(v: Variant) -> int:
-	return int(v) if _whole(v) and v >= 1 else 0
+	return int(v) if _is(v, Is.ID) else 0
 
 
-## 読めない形なら null。
+## 必要な欄がすべてあり、型も合っているか。欠けた欄を 0 などで補うと、壊れた知らせが正しい状態に見えてしまう。
+static func _has(value: Variant, fields: Dictionary) -> bool:
+	if not value is Dictionary:
+		return false
+	for key: String in fields:
+		if not _is((value as Dictionary).get(key), fields[key]):
+			return false
+	return true
+
+
+static func _is(v: Variant, what: Is) -> bool:
+	match what:
+		Is.ID:
+			return _whole(v) and v >= 1 and v <= LARGEST_WHOLE
+		Is.COUNT:
+			return _whole(v) and v >= 0 and v <= LARGEST_WHOLE
+		Is.NUMBER:
+			return _is_number(v) and is_finite(v)
+		Is.FLAG:
+			return v is bool
+		Is.TEXT:
+			return v is String
+		_:
+			return v is Array and (v as Array).size() == 3 and (v as Array).all(_is.bind(Is.NUMBER))
+
+
+## 1つでも欄が足りないか、型が違えば null。
 static func to_snapshot(value: Variant) -> Snapshot:
-	if not value is Dictionary or not (value as Dictionary).get("players") is Array:
+	if not _has(value, {"time": Is.NUMBER}) or not (value as Dictionary).get("players") is Array:
 		return null
 	var snapshot: Snapshot = Snapshot.new()
-	snapshot.time = _number(value, "time")
+	snapshot.time = value.time
 	for d: Variant in value.players:
-		if not d is Dictionary:
+		if not _has(d, PLAYER_FIELDS):
 			return null
 		var p: Snapshot.PlayerView = Snapshot.PlayerView.new()
-		p.id = int(_number(d, "id"))
-		p.name = _text(d, "name")
-		p.bot = _flag(d, "bot")
-		p.color = int(_number(d, "color"))
-		p.x = _number(d, "x")
-		p.y = _number(d, "y")
-		p.z = _number(d, "z")
-		p.yaw = _number(d, "yaw")
-		p.pitch = _number(d, "pitch")
-		p.crouch = _number(d, "crouch")
-		p.sliding = _flag(d, "sliding")
-		p.hp = int(_number(d, "hp"))
-		p.alive = _flag(d, "alive")
-		p.kills = int(_number(d, "kills"))
-		p.deaths = int(_number(d, "deaths"))
-		p.life = int(_number(d, "life"))
-		p.guard = _number(d, "guard")
-		p.respawn_in = _number(d, "respawnIn")
+		p.id = int(d.id)
+		p.name = d.name
+		p.bot = d.bot
+		p.color = int(d.color)
+		p.x = d.x
+		p.y = d.y
+		p.z = d.z
+		p.yaw = d.yaw
+		p.pitch = d.pitch
+		p.crouch = d.crouch
+		p.sliding = d.sliding
+		p.hp = int(d.hp)
+		p.alive = d.alive
+		p.kills = int(d.kills)
+		p.deaths = int(d.deaths)
+		p.life = int(d.life)
+		p.guard = d.guard
+		p.respawn_in = d.respawnIn
 		snapshot.players.append(p)
 	return snapshot
 
@@ -191,11 +239,9 @@ static func to_event(value: Variant) -> GameEvent:
 	if not value is Dictionary:
 		return null
 	var d: Dictionary = value
-	var kind: int = ["shot", "hit", "kill", "scan", "scanned", "joined", "left"].find(d.get("type"))
-	if kind < 0:
+	if not d.get("type") is String or not EVENT_FIELDS.has(d.type) or not _has(d, EVENT_FIELDS[d.type]):
 		return null
-	var e: GameEvent = GameEvent.new([GameEvent.Kind.SHOT, GameEvent.Kind.HIT, GameEvent.Kind.KILL, GameEvent.Kind.SCAN,
-		GameEvent.Kind.SCANNED, GameEvent.Kind.JOINED, GameEvent.Kind.LEFT][kind])
+	var e: GameEvent = GameEvent.new(GameEvent.Kind[(d.type as String).to_upper()])
 	e.only = int(_number(d, "only"))
 	e.by = int(_number(d, "by"))
 	e.target = int(_number(d, "target"))
@@ -209,24 +255,25 @@ static func to_event(value: Variant) -> GameEvent:
 	e.wait = _number(d, "wait")
 	e.from = _point(d.get("from"))
 	e.to = _point(d.get("to"))
-	if (e.kind in [GameEvent.Kind.SHOT, GameEvent.Kind.HIT] and e.from.is_empty()) or (e.kind == GameEvent.Kind.SHOT and e.to.is_empty()):
+	if e.kind == GameEvent.Kind.SCAN and not d.get("marks") is Array and d.get("marks") != null:
 		return null
 	e.accepted = d.get("marks") is Array
 	if e.accepted:
 		for found: Variant in d.marks:
-			if not found is Dictionary:
+			if not _has(found, MARK_FIELDS):
 				return null
 			var mark: GameEvent.Mark = GameEvent.Mark.new()
-			mark.id = int(_number(found, "id"))
-			mark.life = int(_number(found, "life"))
-			mark.x = _number(found, "x")
-			mark.y = _number(found, "y")
-			mark.z = _number(found, "z")
-			mark.crouch = _number(found, "crouch")
+			mark.id = int(found.id)
+			mark.life = int(found.life)
+			mark.x = found.x
+			mark.y = found.y
+			mark.z = found.z
+			mark.crouch = found.crouch
 			e.marks.append(mark)
 	return e
 
 
+## 以下は、その種類の出来事にない欄を初期値にするためのもの。必要な欄は、読む前に検査してある。
 static func _number(d: Dictionary, key: String) -> float:
 	var v: Variant = d.get(key)
 	return float(v) if _is_number(v) else 0.0
@@ -240,8 +287,5 @@ static func _text(d: Dictionary, key: String) -> String:
 	return d[key] if d.get(key) is String else ""
 
 
-## 3つの数でなければ空。
 static func _point(v: Variant) -> PackedFloat64Array:
-	if not v is Array or (v as Array).size() != 3 or not (v as Array).all(_is_number):
-		return PackedFloat64Array()
-	return PackedFloat64Array(v)
+	return PackedFloat64Array(v) if _is(v, Is.POINT) else PackedFloat64Array()

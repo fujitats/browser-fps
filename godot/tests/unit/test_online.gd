@@ -2,6 +2,8 @@ extends GutTest
 ## 部屋を作る・入る・同期・退出を、通信を偽物に差し替えて確かめる。本物の接続(ブラウザ)は使わない。
 
 const DT: float = 1.0 / 60.0
+## 本人の番号しかない、試合のようす
+const ONLY_ID: Dictionary = {"time": 99, "players": [{"id": 2}]}
 
 var _rooms: Dictionary
 var _time: float
@@ -244,6 +246,7 @@ func test_壊れた入室の返事では入らない() -> void:
 	_run([guest], 2)
 	var good: Dictionary = _snapshot_with([1, 2])
 	for bad: Dictionary in [{}, {"id": 2}, {"id": 2, "snapshot": {"time": 0, "players": []}}, {"id": 2, "snapshot": _snapshot_with([1])},
+			{"id": 2, "snapshot": ONLY_ID}, {"id": 2, "snapshot": _with_id(2.5)},
 			{"id": 0, "snapshot": good}, {"id": -2, "snapshot": good}, {"id": 1.5, "snapshot": good}, {"id": "2", "snapshot": good}, {"id": 2, "snapshot": "x"}]:
 		host.send(1, {"type": "welcome"}.merged(bad))
 		_run([guest], 1)
@@ -261,7 +264,8 @@ func test_壊れた入室の返事では入らない() -> void:
 ## 入った後に壊れた知らせだけが届き続けても、画面が止まったままにならない。
 func test_正しい試合のようすが途絶えると_ほかの知らせが届いていても終わる() -> void:
 	for bad: Dictionary in [{"type": "new"}, {}, {"type": "event", "event": {"type": "new"}}, {"type": "snapshot"},
-			{"type": "snapshot", "snapshot": {"time": 99, "players": []}, "events": []}, {"type": "snapshot", "snapshot": _snapshot_with([1]), "events": []}]:
+			{"type": "snapshot", "snapshot": {"time": 99, "players": []}, "events": []}, {"type": "snapshot", "snapshot": _snapshot_with([1]), "events": []},
+			{"type": "snapshot", "snapshot": ONLY_ID, "events": []}, {"type": "snapshot", "snapshot": _with_id(2.5), "events": []}]:
 		before_each()
 		var seats: Array[Seat] = _pair()
 		var guest: Seat = seats[1]
@@ -280,6 +284,13 @@ func _send_only(host: FakeNetwork, guest: Seat, message: Dictionary, frames: int
 	for i: int in frames:
 		host.send(1, message)
 		_run([guest], 1)
+
+
+## 本人の行の番号だけを id に替えた、ほかは正しいもの。
+func _with_id(id: float) -> Dictionary:
+	var snapshot: Dictionary = _snapshot_with([1, 2])
+	snapshot.players[1].id = id
+	return snapshot
 
 
 func _snapshot_with(ids: Array[int]) -> Dictionary:
