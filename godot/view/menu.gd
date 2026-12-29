@@ -21,6 +21,8 @@ Ctrl + W はブラウザのタブを閉じる操作と重なります。前に�
 撃ち続けると弾が散り、照準の輪や十字が広がります。止めると戻り、しゃがむと散りにくくなります。
 復活した直後は5秒間無敵です。左右どちらかのクリックをすると、その時点で終わります。
 パソコンのキーボードとマウスで遊びます。オンライン対戦は、まだ JS 版だけで遊べます。"""
+## 板の高さの上限。窓の高さに対する割合
+const PANEL_HEIGHT: float = 0.96
 const PAUSE_HELP: String = """E: サーチ(壁の向こうの相手の位置を見る)
 Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)
 撃ち続けると弾が散ります。短く区切るか、しゃがんで撃つと当てやすくなります。"""
@@ -53,6 +55,9 @@ func _init() -> void:
 	_name.placeholder_text = PlayerName.FALLBACK
 	_name.max_length = PlayerName.MAX_LENGTH
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ring: StyleBoxFlat = _name.get_theme_stylebox("focus").duplicate()
+	ring.set_expand_margin_all(0.0) # 外にはみ出すと、スクロールの枠で端が欠ける
+	_name.add_theme_stylebox_override("focus", ring)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.add_theme_color_override("font_color", Shapes.color(0xffd27a))
 	_start = _button("1人で遊ぶ(ボット戦)", start_pressed)
@@ -184,7 +189,15 @@ func _panel(title: String, items: Array[Control]) -> Control:
 	center.add_child(panel)
 	var column: VBoxContainer = VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
-	panel.add_child(column)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var scroll: ScrollContainer = ScrollContainer.new() # 低い窓でも、全部の項目に届くようにする
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.add_child(column)
+	panel.add_child(scroll)
+	var fit: Callable = func() -> void:
+		scroll.custom_minimum_size.y = minf(column.get_combined_minimum_size().y, shade.size.y * PANEL_HEIGHT - style.get_minimum_size().y)
+	shade.resized.connect(fit)
+	column.minimum_size_changed.connect(fit)
 	var heading: Label = Label.new()
 	heading.text = title
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
