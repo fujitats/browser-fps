@@ -286,7 +286,8 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 
 
 func _show_scores(players: Array[Snapshot.PlayerView], my_id: int) -> void:
-	var sorted: Array[Snapshot.PlayerView] = players.duplicate()
+	# 分身が倒した分は持ち主に付くので、分身の行は出さない
+	var sorted: Array[Snapshot.PlayerView] = players.filter(func(p: Snapshot.PlayerView) -> bool: return p.owner == 0)
 	sorted.sort_custom(func(a: Snapshot.PlayerView, b: Snapshot.PlayerView) -> bool:
 		if a.kills != b.kills:
 			return a.kills > b.kills

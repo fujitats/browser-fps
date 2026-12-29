@@ -62,6 +62,25 @@ func _same_tree(got: Variant, want: Variant, label: String) -> void:
 		assert_eq(got, want, label)
 
 
+## 分身の欄は、分身のときだけ付く。JS 版の親が配るものにはないので、なくても読める。
+func test_分身の欄() -> void:
+	var raw: Dictionary = golden("hostMessages")
+	var player: Dictionary = raw.snapshot.players[1]
+	for owner: Variant in [7, 0, 1.5, "7", null]:
+		var read: Snapshot = Wire.to_snapshot({"time": 1.0, "players": [player.merged({"owner": owner})]})
+		if owner is int and owner == 7:
+			assert_eq(read.players[0].owner, 7)
+			assert_eq(Wire.from_snapshot(read).players[0].owner, 7)
+		else:
+			assert_null(read, "壊れた持ち主: %s" % [owner])
+	assert_eq(Wire.to_snapshot(raw.snapshot).players[1].owner, 0)
+	var kill: Dictionary = {"type": "kill", "by": 1, "target": 2, "byName": "a", "targetName": "bの分身"}
+	assert_false(Wire.to_event(kill).target_clone)
+	kill.targetClone = true
+	assert_true(Wire.to_event(kill).target_clone)
+	assert_eq(Wire.from_event(Wire.to_event(kill)), kill)
+
+
 func test_読めない知らせは捨てる() -> void:
 	for raw: Variant in [null, 3.0, [], {}, {"type": "new"}, {"type": "shot"}, {"type": "shot", "from": [1.0, 2.0, 3.0], "to": [1.0, "2", 3.0]}, {"type": "hit", "from": [1.0]}, {"type": "scan", "marks": [1.0]}]:
 		assert_null(Wire.to_event(raw), str(raw))

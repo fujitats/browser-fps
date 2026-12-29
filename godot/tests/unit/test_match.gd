@@ -264,6 +264,7 @@ func _replay(scene: Dictionary) -> bool:
 		if i % 30 == 29:
 			var row: Array = scene.samples[floori(i / 30.0)]
 			var n: int = 0
+			assert_eq(world.players.size(), row.size(), "%s の %d フレーム目の人数" % [label, i])
 			for p: Fighter in world.players.values():
 				if not same([p.x, p.y, p.z, p.yaw, p.pitch, p.hp, p.kills, p.deaths, p.weapon.ammo, world.guard_left(p)], row[n], "%s の %d フレーム目の %s" % [label, i, p.name]):
 					return false

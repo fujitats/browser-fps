@@ -20,3 +20,16 @@ var guard_until: float = 0.0
 var scan_ready_at: float = 0.0
 var weapon: Weapon
 var brain: BotBrain = null
+## ボットの強さ。人では使わない
+var strength: BotStrength = null
+## 分身なら、持ち主の番号。0 なら分身ではない
+var owner: int = 0
+
+
+## 分身と持ち主、同じ持ち主の分身どうしか。味方の間では、分身は攻撃しない。
+func is_ally(other: Fighter) -> bool:
+	return side() == other.side()
+
+
+func side() -> int:
+	return owner if owner != 0 else id

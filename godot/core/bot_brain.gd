@@ -7,10 +7,10 @@ const REPLAN_SECONDS: float = 0.5
 ## 角で一瞬隠れただけの相手を、まだ狙っている扱いにする時間
 const KEEP_SECONDS: float = 0.4
 const SIGHT_RANGE: float = 35.0
-const AIM_ERROR: float = 0.07
 
 ## 動かしている体。think の間だけ持つ(互いに持ち合うと、試合を終えてもメモリに残る)
 var _bot: Fighter = null
+var _strength: BotStrength
 
 var _seen: float = 0.0
 ## 途切れずに見えている時間
@@ -47,7 +47,8 @@ var _found_dist: float = 0.0
 var _found_aim_y: float = 0.0
 
 
-func _init() -> void:
+func _init(strength: BotStrength) -> void:
+	_strength = strength
 	Nav.prepare()
 
 
@@ -77,7 +78,7 @@ func _look(world: GameWorld) -> void:
 	_found_dist = SIGHT_RANGE
 	var eye: PackedFloat64Array = PackedFloat64Array([_bot.x, _bot.eye_height(), _bot.z])
 	for p: Fighter in world.players.values():
-		if p == _bot or not p.alive:
+		if p.is_ally(_bot) or not p.alive:
 			continue
 		# 胴が見えれば胴を、隠れていて頭だけ見えていれば頭を狙う。低い姿勢ならその高さを狙う
 		var neck: float = Body.neck_of(p.crouch)
@@ -136,9 +137,9 @@ func _fight(world: GameWorld, dt: float) -> void:
 		if _bot.on_ground:
 			_hop = false
 	# 見つけてから反応するまで少し待ち、狙いをぶらして、間隔を空けて撃つ
-	if _seen > 0.5 and random.next() < dt * 3.0:
-		var yaw: float = _bot.yaw + (random.next() - 0.5) * AIM_ERROR * 2.0
-		var pitch: float = _bot.pitch + (random.next() - 0.5) * AIM_ERROR
+	if _seen > _strength.reaction and random.next() < dt * _strength.fire_rate:
+		var yaw: float = _bot.yaw + (random.next() - 0.5) * _strength.aim_error * 2.0
+		var pitch: float = _bot.pitch + (random.next() - 0.5) * _strength.aim_error
 		world.fire(_bot, yaw, pitch, world.time, false)
 	if _bot.weapon.ammo == 0:
 		_bot.weapon.start_reload()

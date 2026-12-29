@@ -23,6 +23,8 @@ class PlayerView extends RefCounted:
 	var respawn_in: float
 	## 復活後の無敵の残り秒。0 なら無敵ではない
 	var guard: float = 0.0
+	## 分身なら、持ち主の番号。0 なら分身ではない
+	var owner: int = 0
 
 	func copy() -> PlayerView:
 		var p: PlayerView = PlayerView.new()
@@ -44,6 +46,7 @@ class PlayerView extends RefCounted:
 		p.life = life
 		p.respawn_in = respawn_in
 		p.guard = guard
+		p.owner = owner
 		return p
 
 

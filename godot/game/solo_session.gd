@@ -9,6 +9,7 @@ var _since_snapshot: float = SNAPSHOT_INTERVAL
 
 
 func _init(name: String, bots: int = Rules.SOLO_BOTS, random: RandomSource = null) -> void:
+	Nav.prepare() # ボットのいない部屋でも、最初の分身が出るときに画面が止まらないよう、道を先に作っておく
 	_world = GameWorld.new(random)
 	my_id = _world.add(PlayerName.clean(name)).id
 	for i: int in bots:
