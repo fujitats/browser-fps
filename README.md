@@ -2,9 +2,19 @@
 
 ブラウザで遊べる一人称視点のシューティングゲームです。1人でボットと戦うことも、招待コードを使って最大6人でオンライン対戦することもできます。インストールも登録も要りません。
 
-公開先: https://fujitats.github.io/browser-fps/
+| 版 | 公開先 | 遊べるもの |
+| --- | --- | --- |
+| Godot 版（入り口） | https://fujitats.github.io/browser-fps/ | 1人用のボット戦 |
+| JS 版 | https://fujitats.github.io/browser-fps/js/ | 1人用のボット戦とオンライン対戦 |
 
-いま [Godot](https://godotengine.org/) 版への移し替えを進めています。1人用のボット戦は https://fujitats.github.io/browser-fps/godot/ でも遊べます。オンライン対戦は、まだ JS 版(上の公開先)だけです。操作とルールは同じです。
+いま [Godot](https://godotengine.org/) 版への移し替えを進めています。操作とルールは同じですが、次のものは、まだ JS 版だけにあります。
+
+- オンライン対戦
+- 音量の設定と、相手の足音・ジャンプ・着地・銃声が鳴った場所から聞こえる効果音
+- 撃ってきた方向を指す赤い弧（Godot 版は、画面の縁が赤くなるだけです）
+- サーチとブリンクのアイコン（Godot 版は、残り秒数を文字で出します）
+
+前の Godot 版のアドレス（`/browser-fps/godot/`）は入り口へ、前の招待URL（`/browser-fps/?room=…`）は JS 版へ転送します。
 
 ## 遊び方
 
@@ -68,6 +78,8 @@ Ctrl + W は、ブラウザのタブを閉じる操作と重なります。**前
 
 ### オンライン対戦
 
+オンライン対戦は [JS 版](https://fujitats.github.io/browser-fps/js/) で遊びます。
+
 1. 1人が「部屋を作る」を押し、出てきた招待URLか6文字の招待コードを相手に送ります。
 2. 相手は招待URLを開くか、招待コードを入れて「部屋に入る」を押します。
 
@@ -125,7 +137,7 @@ GUT は、読み込めないテストファイルを飛ばして成功で終わ�
 
 ### 公開
 
-main に入ると、GitHub Actions(`.github/workflows/pages.yml`)がテストと Web への書き出しをして、JS 版をルートに、Godot 版を `godot/` に公開します。GitHub Pages では専用のヘッダーを付けられないため、スレッドを使わない形で書き出します。
+main に入ると、GitHub Actions(`.github/workflows/pages.yml`)がテストと Web への書き出しをして、Godot 版をルート(入り口)に、JS 版を `js/` に公開します。置き場所は `tools/ci/build-site.sh` が決めます。リポジトリの中の場所は変わらないので、手元では今までどおり動かせます。GitHub Pages では専用のヘッダーを付けられないため、スレッドを使わない形で書き出します。
 
 ## オンライン対戦の仕組み
 
