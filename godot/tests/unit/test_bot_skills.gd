@@ -30,7 +30,20 @@ class Before extends RefCounted:
 	var slid_at: float = -INF
 	var blinked_at: float = -INF
 	var scanned_at: float = -INF
+	## 弾を撃ち切った時刻
+	var emptied_at: float = -INF
 	var still: int = 0
+
+
+## いつも同じ値を返す乱数。割合で決まる動きを、使う側と使わない側のどちらかに固定する。
+class FixedRandom extends RandomSource:
+	var value: float
+
+	func _init(p_value: float) -> void:
+		value = p_value
+
+	func next() -> float:
+		return value
 
 
 func _watch(level: BotStrength.Level, seconds: int, fixed: BotStrength = null) -> Tally:
@@ -49,6 +62,9 @@ func _watch(level: BotStrength.Level, seconds: int, fixed: BotStrength = null) -
 				continue
 			if world.players[e.by].brain._moves.dashing:
 				tally.broken.append("ダッシュ中に撃った")
+			_wait(tally, "撃ち切った後の射撃", world.time - before[e.by].emptied_at, Rules.RELOAD_TIME)
+			if e.bullets == before[e.by].ammo:
+				before[e.by].emptied_at = world.time
 			if e.scoped:
 				tally.full_shot += 1
 				if e.bullets != before[e.by].ammo:
@@ -66,6 +82,7 @@ func _check(tally: Tally, last: Before, bot: Fighter, time: float) -> void:
 		last.slid_at = -INF
 		last.blinked_at = -INF
 		last.scanned_at = -INF
+		last.emptied_at = -INF
 		last.sliding = false
 		last.dashing = false
 		last.blinking = false
@@ -146,6 +163,66 @@ func test_使う割合は_強いほど高い() -> void:
 		assert_gt(weak.get(rate), 0.0, rate)
 		assert_lt(weak.get(rate), normal.get(rate), rate)
 		assert_lt(normal.get(rate), strong.get(rate), rate)
+
+
+## 相手が近くにいて、撃てるようになった瞬間に必ず撃つボットで確かめる。
+func test_まとめ撃ちの後は_リロードが終わるまで撃たない() -> void:
+	for level: BotStrength.Level in BotStrength.Level.values():
+		# 通常の射撃は必ず選ばれ、ほかの動きは選ばれない値
+		var world: GameWorld = GameWorld.new(FixedRandom.new(BotStrength.of(level).fire_rate * DT * 0.9))
+		world.bot_level = level
+		var me: Fighter = world.add("人")
+		var bot: Fighter = world.add("ボット", true)
+		var shots: Array[GameEvent] = []
+		var times: Array[float] = []
+		for i: int in 240:
+			me.hp = Rules.MAX_HP * 100 # 一発でも倒れず、すぐ次を撃たせる
+			for pair: Array in [[me, -2.0], [bot, 2.0]]:
+				(pair[0] as Fighter).x = pair[1]
+				(pair[0] as Fighter).z = -18.0
+			if i == 1:
+				bot.brain._aim_left = DT / 2.0 # 構え終わる
+			world.update(DT)
+			for e: GameEvent in world.take_events():
+				if e.kind == GameEvent.Kind.SHOT:
+					shots.append(e)
+					times.append(world.time)
+		assert_true(shots[0].scoped and shots[0].bullets == Rules.MAGAZINE, "まず、まとめて撃つ")
+		assert_false(shots[1].scoped, "次は通常の射撃")
+		assert_between(times[1] - times[0], Rules.RELOAD_TIME - 1e-6, Rules.RELOAD_TIME + DT * 2.0, "リロードが終わったらすぐ撃つ")
+
+
+## どの強さでも、相手を探している間に実際に使い、待ち時間を守り、また使う。割合より少し大きい乱数では使わない。
+func test_サーチは_どの強さでも割合どおりに使い_待ち時間を守る() -> void:
+	for level: BotStrength.Level in BotStrength.Level.values():
+		var threshold: float = BotStrength.of(level).scan_rate * DT
+		assert_eq(_scans(level, threshold * 1.01, 5.0), [] as Array[float], "強さ %d: 割合の外" % level)
+		var times: Array[float] = _scans(level, threshold * 0.99, Rules.SCAN_INTERVAL * 2.0 + 1.0)
+		assert_eq(times.size(), 3, "強さ %d: 始めと、待ち時間が明けるたび" % level)
+		if times.size() == 3:
+			assert_lt(times[0], 0.5)
+			for i: int in 2:
+				assert_between(times[i + 1] - times[i], Rules.SCAN_INTERVAL - 1e-6, Rules.SCAN_INTERVAL + 0.5)
+
+
+## 見えない相手を探し続けるボットが、サーチを使った時刻。
+func _scans(level: BotStrength.Level, roll: float, seconds: float) -> Array[float]:
+	var world: GameWorld = GameWorld.new(FixedRandom.new(roll))
+	world.bot_level = level
+	var me: Fighter = world.add("人")
+	me.y = Rules.RANGE # 見える距離の外
+	var bot: Fighter = world.add("ボット", true)
+	var times: Array[float] = []
+	for i: int in roundi(seconds / DT):
+		if bot.brain._path.size() < 2 and not bot.brain._moves.busy: # 着いたら離れた所に戻し、探し続けさせる
+			bot.x = 18.0
+			bot.z = 18.0
+			bot.y = 0.0
+		world.update(DT)
+		for e: GameEvent in world.take_events():
+			if e.kind == GameEvent.Kind.SCANNED and e.only == me.id:
+				times.append(world.time)
+	return times
 
 
 ## 撃ち合いの途中でときどき跳ぶ動きが、始めたダッシュを打ち消さない。

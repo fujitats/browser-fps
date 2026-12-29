@@ -5,6 +5,8 @@ extends RefCounted
 const COLORS: Array[int] = [0xe2574c, 0x4c8fe2, 0x58c46b, 0xe2b44c, 0xb06ce0, 0x4cd0d0, 0xe27ab0, 0x9aa7bd]
 const HISTORY_SECONDS: float = 1.0
 const MAX_REWIND: float = 0.4
+## リロードの終わりがこの秒数以内なら、終わったことにして撃てる。人の射撃の知らせが、通信の揺らぎで早く届いた分
+const RELOAD_GRACE: float = 0.25
 
 
 class PastFrame extends RefCounted:
@@ -236,7 +238,9 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	if not shooter.alive:
 		return false
 	shooter.guard_until = 0.0 # 無敵のまま撃てないよう、クリックの知らせがなくてもここで終える。ボットもここを通る
-	var bullets: int = shooter.weapon.try_fire(0.25, scoped)
+	# ボットの射撃は通信を通らないので、人の手元と同じく猶予なし。JS 版との突き合わせのときだけ、JS 版と同じ猶予を残す
+	var grace: float = 0.0 if shooter.bot and bots_use_skills else RELOAD_GRACE
+	var bullets: int = shooter.weapon.try_fire(grace, scoped)
 	if bullets == 0:
 		return false
 	var origin: PackedFloat64Array = PackedFloat64Array([shooter.x, shooter.eye_height(), shooter.z])
