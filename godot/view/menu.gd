@@ -17,7 +17,8 @@ signal fov_changed(value: int)
 signal max_fps_changed(value: int)
 
 const TITLE_HELP: String = """WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / E: サーチ / Space: ジャンプ / Esc: メニュー
-E: 壁の向こうにいる相手の、押した瞬間の位置を3秒表示(25mまで。使うと12秒待つ)
+E: 遠くや壁の向こうも含む相手全員の、押した瞬間の位置を3秒表示(使うと12秒待つ)
+JS 版の人が作った部屋では、E で見えるのは25m以内の相手だけです。
 右クリックを押している間: スコープ(撃つと残弾をすべて使う強力な一発)
 空中で Space: ブリンク(WASD で向きを選び、上を向くと高く上がる)
 Shift + 前進: ダッシュ / C か Ctrl: しゃがみ / ダッシュ中に C か Ctrl: スライディング
@@ -31,7 +32,7 @@ const COPY: String = "招待URLをコピー"
 const PANEL_HEIGHT: float = 0.96
 ## 板の幅。1280×720 の窓で、タイトルの説明がスクロールなしで収まる。狭い窓では、窓の幅まで縮める
 const PANEL_WIDTH: float = 660.0
-const PAUSE_HELP: String = """E: サーチ(壁の向こうの相手の位置を見る)
+const PAUSE_HELP: String = """E: サーチ(壁の向こうも含む、相手全員の位置を見る。JS 版の人が作った部屋では25m以内)
 Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)
 撃ち続けると弾が散ります。短く区切るか、しゃがんで撃つと当てやすくなります。"""
 

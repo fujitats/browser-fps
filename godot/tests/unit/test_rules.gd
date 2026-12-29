@@ -10,7 +10,7 @@ func test_数値が同じ() -> void:
 		wanted[key.to_snake_case().to_upper()] = golden("rules")[key]
 	for key: String in golden("body"):
 		wanted[key.to_snake_case().to_upper()] = golden("body")[key]
-	for key: String in golden("scan"):
+	for key: String in golden("scan"): # 届く距離は記録に入っていない。Godot 版のサーチに距離の限りはない
 		wanted["SCAN_" + key.to_snake_case().to_upper()] = golden("scan")[key]
 	wanted["BODY_SHOT_MAX"] = golden("bodyShotMax") # Godot 版だけの数値
 	for key: String in wanted:

@@ -55,8 +55,7 @@ const SPREAD_RECOVERY: float = 2.5
 const SPREAD_CROUCH: float = 0.6
 const SPREAD_AIR: float = 1.5
 
-## サーチ(E キー)。届く距離(m)、見つけた位置を表示する秒、次に使えるまでの秒
-const SCAN_RANGE: float = 25.0
+## サーチ(E キー)。見つけた位置を表示する秒、次に使えるまでの秒。JS 版と違い、届く距離に限りはない
 const SCAN_SHOW_TIME: float = 3.0
 const SCAN_INTERVAL: float = 12.0
 

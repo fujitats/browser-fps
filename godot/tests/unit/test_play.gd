@@ -141,7 +141,7 @@ func test_サーチの結果の言い方() -> void:
 	assert_eq(_main.play.scan_summary([mark]), "1人見つけました(近いのは右 10m)")
 	_main.play.yaw = PI / 2.0
 	assert_eq(_main.play.scan_summary([mark]), "1人見つけました(近いのは後ろ 10m)")
-	assert_eq(_main.play.scan_summary([]), "近くに相手はいません")
+	assert_eq(_main.play.scan_summary([]), "いま見つかる相手はいません")
 
 
 func test_倒されると名前が出て復活する() -> void:
