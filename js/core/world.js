@@ -28,7 +28,7 @@ export class World {
       id, name, bot,
       color: COLORS.find((c) => !used.has(c)) ?? COLORS[id % COLORS.length],
       x: 0, y: 0, z: 0, vy: 0, onGround: true, yaw: 0, pitch: 0, crouch: 0, sliding: false,
-      hp: RULES.maxHp, alive: true, kills: 0, deaths: 0, life: 0, respawnAt: 0, scanReadyAt: 0,
+      hp: RULES.maxHp, alive: true, kills: 0, deaths: 0, life: 0, respawnAt: 0, guardUntil: 0, scanReadyAt: 0,
       weapon: new Weapon(bot ? 1 : 4),
       brain: null,
     };
@@ -56,9 +56,19 @@ export class World {
       x: best[0], y: 0, z: best[1], vy: 0, onGround: true,
       yaw: Math.atan2(best[0], best[1]), pitch: 0, crouch: 0, sliding: false, stepOffset: 0,
       hp: RULES.maxHp, alive: true, life: player.life + 1,
+      guardUntil: player.life > 0 ? this.time + RULES.guardTime : 0, // 初めての出現では無敵にしない
     });
     if (player.bot) player.brain = createBrain(); // 倒される前にたどっていた道は捨てる
     player.weapon.refill();
+  }
+
+  /** 無敵の残り秒。0 なら無敵ではない。 */
+  guardLeft(player) { return player.alive ? Math.max(0, player.guardUntil - this.time) : 0; }
+
+  /** 本人がクリックしたので無敵を終える。復活前の古い知らせは life で捨てる。 */
+  dropGuard(id, life) {
+    const p = this.players.get(id);
+    if (p?.alive && life === p.life) p.guardUntil = 0;
   }
 
   /** 人の位置・向き・姿勢。復活前の古い知らせは life で捨てる。 */
@@ -110,6 +120,7 @@ export class World {
   fire(id, { yaw, pitch, viewTime = this.time, scoped = false }) {
     const shooter = this.players.get(id);
     if (!shooter?.alive) return false;
+    shooter.guardUntil = 0; // 無敵のまま撃てないよう、クリックの知らせがなくてもここで終える。ボットもここを通る
     const bullets = shooter.weapon.tryFire(0.25, scoped);
     if (!bullets) return false;
     const origin = [shooter.x, eyeHeight(shooter), shooter.z];
@@ -127,6 +138,7 @@ export class World {
   }
 
   damage(shooter, victim, head, amount) {
+    if (this.guardLeft(victim) > 0) return;
     victim.hp = Math.max(0, victim.hp - amount);
     this.events.push({ type: 'hit', by: shooter.id, target: victim.id, head, amount });
     if (victim.hp > 0) return;
@@ -167,6 +179,7 @@ export class World {
         id: p.id, name: p.name, bot: p.bot, color: p.color,
         x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, crouch: p.crouch, sliding: p.sliding,
         hp: p.hp, alive: p.alive, kills: p.kills, deaths: p.deaths, life: p.life,
+        guard: this.guardLeft(p),
         respawnIn: p.alive ? 0 : Math.max(0, p.respawnAt - this.time),
       })),
     };

@@ -36,6 +36,7 @@ function newGame(session) {
     buffer: new SnapshotBuffer(),
     body: { x: 0, y: 0, z: 0, ...newMotion() },
     yaw: 0, pitch: 0, life: 0, hp: RULES.maxHp, alive: false,
+    guarded: false, // 復活後の無敵。決めるのは親で、ここは届いた状態の写し
     weapon: new Weapon(),
     sinceState: 0,
     players: [],
@@ -62,12 +63,14 @@ function onSnapshot(g, snapshot) {
     g.yaw = me.yaw; g.pitch = 0; g.life = me.life;
     g.weapon.refill();
     g.scan.left = 0;
+    firing = scoping = false; // 倒される前から押していたボタンでは撃たず、覗かない。押し直したクリックで無敵が終わる
   } else if (me.hp < g.hp) {
     hud.flashHurt();
     sounds.hurt();
   }
   g.hp = me.hp;
   g.alive = me.alive;
+  g.guarded = me.guard > 0;
 }
 
 /** いちばん近い相手の、今の視線から見た向きと距離。影が画面の外にあるときの手がかり。 */
@@ -263,6 +266,7 @@ addEventListener('blur', () => { keys.clear(); firing = scoping = false; });
 addEventListener('mousedown', (e) => {
   if (!playing() || (e.button !== 0 && e.button !== 2)) return;
   if (!document.pointerLockElement) resume();
+  if (game.guarded) game.session.unguard(game.life);
   if (e.button === 0) firing = true;
   else { scoping = true; firing = false; } // 連射中に覗いても、押し直すまで全弾は撃たない
 });
