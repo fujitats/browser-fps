@@ -1,0 +1,231 @@
+class_name BotBrain
+extends RefCounted
+## ボットの考え方。世界の中の自分の体を動かし、撃てるときは世界に射撃を頼む。JS 版 js/core/bots.js と同じ判断をする。
+
+## 動く相手への道を引き直す間隔
+const REPLAN_SECONDS: float = 0.5
+## 角で一瞬隠れただけの相手を、まだ狙っている扱いにする時間
+const KEEP_SECONDS: float = 0.4
+const SIGHT_RANGE: float = 35.0
+const AIM_ERROR: float = 0.07
+
+## 動かしている体。think の間だけ持つ(互いに持ち合うと、試合を終えてもメモリに残る)
+var _bot: Fighter = null
+
+var _seen: float = 0.0
+## 途切れずに見えている時間
+var _sight: float = 0.0
+var _hidden: float = 0.0
+var _hold_left: float = 0.0
+var _approach_left: float = 0.0
+var _strafe: float = 1.0
+var _strafe_left: float = 0.0
+var _hop: bool = false
+## 狙っている相手。0 ならいない
+var _target_id: int = 0
+var _last_x: float = 0.0
+var _last_y: float = 0.0
+var _last_z: float = 0.0
+## 直前に何かに止められたか
+var _blocked: bool = false
+var _path: Array[Nav.PathPoint] = []
+var _plan_age: float = 0.0
+var _stuck: float = 0.0
+## 相手の高さまで行けないときの、最も近づける所
+var _dead_end: Nav.PathPoint = null
+## その行き止まりに着いて、横に動きながら撃っている間
+var _cornered: bool = false
+
+# この更新での動き
+var _vx: float = 0.0
+var _vz: float = 0.0
+var _jump: bool = false
+
+# _look が見つけた相手と、狙う高さ
+var _found: Fighter = null
+var _found_dist: float = 0.0
+var _found_aim_y: float = 0.0
+
+
+func _init() -> void:
+	Nav.prepare()
+
+
+func think(world: GameWorld, bot: Fighter, dt: float) -> void:
+	_bot = bot
+	_vx = 0.0
+	_vz = 0.0
+	_jump = false
+	_plan_age += dt
+	_hold_left -= dt
+	_approach_left -= dt
+	_look(world)
+	if _found != null:
+		_fight(world, dt)
+	elif _target_id != 0 and _hidden < KEEP_SECONDS:
+		_wait_for_target(world.random, dt)
+	else:
+		_search(world.random, dt)
+	_blocked = BodyPhysics.step_body(_bot, _vx, _vz, _jump, dt) != BodyPhysics.HIT_NONE
+	_bot = null
+	_found = null
+
+
+## 見える相手のうち、いちばん近い人を探す。
+func _look(world: GameWorld) -> void:
+	_found = null
+	_found_dist = SIGHT_RANGE
+	var eye: PackedFloat64Array = PackedFloat64Array([_bot.x, _bot.eye_height(), _bot.z])
+	for p: Fighter in world.players.values():
+		if p == _bot or not p.alive:
+			continue
+		# 胴が見えれば胴を、隠れていて頭だけ見えていれば頭を狙う。低い姿勢ならその高さを狙う
+		var neck: float = Body.neck_of(p.crouch)
+		for aim: float in PackedFloat64Array([neck - 0.3, neck + 0.2]):
+			var dx: float = p.x - eye[0]
+			var dy: float = p.y + aim - eye[1]
+			var dz: float = p.z - eye[2]
+			var dist: float = sqrt(dx * dx + dy * dy + dz * dz)
+			if dist >= _found_dist:
+				break
+			if BodyPhysics.ray_map(eye, PackedFloat64Array([dx / dist, dy / dist, dz / dist]), dist) < dist:
+				continue
+			_found = p
+			_found_dist = dist
+			_found_aim_y = p.y + aim
+			break
+
+
+func _fight(world: GameWorld, dt: float) -> void:
+	var random: RandomSource = world.random
+	var p: Fighter = _found
+	if _target_id != p.id:
+		_target_id = p.id
+		_seen = 0.0
+	_seen += dt
+	_sight += dt
+	_hidden = 0.0
+	_last_x = p.x
+	_last_y = p.y
+	_last_z = p.z
+	_bot.yaw = atan2(-(p.x - _bot.x), -(p.z - _bot.z))
+	_bot.pitch = atan2(_found_aim_y - _bot.eye_height(), _distance(p.x, p.z))
+	_strafe_left -= dt
+	if _strafe_left <= 0.0:
+		_strafe = -1.0 if random.next() < 0.5 else 1.0
+		_strafe_left = 0.4 + random.next()
+		_hop = random.next() < 0.25
+	# 高さが違う相手へは、撃ちながら階段や木箱を使って同じ高さへ向かう。上り始めたら途中でやめない
+	# 狭い隙間からしか見えない相手へも、道を通って近づく
+	var travel: bool = _approach_left > 0.0 or absf(p.y - _bot.y) > (0.8 if _path.is_empty() else 0.3)
+	if not travel:
+		_path.clear()
+	elif _plan_age > REPLAN_SECONDS:
+		_plan(_last_x, _last_y, _last_z)
+	# 行き止まりのそばまで来たら、横へ動いて撃つ。境目で行き来して止まらないよう、大きく離れるまで戻らない
+	_cornered = _dead_end != null and _distance(_dead_end.x, _dead_end.z) < (6.0 if _cornered else 3.0)
+	if _cornered:
+		_path.clear()
+	if not (travel and _follow(dt)): # 同じ高さか、これ以上近づく道がないとき
+		var forward: float = 0.6 if _found_dist > 14.0 and _hold_left <= 0.0 else 0.0
+		if _cornered and _blocked: # 壁に当たったら折り返す
+			_strafe = -_strafe
+		_sidestep(forward)
+		# ときどき跳んで狙いを外す。近づく途中で木箱などに止められたら跳び越える
+		_jump = _hop or (forward > 0.0 and _blocked)
+		if _bot.on_ground:
+			_hop = false
+	# 見つけてから反応するまで少し待ち、狙いをぶらして、間隔を空けて撃つ
+	if _seen > 0.5 and random.next() < dt * 3.0:
+		var yaw: float = _bot.yaw + (random.next() - 0.5) * AIM_ERROR * 2.0
+		var pitch: float = _bot.pitch + (random.next() - 0.5) * AIM_ERROR
+		world.fire(_bot, yaw, pitch, world.time, false)
+	if _bot.weapon.ammo == 0:
+		_bot.weapon.start_reload()
+
+
+## 角に隠れたら、横に動く向きを返して、見える所へ戻る。階段などを上る途中なら、そのまま進む。
+func _wait_for_target(random: RandomSource, dt: float) -> void:
+	if _hidden == 0.0:
+		_strafe = -_strafe
+		_strafe_left = 0.4 + random.next()
+		_hold_left = 1.5 # 近づいたせいで隠れたのかもしれないので、しばらくは前に出ない
+		if _sight < 0.3:
+			_approach_left = 2.0
+		_sight = 0.0
+	_hidden += dt
+	if not _follow(dt):
+		_sidestep(0.0)
+
+
+func _search(random: RandomSource, dt: float) -> void:
+	if _target_id != 0: # 見失ったら、最後に見た所まで追う
+		_target_id = 0
+		_plan(_last_x, _last_y, _last_z)
+	if _follow(dt):
+		_turn_to(atan2(-_vx, -_vz), dt)
+		_bot.pitch = 0.0
+	else: # 着いても見つからなければ、巡回に戻る
+		var i: int = floori(random.next() * (Arena.waypoints.size() / 3.0)) * 3
+		_plan(Arena.waypoints[i], Arena.waypoints[i + 1], Arena.waypoints[i + 2])
+	if _bot.weapon.ammo < 4:
+		_bot.weapon.start_reload()
+
+
+func _distance(x: float, z: float) -> float:
+	var dx: float = x - _bot.x
+	var dz: float = z - _bot.z
+	return sqrt(dx * dx + dz * dz)
+
+
+func _plan(x: float, y: float, z: float) -> void:
+	# 次の地点へ向かう途中なら、そこから先を引き直す。来た道へ戻る動きを防ぐ
+	var via: Nav.PathPoint = null
+	if not _path.is_empty() and _distance(_path[0].x, _path[0].z) < 1.5:
+		via = _path[0]
+	var path: Array[Nav.PathPoint]
+	if via != null:
+		path = Nav.find_path(via.x, via.y, via.z, x, y, z)
+	else:
+		path = Nav.find_path(_bot.x, _bot.y, _bot.z, x, y, z)
+	var end: Nav.PathPoint = path[-1]
+	_dead_end = end if absf(end.y - y) > Rules.STEP_HEIGHT else null
+	if via != null:
+		path[0] = via
+	else:
+		_stuck = 0.0
+	_path = path
+	_plan_age = 0.0
+
+
+## 道の次の地点へ1歩ぶん進む向きと、跳ぶかどうかを決める。着いたか、進めずにあきらめたら false。
+func _follow(dt: float) -> bool:
+	while not _path.is_empty() and Nav.arrived(_bot, _path[0].x, _path[0].y, _path[0].z):
+		_path.pop_front()
+		_stuck = 0.0
+	if _path.is_empty():
+		return false
+	_stuck += dt
+	if _stuck > 1.5:
+		_path.clear()
+		return false
+	var next: Nav.PathPoint = _path[0]
+	var velocity: PackedFloat64Array = Nav.toward(_bot, next.x, next.z, dt)
+	_vx = velocity[0]
+	_vz = velocity[1]
+	_jump = next.jump and next.y - _bot.y > Rules.STEP_HEIGHT
+	return true
+
+
+## 相手のほうを向いたまま、横に動く。
+func _sidestep(forward: float) -> void:
+	var side: float = _strafe * 0.5
+	var s: float = sin(_bot.yaw)
+	var c: float = cos(_bot.yaw)
+	_vx = (c * side - s * forward) * Rules.WALK_SPEED
+	_vz = (-s * side - c * forward) * Rules.WALK_SPEED
+
+
+func _turn_to(yaw: float, dt: float) -> void:
+	var turn: float = atan2(sin(yaw - _bot.yaw), cos(yaw - _bot.yaw))
+	_bot.yaw += turn * minf(1.0, dt * 10.0)

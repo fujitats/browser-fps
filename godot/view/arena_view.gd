@@ -1,0 +1,217 @@
+class_name ArenaView
+extends Node3D
+## 試合の3D表示。マップ・ほかの人・弾の線・サーチの影・自分の銃を描く。
+
+const FOV: float = 75.0
+const SCOPE_FOV: float = 25.0
+const BLINK_FOV: float = 87.0
+const SKY: int = 0x8fb6d8
+const MARK_COLOR: int = 0xff4d2e
+
+
+class Tracer extends RefCounted:
+	var node: MeshInstance3D
+	var material: StandardMaterial3D
+	var left: float
+	var total: float
+
+
+var _camera: Camera3D = Camera3D.new()
+var _gun: Node3D = Node3D.new()
+var _flash: MeshInstance3D
+var _avatars: Dictionary[int, Avatar] = {}
+var _tracers: Array[Tracer] = []
+var _marks: Array[GameEvent.Mark] = []
+var _ghosts: Node3D = Node3D.new()
+var _ghost_fill: StandardMaterial3D = _ghost_material()
+var _ghost_edge: StandardMaterial3D = _ghost_material()
+var _kick: float = 0.0
+
+
+## 覗いている間も、画面上で同じだけ視点が動いて見えるようにする倍率。
+static func scope_sensitivity() -> float:
+	return tan(deg_to_rad(SCOPE_FOV) / 2.0) / tan(deg_to_rad(FOV) / 2.0)
+
+
+func _ready() -> void:
+	_build_light()
+	_build_map()
+	_camera.fov = FOV
+	_camera.near = 0.05
+	_camera.far = 200.0
+	add_child(_camera)
+	_build_gun()
+	add_child(_ghosts)
+
+
+func _build_light() -> void:
+	var environment: Environment = Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Shapes.color(SKY)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Shapes.color(0xc4c9d4)
+	environment.ambient_light_energy = 0.6
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_light_color = Shapes.color(SKY)
+	environment.fog_density = 1.0
+	environment.fog_sky_affect = 0.0
+	environment.fog_depth_begin = 35.0
+	environment.fog_depth_end = 80.0
+	var world: WorldEnvironment = WorldEnvironment.new()
+	world.environment = environment
+	add_child(world)
+	var sun: DirectionalLight3D = DirectionalLight3D.new()
+	sun.light_energy = 0.5
+	sun.look_at_from_position(Vector3(10.0, 25.0, 6.0), Vector3.ZERO)
+	add_child(sun)
+
+
+## 箱は色ごとに1つにまとめ、描く回数を減らす。
+func _build_map() -> void:
+	var tools: Dictionary[int, SurfaceTool] = {}
+	var edges: PackedVector3Array = PackedVector3Array()
+	for b: MapBox in Arena.boxes:
+		var low: Vector3 = Vector3(b.x0, b.y0, b.z0)
+		var high: Vector3 = Vector3(b.x1, b.y1, b.z1)
+		if not tools.has(b.color):
+			tools[b.color] = SurfaceTool.new()
+			tools[b.color].begin(Mesh.PRIMITIVE_TRIANGLES)
+		var mesh: BoxMesh = BoxMesh.new()
+		mesh.size = high - low
+		tools[b.color].append_from(mesh, 0, Transform3D(Basis.IDENTITY, (low + high) / 2.0))
+		edges.append_array(Shapes.box_edges(low, high))
+	for color: int in tools:
+		var node: MeshInstance3D = MeshInstance3D.new()
+		node.mesh = tools[color].commit()
+		node.material_override = Shapes.lit(color)
+		add_child(node)
+	add_child(Shapes.lines(edges, Shapes.flat(0x1d2433)))
+	var floor_mesh: PlaneMesh = PlaneMesh.new()
+	floor_mesh.size = Vector2.ONE * Arena.HALF * 2.0
+	var floor_node: MeshInstance3D = MeshInstance3D.new()
+	floor_node.mesh = floor_mesh
+	floor_node.material_override = Shapes.lit(0x7d8790)
+	add_child(floor_node)
+	var grid: PackedVector3Array = PackedVector3Array()
+	for i: int in range(-int(Arena.HALF), int(Arena.HALF) + 1, 2):
+		grid.append_array(PackedVector3Array([Vector3(i, 0.005, -Arena.HALF), Vector3(i, 0.005, Arena.HALF),
+			Vector3(-Arena.HALF, 0.005, i), Vector3(Arena.HALF, 0.005, i)]))
+	add_child(Shapes.lines(grid, Shapes.flat(0x6a737f)))
+
+
+func _build_gun() -> void:
+	_gun.add_child(Shapes.box(Vector3(0.09, 0.12, 0.5), Shapes.lit(0x2a303c), Vector3.ZERO))
+	_gun.add_child(Shapes.box(Vector3(0.07, 0.18, 0.09), Shapes.lit(0x3b4252), Vector3(0.0, -0.13, 0.12)))
+	_gun.add_child(Shapes.box(Vector3(0.04, 0.04, 0.2), Shapes.lit(0xc2602a), Vector3(0.0, 0.02, -0.33)))
+	_flash = Shapes.box(Vector3(0.12, 0.12, 0.05), Shapes.flat(0xffe27a), Vector3(0.0, 0.02, -0.46))
+	_flash.visible = false
+	_gun.add_child(_flash)
+	_gun.scale = Vector3.ONE * 0.6
+	_camera.add_child(_gun)
+
+
+func show_players(players: Array[Snapshot.PlayerView], my_id: int) -> void:
+	var gone: Array[int] = _avatars.keys()
+	for p: Snapshot.PlayerView in players:
+		if p.id == my_id:
+			continue
+		gone.erase(p.id)
+		if not _avatars.has(p.id):
+			_avatars[p.id] = Avatar.new(p)
+			add_child(_avatars[p.id])
+		_avatars[p.id].show_state(p)
+	for id: int in gone:
+		_avatars[id].queue_free()
+		_avatars.erase(id)
+
+
+## サーチで見つけた位置の影。当たり判定と同じ大きさの箱と輪郭を、壁にも霧にも隠れないように描く。
+## opacity は 1 = はっきり 〜 0 = 消える。
+func show_marks(marks: Array[GameEvent.Mark], opacity: float) -> void:
+	_ghost_fill.albedo_color.a = 0.3 * opacity
+	_ghost_edge.albedo_color.a = opacity
+	if marks == _marks:
+		return
+	_marks = marks
+	for ghost: Node in _ghosts.get_children():
+		ghost.queue_free()
+	for m: GameEvent.Mark in marks:
+		var neck: float = Body.neck_of(m.crouch)
+		_add_ghost(m, Rules.RADIUS, 0.0, neck)
+		_add_ghost(m, Rules.HEAD_RADIUS, neck, Body.top_of(m.crouch) + 0.1)
+
+
+func _add_ghost(m: GameEvent.Mark, r: float, bottom: float, top: float) -> void:
+	var low: Vector3 = Vector3(m.x - r, m.y + bottom, m.z - r)
+	var high: Vector3 = Vector3(m.x + r, m.y + top, m.z + r)
+	_ghosts.add_child(Shapes.box(high - low, _ghost_fill, (low + high) / 2.0))
+	_ghosts.add_child(Shapes.lines(Shapes.box_edges(low, high), _ghost_edge))
+
+
+static func _ghost_material() -> StandardMaterial3D:
+	var material: StandardMaterial3D = Shapes.flat(MARK_COLOR, 0.99)
+	material.no_depth_test = true
+	material.disable_fog = true
+	return material
+
+
+func kick(heavy: bool) -> void:
+	_kick = 2.5 if heavy else 1.0
+
+
+## 弾道の線。着弾点は判定したまま。自分の弾は、目の位置から描くと照準に重なって見えないので、銃口から描く。
+func add_tracer(from: PackedFloat64Array, to: PackedFloat64Array, own: bool, heavy: bool) -> void:
+	var tracer: Tracer = Tracer.new()
+	tracer.material = Shapes.flat(0x7ae8ff if heavy else 0xfff1a8, 0.99)
+	var start: Vector3 = _flash.global_position if own else Vector3(from[0], from[1], from[2])
+	tracer.node = Shapes.lines(PackedVector3Array([start, Vector3(to[0], to[1], to[2])]), tracer.material)
+	tracer.total = 0.4 if heavy else 0.1
+	tracer.left = tracer.total
+	add_child(tracer.node)
+	_tracers.append(tracer)
+
+
+func clear() -> void:
+	show_players([], 0)
+	show_marks([], 0.0)
+	for t: Tracer in _tracers:
+		t.node.queue_free()
+	_tracers.clear()
+
+
+## タイトル画面の背景。マップのまわりをゆっくり回る。
+func show_title(time: float, dt: float) -> void:
+	_place_camera(Vector3(sin(time * 0.1) * 24.0, 12.0, cos(time * 0.1) * 24.0), time * 0.1, -0.45, FOV, dt)
+	_gun.visible = false
+
+
+func show_play(play: Play, dt: float) -> void:
+	var scoped: bool = play.alive and play.controls.scoping
+	var fov: float = SCOPE_FOV if scoped else BLINK_FOV if play.body.blink_left > 0.0 else FOV
+	var eye: float = play.body.eye_height() if play.alive else play.body.y + 0.4
+	_place_camera(Vector3(play.body.x, eye, play.body.z), play.yaw, play.pitch, fov, dt)
+	_kick = maxf(0.0, _kick - dt * 9.0)
+	var reloading: bool = play.weapon.reloading
+	_gun.visible = play.alive and not scoped
+	_gun.position = Vector3(0.22, -0.32 if reloading else -0.2, -0.45 + _kick * 0.06)
+	_gun.rotation.x = -0.7 if reloading else _kick * 0.12
+	_flash.visible = _kick > 0.6
+	for i: int in range(_tracers.size() - 1, -1, -1):
+		var t: Tracer = _tracers[i]
+		t.left -= dt
+		t.material.albedo_color.a = maxf(0.0, t.left / t.total)
+		if t.left <= 0.0:
+			t.node.queue_free()
+			_tracers.remove_at(i)
+
+
+func _place_camera(at: Vector3, yaw: float, pitch: float, fov: float, dt: float) -> void:
+	_camera.position = at
+	_camera.rotation = Vector3(pitch, yaw, 0.0)
+	_camera.fov = lerpf(_camera.fov, fov, 1.0 - exp(-dt * 25.0))
+
+
+## 視線からの角度(ラジアン)が、高さ height の画面の中心からどれだけ離れるか。
+func angle_to_pixels(angle: float, height: float) -> float:
+	return tan(angle) / tan(deg_to_rad(_camera.fov) / 2.0) * height / 2.0

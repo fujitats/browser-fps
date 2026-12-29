@@ -1,0 +1,243 @@
+// JS 版の計算を実際に動かし、Godot 版のテストが突き合わせる「正解の記録」を作る。
+// 使い方: node tools/golden.mjs   （書き出し先: godot/tests/golden/golden.json）
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { BOXES, HALF, SPAWNS, WAYPOINTS } from '../js/core/map.js';
+import { RULES, Weapon, bulletDamage } from '../js/core/rules.js';
+import { BODY, eyeHeight, rayMap, rayPlayer, standsOnGround } from '../js/core/physics.js';
+import { newMotion, stepPlayer } from '../js/core/movement.js';
+import { SCAN } from '../js/core/scan.js';
+import { scatter, spreadAngle } from '../js/core/spread.js';
+import { findPath } from '../js/core/nav.js';
+import { INTERP_DELAY, SnapshotBuffer } from '../js/core/interpolation.js';
+import { World } from '../js/core/world.js';
+import { cleanName } from '../js/core/protocol.js';
+
+/** 32ビットの乱数(mulberry32)。Godot 側の tests/seeded_random.gd と同じ列になる。 */
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const num = (v) => (Number.isFinite(v) ? v : null); // JSON に無限大はないので null にする
+
+// ---- 動き ----
+const KEEP = ['x', 'y', 'z', 'vy', 'crouch', 'stepOffset', 'slideSpeed', 'blinkWait'];
+const FLAGS = ['onGround', 'sprinting', 'sliding'];
+const record = (b) => [...KEEP.map((k) => b[k]), ...FLAGS.map((k) => (b[k] ? 1 : 0))];
+const NONE = { forward: 0, side: 0, yaw: 0, pitch: 0, jump: false, sprint: false, crouch: false };
+
+/** segments = [{ frames, ...入力 }]。every フレームごとの体の状態を残す。 */
+function run(name, start, segments, { rate = 60, every = 1 } = {}) { // 秒数は JSON を通すと最後の桁が変わりうるので、1秒あたりの回数で残す
+  const dt = 1 / rate;
+  const body = { x: start[0], y: start[1], z: start[2], ...newMotion() }, samples = [];
+  let frame = 0;
+  const full = segments.map((s) => ({ ...NONE, ...s }));
+  for (const s of full) for (let i = 0; i < s.frames; i++) {
+    stepPlayer(body, s, dt);
+    if (++frame % every === 0) samples.push(record(body));
+  }
+  return { name, start, rate, every, segments: full, samples };
+}
+const W = { forward: 1 }, RUN = { forward: 1, sprint: true };
+const movement = [
+  run('歩く', [0, 0, -18], [{ frames: 30, ...W }]),
+  run('斜めに歩いても速くならない', [0, 0, -18], [{ frames: 30, forward: 1, side: 1, yaw: 0.7 }]),
+  run('ダッシュ', [-18, 0, 18], [{ frames: 40, ...RUN }]),
+  run('しゃがみ歩き', [-18, 0, 18], [{ frames: 40, ...W, crouch: true }, { frames: 20 }]),
+  run('ジャンプ', [-18, 0, 18], [{ frames: 1, jump: true }, { frames: 60 }]),
+  run('ダッシュジャンプは着地まで勢いが続く', [-18, 0, 18], [{ frames: 10, ...RUN }, { frames: 2, ...RUN, jump: true }, { frames: 60, ...W }]),
+  run('スライディング', [-18, 0, 18], [{ frames: 10, ...RUN }, { frames: 90, ...RUN, crouch: true }, { frames: 20 }]),
+  run('空中で押して着地で滑り出す', [-18, 0, 18], [{ frames: 10, ...RUN }, { frames: 1, ...RUN, jump: true }, { frames: 10, ...RUN }, { frames: 90, ...W, crouch: true }]),
+  run('続けて滑れない', [-18, 0, 18], [{ frames: 10, ...RUN }, { frames: 20, ...RUN, crouch: true }, { frames: 5, ...RUN }, { frames: 40, ...RUN, crouch: true }]),
+  ...[['前', { yaw: 0 }], ['後ろ', { forward: -1 }], ['右', { side: 1 }], ['左上', { side: -1, pitch: 0.6 }], ['真上', { pitch: 1.5 }], ['下', { pitch: -1 }]].map(([n, how]) =>
+    run(`ブリンク(${n})`, [-18, 0, 0], [{ frames: 1, jump: true }, { frames: 15 }, { frames: 1, jump: true, ...how }, { frames: 150, ...how }])),
+  run('細かい刻みのブリンク', [-18, 0, 0], [{ frames: 2, jump: true }, { frames: 40 }, { frames: 2, jump: true, pitch: 0.5 }, { frames: 200, pitch: 0.5 }], { rate: 144 }),
+  run('階段を上って橋を渡る', [-9, 0, 12.2], [{ frames: 100, ...W }, { frames: 60, ...W, yaw: 0.2 }, { frames: 120, ...RUN, yaw: -Math.PI / 2 }]),
+  run('低い通路をしゃがんで通り、出るまで立てない', [-5.5, 0, -10], [{ frames: 60, ...W, yaw: -Math.PI / 2, crouch: true }, { frames: 200, ...W, yaw: -Math.PI / 2 }]),
+  run('木箱に跳び乗る', [-3, 0, 2.5], [{ frames: 1, ...W, jump: true }, { frames: 60, ...W }]),
+  run('天井に当たる', [-11, 0, 0], [{ frames: 1, jump: true }, { frames: 12 }, { frames: 1, jump: true, pitch: 1.5 }, { frames: 60, pitch: 1.5 }]),
+];
+{ // でたらめな入力。場所と操作の組み合わせを広く通す
+  const random = seeded(7);
+  const starts = [...SPAWNS.map(([x, z]) => [x, 0, z]), [-10, 0, 0], [-9.5, 3.3, 0], [0, 3.3, 0], [9, 0, 6.5]];
+  const rates = [60, 60, 45, 144];
+  for (let n = 0; n < 48; n++) {
+    let yaw = random() * 7 - 3.5;
+    const segments = Array.from({ length: 40 }, () => {
+      yaw += (random() - 0.5) * 2;
+      return { frames: 1 + Math.floor(random() * 30), forward: random() < 0.75 ? 1 : random() < 0.5 ? 0 : -1, side: [-1, 0, 0, 1][Math.floor(random() * 4)],
+        yaw, pitch: (random() - 0.4) * 2.4, jump: random() < 0.35, sprint: random() < 0.6, crouch: random() < 0.35 };
+    });
+    movement.push(run(`でたらめな操作 ${n + 1}`, starts[n % starts.length], segments, { rate: rates[n % rates.length], every: 25 }));
+  }
+}
+
+// ---- 弾と武器 ----
+const random = seeded(11);
+const spot = () => [(random() - 0.5) * 42, random() * 5, (random() - 0.5) * 42];
+const rays = Array.from({ length: 400 }, () => {
+  const from = spot(), dir = scatter(random() * 7, random() * 2 - 1, 0, random);
+  return { from, dir, dist: rayMap(from, dir) };
+});
+const targets = Array.from({ length: 300 }, () => {
+  const p = { x: (random() - 0.5) * 4, y: random(), z: -3 - random() * 10, crouch: random() < 0.5 ? 0 : random() };
+  const from = [0, 1.6, 0], to = [p.x + (random() - 0.5), p.y + random() * 2, p.z];
+  const length = Math.hypot(...to.map((v, i) => v - from[i])), dir = to.map((v, i) => (v - from[i]) / length);
+  const hit = rayPlayer(from, dir, p);
+  return { p, from, dir, dist: num(hit.dist), head: hit.head };
+});
+const damage = [0, 5, 15, 15.1, 20, 27.5, 33, 39.9, 40, 60, 100].map((d) => [d, bulletDamage(false, d), bulletDamage(true, d)]);
+
+const actions = [], weaponRandom = seeded(3);
+for (const burst of [1, 4]) {
+  const weapon = new Weapon(burst), steps = [];
+  for (let i = 0; i < 500; i++) {
+    const dt = 0.01 + weaponRandom() * 0.09, roll = weaponRandom();
+    const act = roll < 0.6 ? 'fire' : roll < 0.62 ? 'all' : roll < 0.64 ? 'reload' : 'wait';
+    const grace = weaponRandom() < 0.5 ? 0 : 0.25;
+    weapon.update(dt);
+    const result = act === 'fire' || act === 'all' ? weapon.tryFire(grace, act === 'all') : act === 'reload' ? Number(weapon.startReload()) : 0;
+    steps.push([dt, act, grace, result, weapon.ammo, weapon.reloadLeft, weapon.heat, weapon.shotHeat]);
+  }
+  actions.push({ burst, steps });
+}
+
+const poses = [[0, 0, -18, 0, false], [0, 0, -18, 1, false], [0, 0, -18, 0.5, false], [0, 0, -18, 1, true], [0, 1, -18, 0, false], [-9.5, 3.3, 0, 0, false], [-3, 1, 0, 1, false]]
+  .map(([x, y, z, crouch, sliding]) => ({ x, y, z, crouch, sliding, stepOffset: 0 }));
+const spread = poses.flatMap((pose) => [0, 0.125, 0.5, 1].map((heat) => ({ pose, heat, ground: standsOnGround(pose), angle: spreadAngle(heat, pose) })));
+const eyes = [[0, 0], [1, 0], [0.5, 0.3], [0, 0.6], [1, -0.6]].map(([crouch, stepOffset]) => [crouch, stepOffset, eyeHeight({ y: 2, crouch, stepOffset })]);
+const scatterRandom = seeded(5);
+const scatters = Array.from({ length: 60 }, (_, i) => {
+  const yaw = i * 0.37 - 9, pitch = Math.sin(i) * 1.4, angle = (i % 6) * 0.015;
+  return { yaw, pitch, angle, dir: scatter(yaw, pitch, angle, scatterRandom) };
+});
+
+// ---- 名前 ----
+// JS の trim が取り除く空白すべてと、似ていても取り除かない文字(ゼロ幅の空白など)
+const spaces = [0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0, 0x1680, ...Array.from({ length: 11 }, (_, i) => 0x2000 + i), 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff];
+const names = ['', '名前', '  a\tb\n ', '\u0001名\u007f前', '\u0001\u3000 ', 'あいうえおかきくけこさしすせそ', '\u3000あいうえおかきくけこさ\u3000しす', '😀'.repeat(7), '名😀前',
+  ...[...spaces, 0x85, 0x180e, 0x200b, 0x2060].map((c) => String.fromCodePoint(c)).flatMap((c) => [c + c, `${c}名${c}前${c}`])].map((name) => [name, cleanName(name)]);
+
+// ---- 倒した記録(左上) ----
+/** js/view/hud.js をブラウザなしで動かすための、中身だけの要素。使う機能だけを持つ。 */
+class FakeElement {
+  constructor() { this.children = []; this.parent = null; this.textContent = ''; }
+  append(...items) { for (const item of items) { if (item instanceof FakeElement) item.parent = this; this.children.push(item); } }
+  replaceChildren(...items) { this.children = []; this.append(...items); }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
+  get firstChild() { return this.children[0]; }
+}
+async function killLog() {
+  // 文は main.js が作る。画面なしでは動かせないので、書かれている式をそのまま取り出して使う
+  const source = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8').match(/hud\.feed\((`[^`]*倒しました[^`]*`)\)/);
+  if (!source) throw new Error('js/main.js に、倒した記録の文(hud.feed)が見つかりません。killLog() を今の書き方に合わせてください。');
+  const sentence = new Function('e', `return ${source[1]}`);
+  const elements = new Map(), timers = [], realTimeout = globalThis.setTimeout;
+  let clock = 0;
+  globalThis.document = { createElement: () => new FakeElement(),
+    getElementById: (id) => { if (!elements.has(id)) elements.set(id, new FakeElement()); return elements.get(id); } };
+  globalThis.setTimeout = (run, ms) => { timers.push({ at: clock + ms / 1000, run }); };
+  try {
+    const { Hud } = await import('../js/view/hud.js');
+    const hud = new Hud(), random = seeded(13), steps = [], fighters = ['自分', 'ボット1', 'ボット2', 'プレイヤー', '名 前'];
+    for (let i = 0; i < 200; i++) {
+      const dt = random() * (i % 40 < 20 ? 0.8 : 10); // 続けて倒す所(行数の上限)と、間の空く所(時間で消える)
+      clock += dt;
+      for (const t of timers.filter((t) => t.at <= clock)) { timers.splice(timers.indexOf(t), 1); t.run(); }
+      const by = fighters[Math.floor(random() * 5)], target = fighters[Math.floor(random() * 5)], kill = random() < 0.7;
+      if (kill) hud.feed(sentence({ byName: by, targetName: target }));
+      steps.push([dt, kill ? by : null, target, elements.get('feed').children.map((li) => li.textContent)]);
+    }
+    const most = Math.max(...steps.map((s) => s[3].length));
+    if (most < 5 || !steps.some((s) => !s[3].length)) throw new Error('倒した記録に、行が上限まで積まれる所と、全部消える所がありません。');
+    return steps;
+  } finally {
+    globalThis.setTimeout = realTimeout;
+    delete globalThis.document;
+  }
+}
+
+// ---- ボットの道 ----
+const paths = [];
+for (let i = 0; i < WAYPOINTS.length; i += 1) {
+  const [ax, az, ay] = WAYPOINTS[i], [bx, bz, by] = WAYPOINTS[(i * 17 + 5) % WAYPOINTS.length];
+  const from = { x: ax, y: ay, z: az }, to = { x: bx, y: by, z: bz };
+  paths.push({ from: [ax, ay, az], to: [bx, by, bz], path: findPath(from, to).map((p) => [p.x, p.y, p.z, p.jump ? 1 : 0]) });
+}
+paths.push({ from: [-18, 0, -18], to: [0, 1.7, -10], path: findPath({ x: -18, y: 0, z: -18 }, { x: 0, y: 1.7, z: -10 }).map((p) => [p.x, p.y, p.z, p.jump ? 1 : 0]) });
+
+// ---- 画面に出す位置の補間 ----
+const buffer = new SnapshotBuffer(), interpRandom = seeded(9), interpolation = [];
+for (let i = 0; i < 90; i++) {
+  const time = i / 30, now = time + 5 + interpRandom() * 0.03;
+  const player = { id: 1, life: i < 60 ? 1 : 2, x: Math.sin(time), y: time % 1, z: time, yaw: time * 4, pitch: Math.cos(time), crouch: time % 1 };
+  buffer.push({ time, players: [player] }, now);
+  const at = now + 0.01, [shown] = buffer.sample(at);
+  interpolation.push({ time, now, at, player: [player.life, player.x, player.y, player.z, player.yaw, player.pitch, player.crouch],
+    view: buffer.viewTime(at), shown: [shown.x, shown.y, shown.z, shown.yaw, shown.pitch, shown.crouch] });
+}
+
+// ---- 試合まるごと ----
+/** 人は決まった操作をし、ボットは同じ乱数の列で考える。全部の判断・命中・得点・復活が同じになるはず。 */
+function match(seed, bots, seconds, roof = false) { // roof: 人は屋上に立ったまま。ボットが階段を上って追ってくる
+  const world = new World({ random: seeded(seed) }), script = seeded(seed + 1000);
+  const me = world.add('自分');
+  for (let i = 1; i <= bots; i++) world.add(`ボット${i}`, { bot: true });
+  let body = null, life = 0, input = null, left = 0, shoot = 0;
+  const steps = [], events = [], samples = [], dt = 1 / 60;
+  for (let i = 0; i < seconds * 60; i++) {
+    if (left-- <= 0) {
+      left = 10 + Math.floor(script() * 40);
+      input = { forward: script() < 0.7 ? 1 : -1, side: Math.floor(script() * 3) - 1, yaw: script() * 6.28 - 3.14, pitch: script() * 0.6 - 0.3,
+        jump: script() < 0.3, sprint: script() < 0.5, crouch: script() < 0.2 };
+      shoot = Math.floor(script() * 4); // 0: 撃たない、1: 近くの敵を撃つ、2: スコープで撃つ、3: サーチ
+      steps.push([i, left + 1, input.forward, input.side, input.yaw, input.pitch, input.jump, input.sprint, input.crouch, shoot]);
+    }
+    if (me.life !== life) { life = me.life; body = { x: me.x, y: me.y, z: me.z, ...newMotion() }; if (roof) Object.assign(body, { x: -13, y: 3.3, z: -3 }); }
+    if (me.alive) {
+      stepPlayer(body, roof ? { ...input, forward: 0, side: 0, jump: false } : input, dt);
+      const pose = { x: body.x, y: body.y, z: body.z, yaw: input.yaw, pitch: input.pitch, crouch: body.crouch, sliding: body.sliding, stepOffset: body.stepOffset, life };
+      world.move(me.id, pose);
+      if (shoot === 3) { if (left === 5) world.scanFrom(me.id, pose); }
+      else if (shoot && left % 6 === 0) {
+        const foe = [...world.players.values()].filter((p) => p !== me && p.alive).sort((a, b) => Math.hypot(a.x - body.x, a.z - body.z) - Math.hypot(b.x - body.x, b.z - body.z))[0];
+        const yaw = foe ? Math.atan2(-(foe.x - body.x), -(foe.z - body.z)) : 0;
+        const pitch = foe ? Math.atan2(foe.y + 1 - eyeHeight(body), Math.hypot(foe.x - body.x, foe.z - body.z)) : 0;
+        world.shootFrom(me.id, { ...pose, yaw, pitch, viewTime: world.time - 0.1, scoped: shoot === 2 });
+      }
+      if (me.weapon.ammo === 0) world.reload(me.id, life);
+    }
+    world.update(dt);
+    for (const e of world.takeEvents()) {
+      const base = [i, e.type];
+      if (e.type === 'shot') events.push([...base, e.by, e.bullets, e.scoped ? 1 : 0, ...e.to]);
+      else if (e.type === 'hit') events.push([...base, e.by, e.target, e.head ? 1 : 0, e.amount]);
+      else if (e.type === 'kill') events.push([...base, e.by, e.target]);
+      else if (e.type === 'scan') events.push([...base, e.only, e.wait, e.marks ? e.marks.length : -1, ...(e.marks ?? []).flatMap((m) => [m.id, m.life, m.x, m.y, m.z, m.crouch])]);
+      else events.push([...base, e.only]);
+    }
+    if (i % 30 === 29) samples.push([...world.players.values()].map((p) => [p.x, p.y, p.z, p.yaw, p.pitch, p.hp, p.kills, p.deaths, p.weapon.ammo]));
+  }
+  return { seed, bots, roof, steps, events, samples, frames: seconds * 60 };
+}
+const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 60, true)];
+{ // 記録が中身のあるものか。倒す・頭に当てる・サーチ・高い所が一度も出ないなら、突き合わせても意味がない
+  const all = matches.flatMap((m) => m.events), count = (f) => all.filter(f).length;
+  const summary = { 射撃: count((e) => e[1] === 'shot'), 命中: count((e) => e[1] === 'hit'), 頭: count((e) => e[1] === 'hit' && e[4]), 撃破: count((e) => e[1] === 'kill'),
+    スコープ: count((e) => e[1] === 'shot' && e[4]), サーチ: count((e) => e[1] === 'scan'), 屋上: matches.flatMap((m) => m.samples).flat().filter((p) => p[1] > 3).length };
+  console.log(summary);
+  for (const [name, n] of Object.entries(summary)) if (!n) throw new Error(`試合の記録に「${name}」が一度も出ていません。match() の種か長さを変えてください。`);
+}
+
+const golden = {
+  rules: RULES, body: BODY, scan: SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
+  boxes: BOXES.map((b) => [...b.min, ...b.max, b.color]),
+  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, killLog: await killLog(), paths, interpolation, matches,
+};
+const folder = new URL('../godot/tests/golden/', import.meta.url);
+mkdirSync(folder, { recursive: true });
+writeFileSync(new URL('golden.json', folder), Object.entries(golden).map(([k, v], i) => `${i ? ',' : '{'}${JSON.stringify(k)}:${JSON.stringify(v)}`).join('\n') + '}\n');

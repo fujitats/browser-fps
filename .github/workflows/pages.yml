@@ -1,0 +1,64 @@
+# JS 版と Godot 版を確かめて、GitHub Pages に公開する。公開は main に入ったときだけ。
+name: テストと公開
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Godot 版が JS 版と同じ動きか
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/cache@v6
+        with:
+          path: ~/godot
+          key: godot-${{ hashFiles('tools/ci/setup-godot.sh') }}
+      - run: bash tools/ci/setup-godot.sh
+      - name: 今の JS 版から正解の記録を作り直す
+        run: node tools/golden.mjs
+      - run: bash tools/ci/test-godot.sh "$HOME/godot/godot"
+
+  build:
+    name: 公開するものを作る
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/godot
+          key: godot-${{ hashFiles('tools/ci/setup-godot.sh') }}
+      - run: bash tools/ci/setup-godot.sh
+      - run: bash tools/ci/build-site.sh "$HOME/godot/godot"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: 公開する
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,64 @@
+class_name SnapshotBuffer
+extends RefCounted
+## 届いた状態の間を補って、少し過去の時点を滑らかに描く。
+
+const INTERP_DELAY: float = 0.1
+
+var _list: Array[Snapshot] = []
+## 試合の時刻 − 画面の時刻
+var _offset: float = 0.0
+var _has_offset: bool = false
+
+
+func push(snapshot: Snapshot, now: float) -> void:
+	var offset: float = snapshot.time - now
+	# 早く届いた知らせほど正確。遅れた知らせにはゆっくり合わせる
+	if not _has_offset or offset > _offset or _offset - offset > 1.0:
+		_offset = offset
+		_has_offset = true
+	else:
+		_offset += (offset - _offset) * 0.02
+	_list.append(snapshot)
+	if _list.size() > 60:
+		_list.pop_front()
+
+
+func latest() -> Snapshot:
+	return null if _list.is_empty() else _list[-1]
+
+
+## 今の画面に映っている、試合の時刻。
+func view_time(now: float) -> float:
+	return maxf(0.0, now + _offset - INTERP_DELAY)
+
+
+func sample(now: float) -> Array[Snapshot.PlayerView]:
+	var shown: Array[Snapshot.PlayerView] = []
+	if _list.is_empty():
+		return shown
+	var t: float = view_time(now)
+	var a: Snapshot = _list[0]
+	var b: Snapshot = _list[0]
+	for s: Snapshot in _list:
+		b = s
+		if s.time >= t:
+			break
+		a = s
+	var gap: float = b.time - a.time
+	var k: float = clampf((t - a.time) / (gap if gap != 0.0 else 1.0), 0.0, 1.0)
+	for p: Snapshot.PlayerView in b.players:
+		var q: Snapshot.PlayerView = a.find(p.id)
+		if q == null or q.life != p.life:
+			shown.append(p)
+			continue
+		var turn: float = p.yaw - q.yaw
+		turn = atan2(sin(turn), cos(turn))
+		var mid: Snapshot.PlayerView = p.copy()
+		mid.x = q.x + (p.x - q.x) * k
+		mid.y = q.y + (p.y - q.y) * k
+		mid.z = q.z + (p.z - q.z) * k
+		mid.yaw = q.yaw + turn * k
+		mid.pitch = q.pitch + (p.pitch - q.pitch) * k
+		mid.crouch = q.crouch + (p.crouch - q.crouch) * k
+		shown.append(mid)
+	return shown
