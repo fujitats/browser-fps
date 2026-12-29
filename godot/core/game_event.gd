@@ -2,7 +2,7 @@ class_name GameEvent
 extends RefCounted
 ## 試合で起きたこと。画面と音はこれを受け取って動く。使わない欄は初期値のまま。
 
-enum Kind { SHOT, HIT, KILL, SCAN, SCANNED }
+enum Kind { SHOT, HIT, KILL, SCAN, SCANNED, JOINED, LEFT }
 
 
 ## サーチで見つけた相手の、押した瞬間の位置と姿勢。
@@ -31,6 +31,8 @@ var head: bool = false
 var amount: int = 0
 var by_name: String = ""
 var target_name: String = ""
+## 部屋に入った人・抜けた人
+var name: String = ""
 ## サーチを次に使えるまでの秒
 var wait: float = 0.0
 ## サーチが使えたか。false なら marks は空で、待ち時間だけを知らせる

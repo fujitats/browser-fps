@@ -3,6 +3,10 @@ extends RefCounted
 ## Web で動いているときだけ要る、ブラウザへの頼みごと。ほかの環境では何もしない。
 
 
+## 返事が届くまで、受け取る関数が消えないように持っておく
+static var _copied: JavaScriptObject = null
+
+
 ## 試合中かを伝える。試合中に Ctrl を押したままタブが閉じられそうになったら、ブラウザが確かめる。
 ## 受け取る側は export_presets.cfg の head_include にある。
 static func set_playing(playing: bool) -> void:
@@ -12,6 +16,29 @@ static func set_playing(playing: bool) -> void:
 ## 全画面の間、対応しているブラウザでは Ctrl+W(前進しながらしゃがむ)をゲームに渡してもらう。
 static func keep_keys() -> void:
 	_run("navigator.keyboard?.lock?.(['KeyW', 'Escape'])?.catch?.(() => {})")
+
+
+## 招待URL(?room=…)で開かれたときの、招待コードの欄。招待でなければ空。
+static func invited_code() -> String:
+	return str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('room') ?? ''", true)) if OS.has_feature("web") else ""
+
+
+## 今開いているページに招待コードを付けた、相手に送るアドレス。
+static func invite_url(code: String) -> String:
+	if not OS.has_feature("web"):
+		return ""
+	return str(JavaScriptBridge.eval("(() => { const url = new URL(location.href); url.search = url.hash = ''; url.searchParams.set('room', '%s'); return url.href; })()" % code, true))
+
+
+## 文字をコピーする。できたかどうかを、後で done(bool) に知らせる。
+static func copy(text: String, done: Callable) -> void:
+	if not OS.has_feature("web"):
+		DisplayServer.clipboard_set(text)
+		done.call(true)
+		return
+	_copied = JavaScriptBridge.create_callback(func(args: Array) -> void: done.call(args[0]))
+	JavaScriptBridge.get_interface("window").__copied = _copied
+	_run("(async () => { try { await navigator.clipboard.writeText(%s); __copied(true); } catch { __copied(false); } })()" % JSON.stringify(text))
 
 
 static func _run(code: String) -> void:

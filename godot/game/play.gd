@@ -12,7 +12,7 @@ signal hurt
 const POSE_INTERVAL: float = 1.0 / 30.0
 const PITCH_LIMIT: float = 1.5
 
-var session: SoloSession
+var session: Session
 var controls: Controls = Controls.new()
 var buffer: SnapshotBuffer = SnapshotBuffer.new()
 var body: PlayerBody = PlayerBody.new()
@@ -33,8 +33,10 @@ var _since_pose: float = 0.0
 var _now: float = 0.0
 
 
-func _init(p_session: SoloSession) -> void:
+## now は画面の時計(秒)。
+func _init(p_session: Session, now: float = 0.0) -> void:
 	session = p_session
+	_now = now
 	session.snapshot_ready.connect(_on_snapshot)
 	session.event_happened.connect(_on_event)
 
@@ -142,6 +144,8 @@ func _shoot() -> void:
 func _on_snapshot(snapshot: Snapshot) -> void:
 	buffer.push(snapshot, _now)
 	var me: Snapshot.PlayerView = snapshot.find(session.my_id)
+	if me == null:
+		return
 	if me.life != life: # 出現・復活: 判定する側が決めた位置に移る
 		body = PlayerBody.at(me.x, me.y, me.z)
 		yaw = me.yaw
@@ -168,4 +172,8 @@ func _on_event(event: GameEvent) -> void:
 		scan_left = Rules.SCAN_SHOW_TIME
 	elif event.kind == GameEvent.Kind.KILL:
 		kill_log.add(event.by_name, event.target_name)
+	elif event.kind == GameEvent.Kind.JOINED:
+		kill_log.add_text("%s が参加しました" % event.name)
+	elif event.kind == GameEvent.Kind.LEFT:
+		kill_log.add_text("%s との接続が切れました(退出)" % event.name)
 	event_happened.emit(event)

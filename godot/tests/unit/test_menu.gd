@@ -51,7 +51,7 @@ func _check(shade: Control) -> void:
 	assert_true(Rect2(Vector2.ZERO, LOW).encloses(scroll.get_global_rect()), "板が窓に収まる")
 	var items: Array[Control] = []
 	for item: Node in scroll.get_child(0).find_children("*", "Control", true, false):
-		if item is Button or item is HSlider:
+		if (item is Button or item is HSlider) and (item as Control).is_visible_in_tree():
 			items.append(item)
 	assert_gt(items.size(), 4)
 	for item: Control in items:
@@ -75,6 +75,7 @@ func test_低い窓でも_タイトルの全部の項目に届いて押せる() 
 
 
 func test_低い窓でも_一時停止の全部の項目に届いて押せる() -> void:
+	_menu.show_invite("ABC234", "https://example.com/?room=ABC234") # 招待の欄が出る、いちばん長いとき
 	_menu.show_pause()
 	await _check(_menu._pause)
 
