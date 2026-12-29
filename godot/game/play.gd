@@ -5,7 +5,8 @@ extends RefCounted
 signal event_happened(event: GameEvent)
 signal shot(scoped: bool)
 signal reload_started
-signal blinked
+## 体と武器を1回進めた後。体の動きの変わり目を読む音のために知らせる
+signal moved(dt: float)
 signal hurt
 
 const POSE_INTERVAL: float = 1.0 / 30.0
@@ -48,12 +49,10 @@ func tick(dt: float, now: float) -> void:
 	scan_left = maxf(0.0, scan_left - dt)
 	kill_log.update(dt)
 	if alive:
-		var blink_wait: float = body.blink_wait
 		body.step(_move_input(), dt)
-		if body.blink_wait > blink_wait:
-			blinked.emit()
 		if controls.firing:
 			_shoot()
+	moved.emit(dt)
 	_since_pose += dt
 	if _since_pose >= POSE_INTERVAL:
 		_since_pose = 0.0

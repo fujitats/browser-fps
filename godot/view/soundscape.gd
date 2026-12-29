@@ -1,0 +1,387 @@
+class_name Soundscape
+extends RefCounted
+## 1試合の音のきっかけ。届いた知らせと、自分と相手の動きの変わり目から、どの音をどこで鳴らすかを決める。
+## JS 版 js/view/soundscape.js と同じ判断をする。
+
+## 1歩で進む距離(m)
+const STRIDE_WALK: float = 2.1
+const STRIDE_SPRINT: float = 2.8
+const STRIDE_CROUCH: float = 1.5
+## これより高低差があれば、上や下の階として鳴らし分ける
+const STOREY: float = 1.5
+## 歩きかダッシュかは、この長さの平均の速さで決める。1コマの速さは、位置の更新の揺れで大きく変わる
+const PACE_SECONDS: float = 0.25
+## これより長く動かなければ、立ち止まったとみなす
+const REST_SECONDS: float = 0.4
+## これより空いたら、連射は途切れたとみなす
+const BURST_SECONDS: float = 0.4
+
+
+## 進んだ距離をため、1歩ぶんになったら知らせる。ためた距離は止まっても捨てないので、小刻みに止まっても足音は消せない。
+class Steps extends RefCounted:
+	var left: bool = false
+	var _walked: float = STRIDE_WALK / 2.0 # 歩き出してすぐ鳴るように、半歩ためておく
+	var _rest: float = 0.0
+	## 最近の進んだ距離と、かかった秒
+	var _far: PackedFloat64Array = PackedFloat64Array()
+	var _time: PackedFloat64Array = PackedFloat64Array()
+
+	## 足音が鳴る番なら、その音の頼みを返す。鳴らないなら null。
+	func add(distance: float, dt: float, crouch: float) -> SoundCue:
+		_far.append(distance)
+		_time.append(dt)
+		var far: float = 0.0
+		var time: float = 0.0
+		for i: int in _far.size():
+			far += _far[i]
+			time += _time[i]
+		while _far.size() > 1 and time - _time[0] >= PACE_SECONDS:
+			far -= _far[0]
+			time -= _time[0]
+			_far.remove_at(0)
+			_time.remove_at(0)
+		if distance < 1e-4:
+			_rest += dt
+			if _rest >= REST_SECONDS:
+				_walked = maxf(_walked, STRIDE_WALK / 2.0)
+				_far.clear() # 次の歩き出しの速さに、立ち止まっていた時間を混ぜない
+				_time.clear()
+			return null
+		_rest = 0.0
+		_walked += distance
+		var sound: SoundCue.Name = SoundCue.Name.STEP_WALK
+		var stride: float = STRIDE_WALK
+		if crouch > 0.5:
+			sound = SoundCue.Name.STEP_CROUCH
+			stride = STRIDE_CROUCH
+		elif far / time > (Rules.WALK_SPEED + Rules.SPRINT_SPEED) / 2.0:
+			sound = SoundCue.Name.STEP_SPRINT
+			stride = STRIDE_SPRINT
+		if _walked < stride:
+			return null
+		_walked = minf(_walked - stride, stride / 2.0) # 余りは次の1歩に回す
+		left = not left
+		var cue: SoundCue = SoundCue.new(sound)
+		cue.left = left
+		return cue
+
+
+## 前の更新での自分。
+class Me extends RefCounted:
+	var x: float
+	var y: float
+	var z: float
+	var ear: PackedFloat64Array
+	var vy: float
+	var on_ground: bool
+	var crouch: float
+	var sliding: bool
+	var blink_wait: float
+	var life: int
+	var alive: bool
+	var hp: int
+	var scoping: bool
+	var scan_wait: float
+
+
+## 相手1人の、前のコマの様子。
+class Other extends RefCounted:
+	var x: float
+	var y: float
+	var z: float
+	var life: int
+	var crouch: float
+	var sliding: bool = false
+	var now: float
+	var steps: Steps = Steps.new()
+	var air: bool = false
+	var fall: float = 0.0
+	## 走りより速く動き続けている秒
+	var rush: float = 0.0
+	var slide: SoundMixer.Voice = null
+	var slid: float = 0.0
+
+
+class Burst extends RefCounted:
+	var at: float
+	var count: int = 0
+
+
+## まだ着弾の音を決めていない射撃。
+class Landing extends RefCounted:
+	var by: int
+	var silent: bool = false
+	var sound: SoundCue.Name = SoundCue.Name.IMPACT_WALL
+	var at: PackedFloat64Array
+
+
+var _sounds: Sounds
+var _me: Me = null
+var _my_steps: Steps = Steps.new()
+var _slide: SoundMixer.Voice = null
+var _others: Dictionary[int, Other] = {}
+var _bursts: Dictionary[int, Burst] = {}
+var _landings: Array[Landing] = []
+
+
+func _init(sounds: Sounds) -> void:
+	_sounds = sounds
+
+
+## 着地の強さ。その場のジャンプで約0.3、3m 落ちると約0.6、7m で約0.9。しゃがんで受ければ弱まる。
+static func landing(fall: float, crouch: float) -> float:
+	return clampf((fall - 2.0) / 16.0, 0.0, 1.0) * (1.0 - 0.4 * crouch)
+
+
+## now は秒。
+func event(e: GameEvent, my_id: int, now: float) -> void:
+	var mine: bool = e.by == my_id
+	match e.kind:
+		GameEvent.Kind.SHOT:
+			if not mine:
+				var shot: SoundCue = SoundCue.new(SoundCue.Name.HEAVY_SHOT if e.scoped else SoundCue.Name.SHOT, e.from)
+				shot.heat = _heat(e.by, now)
+				_sounds.play(shot)
+			var hit: Landing = Landing.new()
+			hit.by = e.by
+			hit.at = e.to
+			hit.silent = sqrt((e.to[0] - e.from[0]) ** 2 + (e.to[1] - e.from[1]) ** 2 + (e.to[2] - e.from[2]) ** 2) >= Rules.RANGE - 0.01 # 空へ飛んだ弾
+			_landings.append(hit)
+		GameEvent.Kind.HIT:
+			for i: int in range(_landings.size() - 1, -1, -1):
+				if _landings[i].by == e.by:
+					_landings[i].silent = _landings[i].silent or e.target == my_id # 自分が受けた分は HURT が鳴る
+					_landings[i].sound = SoundCue.Name.IMPACT_HEAD if e.head else SoundCue.Name.IMPACT_BODY
+					break
+			if mine:
+				var cue: SoundCue = SoundCue.new(SoundCue.Name.HIT)
+				cue.head = e.head
+				_sounds.play(cue)
+		GameEvent.Kind.KILL when mine:
+			_sounds.play_name(SoundCue.Name.KILL)
+		GameEvent.Kind.SCAN when e.accepted:
+			_sounds.play_name(SoundCue.Name.SCAN)
+		GameEvent.Kind.SCANNED:
+			_sounds.play_name(SoundCue.Name.SCANNED)
+
+
+## 着弾の音を鳴らす。命中の知らせは射撃のすぐ後に続けて届くので、まとめて届いた知らせを全部渡し終えてから呼ぶ。
+func settle() -> void:
+	for hit: Landing in _landings:
+		if not hit.silent:
+			_sounds.play(SoundCue.new(hit.sound, hit.at))
+	_landings.clear()
+
+
+## 相手の連射の度合い。
+func _heat(id: int, now: float) -> float:
+	var last: Burst = _bursts.get(id)
+	var burst: Burst = Burst.new()
+	burst.at = now
+	if last != null and now - last.at < BURST_SECONDS:
+		burst.count = last.count + 1
+	_bursts[id] = burst
+	return minf(1.0, burst.count * Rules.SPREAD_PER_SHOT)
+
+
+## 自分の動き。体を1回進めるたびに呼ぶ。
+func own(play: Play, dt: float) -> void:
+	var body: PlayerBody = play.body
+	var last: Me = _me
+	var me: Me = Me.new()
+	me.x = body.x
+	me.y = body.y
+	me.z = body.z
+	me.ear = PackedFloat64Array([body.x, body.eye_height(), body.z])
+	me.vy = body.vy
+	me.on_ground = body.on_ground
+	me.crouch = body.crouch
+	me.sliding = body.sliding
+	me.blink_wait = body.blink_wait
+	me.life = play.life
+	me.alive = play.alive
+	me.hp = play.hp
+	me.scoping = play.controls.scoping
+	me.scan_wait = play.scan_wait
+	_me = me
+	if me.life > 0 and (last == null or me.life != last.life):
+		_end_slide()
+		_sounds.play_name(SoundCue.Name.RESPAWN)
+		return
+	if last == null:
+		return
+	if last.scan_wait > 0.0 and me.scan_wait == 0.0:
+		_sounds.play_name(SoundCue.Name.SCAN_READY)
+	if not me.alive:
+		if last.alive:
+			_end_slide()
+			_sounds.play_name(SoundCue.Name.DEATH)
+		return
+	if me.hp < last.hp:
+		var hurt: SoundCue = SoundCue.new(SoundCue.Name.HURT)
+		hurt.amount = last.hp - me.hp
+		_sounds.play(hurt)
+	if me.scoping != last.scoping:
+		var scope: SoundCue = SoundCue.new(SoundCue.Name.SCOPE)
+		scope.out = not me.scoping
+		_sounds.play(scope)
+	_own_motion(last, me, dt)
+
+
+func _own_motion(last: Me, me: Me, dt: float) -> void:
+	if last.on_ground and not me.on_ground and me.vy > 0.0:
+		_sounds.play(_underfoot(SoundCue.Name.JUMP))
+	if me.blink_wait > last.blink_wait:
+		_sounds.play_name(SoundCue.Name.BLINK)
+	elif last.blink_wait > 0.0 and me.blink_wait == 0.0:
+		_sounds.play_name(SoundCue.Name.BLINK_READY)
+	if not last.on_ground and me.on_ground and last.vy < -2.0:
+		var land: SoundCue = _underfoot(SoundCue.Name.LAND)
+		land.strength = landing(-last.vy, me.crouch)
+		_sounds.play(land)
+	if me.sliding and not last.sliding:
+		_slide = _sounds.play(_underfoot(SoundCue.Name.SLIDE))
+	elif not me.sliding and last.sliding:
+		_end_slide()
+	elif not me.sliding and me.crouch > 0.0 and last.crouch == 0.0:
+		_sounds.play_name(SoundCue.Name.CROUCH)
+	elif me.crouch < 1.0 and last.crouch == 1.0:
+		var rise: SoundCue = SoundCue.new(SoundCue.Name.CROUCH)
+		rise.up = true
+		_sounds.play(rise)
+	if me.on_ground and not me.sliding:
+		var step: SoundCue = _my_steps.add(sqrt((me.x - last.x) ** 2 + (me.z - last.z) ** 2), dt, me.crouch)
+		if step != null:
+			_sounds.play(step.on(_underfoot(step.name)))
+
+
+## 自分の足元で鳴る音。
+func _underfoot(sound: SoundCue.Name) -> SoundCue:
+	var footing: Footing = Footing.at(_me.x, _me.y, _me.z)
+	var cue: SoundCue = SoundCue.new(sound)
+	cue.floor_kind = footing.kind
+	cue.indoor = footing.indoor
+	return cue
+
+
+func _end_slide() -> void:
+	if _slide != null:
+		_slide.stop()
+	_slide = null
+
+
+## 相手の足元で鳴る音。位置・床・聞こえ方を調べて添える。
+func from(sound: SoundCue.Name, p: Snapshot.PlayerView) -> SoundCue:
+	var footing: Footing = Footing.at(p.x, p.y, p.z)
+	var cue: SoundCue = SoundCue.new(sound, _feet(p))
+	cue.floor_kind = footing.kind
+	cue.indoor = footing.indoor
+	if _me == null:
+		return cue
+	# 足元は低い箱でも隠れるので、壁や床に遮られているかは腰の高さで見る
+	var way: PackedFloat64Array = PackedFloat64Array([p.x - _me.ear[0], p.y + 0.9 - _me.ear[1], p.z - _me.ear[2]])
+	var far: float = sqrt(way[0] ** 2 + way[1] ** 2 + way[2] ** 2)
+	if far == 0.0:
+		far = 1.0
+	for i: int in 3:
+		way[i] /= far
+	cue.blocked = BodyPhysics.ray_map(_me.ear, way) < far
+	var rise: float = p.y - _me.y
+	cue.level = int(signf(rise)) if absf(rise) > STOREY else 0
+	return cue
+
+
+static func _feet(p: Snapshot.PlayerView) -> PackedFloat64Array:
+	return PackedFloat64Array([p.x, p.y + 0.2, p.z])
+
+
+## 相手の動き。画面に映した位置から読むので、見た目と音がずれない。now は秒。
+func others(players: Array[Snapshot.PlayerView], my_id: int, now: float) -> void:
+	var gone: Array[int] = _others.keys()
+	for p: Snapshot.PlayerView in players:
+		if p.id == my_id or not p.alive:
+			continue
+		gone.erase(p.id)
+		_other(p, now)
+	for id: int in gone:
+		_end_slide_of(_others[id])
+		_others.erase(id)
+
+
+func _other(p: Snapshot.PlayerView, now: float) -> void:
+	var last: Other = _others.get(p.id)
+	var dt: float = now - last.now if last != null else 0.0
+	if last != null and dt <= 0.0:
+		return
+	var flat: float = sqrt((p.x - last.x) ** 2 + (p.z - last.z) ** 2) if last != null else 0.0
+	var rise: float = p.y - last.y if last != null else 0.0
+	# 復活や、通信が途切れた後の飛び移りは、動きとして扱わない
+	if last == null or last.life != p.life or sqrt(flat * flat + rise * rise) > 2.5:
+		if last != null:
+			_end_slide_of(last)
+		var fresh: Other = Other.new()
+		fresh.life = p.life
+		_remember(fresh, p, now)
+		fresh.sliding = false # 滑っている途中で見つけたときも、次の更新で鳴らす
+		_others[p.id] = fresh
+		return
+	var gap: float = Footing.at(p.x, p.y, p.z).height
+	if not last.air and gap > 0.5:
+		last.air = true
+		last.fall = 0.0
+		if rise / dt > 2.0:
+			_sounds.play(from(SoundCue.Name.JUMP, p))
+	elif last.air and gap < 0.15:
+		last.air = false
+		if last.fall > 2.0:
+			var land: SoundCue = from(SoundCue.Name.LAND, p)
+			land.strength = landing(last.fall, p.crouch)
+			_sounds.play(land)
+	if last.air:
+		last.fall = maxf(last.fall, -rise / dt)
+
+	# ブリンクの知らせは届かないので、続けて走りより速く動いたことで見分ける。高い所から落ちるときも速いので、下向きは数えない
+	if sqrt(flat * flat + maxf(0.0, rise) ** 2) / dt > 16.0:
+		if last.rush < 0.04 and last.rush + dt >= 0.04:
+			_sounds.play(SoundCue.new(SoundCue.Name.BLINK, _feet(p)))
+		last.rush += dt
+	else:
+		last.rush = 0.0
+
+	if p.sliding:
+		# 遠くで滑り始めたときは鳴らないので、範囲に入るまで頼み直し、入ったところから残りの時間を鳴らす
+		last.slid = last.slid + dt if last.sliding else 0.0
+		if last.slide == null:
+			var slide: SoundCue = from(SoundCue.Name.SLIDE, p)
+			slide.elapsed = last.slid
+			last.slide = _sounds.play(slide)
+	elif last.sliding:
+		_end_slide_of(last)
+	elif p.crouch > 0.0 and last.crouch == 0.0:
+		_sounds.play(from(SoundCue.Name.CROUCH, p))
+	elif p.crouch < 1.0 and last.crouch == 1.0:
+		var stand: SoundCue = from(SoundCue.Name.CROUCH, p)
+		stand.up = true
+		_sounds.play(stand)
+	if last.slide != null:
+		last.slide.move(_feet(p))
+	if not last.air and not p.sliding:
+		var step: SoundCue = last.steps.add(flat, dt, p.crouch)
+		if step != null:
+			_sounds.play(step.on(from(step.name, p)))
+	_remember(last, p, now)
+
+
+static func _remember(last: Other, p: Snapshot.PlayerView, now: float) -> void:
+	last.x = p.x
+	last.y = p.y
+	last.z = p.z
+	last.crouch = p.crouch
+	last.sliding = p.sliding
+	last.now = now
+
+
+static func _end_slide_of(last: Other) -> void:
+	if last.slide != null:
+		last.slide.stop()
+	last.slide = null
