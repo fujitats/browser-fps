@@ -3,7 +3,6 @@ extends Control
 ## 試合中の文字と照準の表示。
 
 const READY_COLOR: int = 0x7ae8ff
-const WAITING_COLOR: int = 0x8a97ae
 const WARM_COLOR: int = 0xffd27a
 const KILL_LINES: int = 3
 ## 画面の高さに対する割合。低い画面では文字を縮め、スコープの文字の下に撃破の行がすべて収まるようにする
@@ -13,29 +12,35 @@ const KILL_SIZE: float = 0.028
 const KILL_BOTTOM: float = 0.025
 const KILL_SECONDS: float = 2.5
 const ALERT_SECONDS: float = 2.0
+const ALERT_TOP: float = 0.27
 
 var aim: AimOverlay = AimOverlay.new()
-var _hit: Label = _text(24)
+var hurt_from: HurtFrom = HurtFrom.new()
+var _hit: Label = make_text(24)
 var _hit_left: float = 0.0
-var _seen: Label = _text(18, 0xff8a6b)
+var _seen: Label = make_text(18, 0xff8a6b)
 var _seen_left: float = 0.0
-var _found: Label = _text(18, READY_COLOR)
+var _found: Label = make_text(18, READY_COLOR)
 var _found_left: float = 0.0
-var _scan: Label = _text(14)
-var _blink: Label = _text(14)
-var _health: Label = _text(30)
+var _abilities: HBoxContainer = HBoxContainer.new()
+var _scan: AbilityIcon = AbilityIcon.new(AbilityIcon.Kind.SCAN)
+var _blink: AbilityIcon = AbilityIcon.new(AbilityIcon.Kind.BLINK)
+var _health: Label = make_text(30)
 var _health_bar: ProgressBar = ProgressBar.new()
-var _ammo: Label = _text(30)
-var _scope_text: Label = _text(16, READY_COLOR)
+var _ammo_box: VBoxContainer = VBoxContainer.new()
+var _ammo: Label = make_text(30)
+var _reloading: Label = make_text(14, WARM_COLOR)
+var _scope_text: Label = make_text(16, READY_COLOR)
 ## 復活後の無敵の残り秒
-var _guard: Label = _text(14, READY_COLOR)
-var _dead: Label = _text(26)
+var _guard: Label = make_text(14, READY_COLOR)
+var _dead: Label = make_text(26)
 var _killer: String = ""
 ## 誰が誰を倒したかの記録
-var _feed: Label = _text(13)
+var _feed: Label = make_text(13)
 var _kills: VBoxContainer = VBoxContainer.new()
 var _scores: GridContainer = GridContainer.new()
 var _score_key: String = ""
+var _life: int = 0
 
 
 func _init() -> void:
@@ -43,16 +48,30 @@ func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	aim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(aim)
+	hurt_from.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(hurt_from)
 	# 場所は画面に対する割合(左, 上, 右, 下)と、そこからのずれ(同じ順)で決める
 	_place(_hit, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-100, -24, 100, 40))
-	_place(_seen, Vector4(0, 0.27, 1, 0.27), Vector4(0, 0, 0, 26))
-	_place(_found, Vector4(0, 0.27, 1, 0.27), Vector4(0, 26, 0, 52))
+	_place(_seen, Vector4(0, ALERT_TOP, 1, ALERT_TOP), Vector4.ZERO)
+	_place(_found, Vector4(0, ALERT_TOP, 1, ALERT_TOP), Vector4.ZERO)
 	_place(_scope_text, Vector4(0, SCOPE_TEXT_TOP, 1, SCOPE_TEXT_TOP), Vector4.ZERO)
 	_place(_guard, Vector4(0, 0.5, 1, 0.5), Vector4(0, 22, 0, 44)) # 照準の少し下。上は、低い窓でサーチの知らせに重なる
 	_place(_dead, Vector4(0, 0.4, 1, 0.4), Vector4(0, 0, 0, 40))
-	_place(_scan, Vector4(1, 1, 1, 1), Vector4(-224, -134, -24, -112), HORIZONTAL_ALIGNMENT_RIGHT)
-	_place(_blink, Vector4(1, 1, 1, 1), Vector4(-224, -110, -24, -88), HORIZONTAL_ALIGNMENT_RIGHT)
-	_place(_ammo, Vector4(1, 1, 1, 1), Vector4(-324, -66, -24, -20), HORIZONTAL_ALIGNMENT_RIGHT)
+	# 能力のアイコンは弾数の左に並べる
+	_place(_abilities, Vector4(1, 1, 1, 1), Vector4(-136, -28, -136, -28))
+	_abilities.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_abilities.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_abilities.add_theme_constant_override("separation", 10)
+	_abilities.add_child(_scan)
+	_abilities.add_child(_blink)
+	_place(_ammo_box, Vector4(1, 1, 1, 1), Vector4(-24, -20, -24, -20))
+	_ammo_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_ammo_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_ammo_box.add_theme_constant_override("separation", 0)
+	_reloading.text = "リロード中…"
+	for line: Label in [_ammo, _reloading]:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_ammo_box.add_child(line)
 	_place(_health, Vector4(0, 1, 0, 1), Vector4(24, -78, 244, -32), HORIZONTAL_ALIGNMENT_LEFT)
 	_place(_health_bar, Vector4(0, 1, 0, 1), Vector4(24, -28, 244, -20))
 	_place(_feed, Vector4(0, 0, 0, 0), Vector4(16, 44, 16, 44), HORIZONTAL_ALIGNMENT_LEFT)
@@ -85,7 +104,7 @@ func _place(node: Control, anchors: Vector4, offsets: Vector4, align: Horizontal
 	add_child(node)
 
 
-static func _text(font_size: int, rgb: int = 0xeef2f8) -> Label:
+static func make_text(font_size: int, rgb: int = 0xeef2f8) -> Label:
 	var label: Label = Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", font_size)
@@ -106,8 +125,20 @@ static func _bar_style(color: Color) -> StyleBoxFlat:
 	return style
 
 
-## 低い画面でも、スコープの文字と撃破の行が重ならないようにする。
+## 知らせ1行の高さ。2行が、下の hurt_from の弧に重ならない高さにする。
+static func alert_row(screen_height: float) -> float:
+	return minf(24.0, screen_height * 0.05)
+
+
+## 低い画面でも、スコープの文字と撃破の行、知らせと撃たれた向き、得点表と能力のアイコンが重ならないようにする。
 func _fit_height() -> void:
+	var row: float = alert_row(size.y)
+	for i: int in 2:
+		var line: Label = [_seen, _found][i]
+		line.add_theme_font_size_override("font_size", _scaled(18, 0.0375))
+		line.offset_top = row * i + (row - line.get_minimum_size().y) / 2.0 # 行の真ん中に置く
+		line.offset_bottom = line.offset_top
+	_fit_scores()
 	_scope_text.add_theme_font_size_override("font_size", _scaled(16, SCOPE_TEXT_SIZE))
 	_scope_text.offset_bottom = 0.0 # 前の大きさが残らないよう、文字の高さまで縮める
 	_kills.offset_bottom = -minf(20.0, size.y * KILL_BOTTOM)
@@ -121,6 +152,17 @@ func _scaled(largest: int, share: float) -> int:
 	return clampi(floori(size.y * share), 1, largest)
 
 
+## 見出しと8人分が、能力のアイコンの上に収まる大きさにする。
+func _fit_scores() -> void:
+	var row: float = minf(22.0, (size.y - 100.0) / 9.0)
+	var font_size: int = clampi(floori(row * 0.65), 1, 13)
+	for cell: Label in _scores.get_children():
+		cell.add_theme_font_size_override("font_size", font_size)
+	if _scores.get_child_count() > 0:
+		_scores.add_theme_constant_override("v_separation", maxi(0, floori(row - (_scores.get_child(0) as Label).get_minimum_size().y)))
+	_scores.offset_bottom = _scores.offset_top # 前の大きさが残らないようにする
+
+
 func _kill_size() -> int:
 	return _scaled(18, KILL_SIZE)
 
@@ -131,6 +173,9 @@ func reset() -> void:
 	_seen_left = 0.0
 	_found_left = 0.0
 	aim.hurt = 0.0
+	hurt_from.clear()
+	_scan.reset()
+	_blink.reset()
 	_killer = ""
 	_feed.text = ""
 	for line: Node in _kills.get_children():
@@ -160,7 +205,7 @@ func alert_found(text: String) -> void:
 
 ## 自分が倒した相手。新しいものを下に足し、3人まで積む。
 func add_kill(target_name: String) -> void:
-	var line: Label = _text(_kill_size(), 0xff9a7a)
+	var line: Label = make_text(_kill_size(), 0xff9a7a)
 	line.text = "%s を撃破" % target_name
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_kills.add_child(line)
@@ -190,11 +235,20 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	_found_left = maxf(0.0, _found_left - dt)
 	_found.visible = _found_left > 0.0
 	_feed.text = "\n".join(play.kill_log.texts())
-	_show_wait(_scan, "サーチ(E)", play.scan_wait)
-	_show_wait(_blink, "ブリンク", play.body.blink_wait)
+	var scan_left: float = play.scan_left if not play.shown_marks().is_empty() else 0.0 # 影がなければ効果中にしない
+	_scan.show_state(Ability.scan(play.alive, play.scan_wait, scan_left), dt)
+	_blink.show_state(Ability.blink(play.alive, play.body.blink_wait), dt)
+	if play.life != _life: # 復活したら、前の命で撃たれた向きは消す
+		_life = play.life
+		hurt_from.clear()
+	hurt_from.faint = not me.alive
+	hurt_from.update(PackedFloat64Array([play.body.x, play.body.eye_height(), play.body.z]), play.yaw, dt)
 	_health.text = "体力 %d" % me.hp
 	_health_bar.value = me.hp
-	_ammo.text = "リロード中…" if play.weapon.reloading else "%d / %d" % [play.weapon.ammo, Rules.MAGAZINE]
+	_ammo.text = "%d / %d" % [play.weapon.ammo, Rules.MAGAZINE]
+	_reloading.visible = play.weapon.reloading
+	if not _reloading.visible:
+		_ammo_box.offset_top = _ammo_box.offset_bottom # 広げた高さを戻す
 	aim.scoped = play.alive and play.controls.scoping
 	aim.spread = spread
 	aim.hurt = maxf(0.0, aim.hurt - dt * 2.0)
@@ -210,11 +264,6 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	else:
 		_dead.text = "%s倒されました。%d秒後に復活します。" % ["" if _killer.is_empty() else _killer + " に", ceili(me.respawn_in)]
 	_show_scores(latest.players, me.id)
-
-
-func _show_wait(label: Label, title: String, wait: float) -> void:
-	label.text = "%s %.1f" % [title, wait] if wait > 0.0 else title + " OK"
-	_tint(label, WAITING_COLOR if wait > 0.0 else READY_COLOR)
 
 
 func _show_scores(players: Array[Snapshot.PlayerView], my_id: int) -> void:
@@ -235,8 +284,9 @@ func _show_scores(players: Array[Snapshot.PlayerView], my_id: int) -> void:
 		cell.queue_free()
 	for i: int in cells.size():
 		var row: int = floori(i / 3.0)
-		var cell: Label = _text(13, WARM_COLOR if row > 0 and sorted[row - 1].id == my_id else 0xeef2f8)
+		var cell: Label = make_text(13, WARM_COLOR if row > 0 and sorted[row - 1].id == my_id else 0xeef2f8)
 		cell.text = cells[i]
 		if i % 3 != 0:
 			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_scores.add_child(cell)
+	_fit_scores()

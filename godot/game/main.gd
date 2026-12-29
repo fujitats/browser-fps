@@ -192,6 +192,8 @@ func _on_event(e: GameEvent) -> void:
 			if not mine:
 				var far: float = sqrt((e.from[0] - play.body.x) ** 2 + (e.from[2] - play.body.z) ** 2)
 				sounds.play(Sounds.Name.HEAVY_SHOT if e.scoped else Sounds.Name.SHOT, maxf(0.1, 1.0 - far / 40.0))
+		GameEvent.Kind.HIT when e.target == play.session.my_id:
+			hud.hurt_from.add(e.by, e.from, e.amount)
 		GameEvent.Kind.HIT when mine:
 			hud.flash_hit(e.head, e.amount)
 			sounds.play(Sounds.Name.HIT)

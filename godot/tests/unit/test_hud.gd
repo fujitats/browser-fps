@@ -1,0 +1,129 @@
+extends GoldenTest
+## 撃たれた向きの弧と、能力のアイコンが、JS 版と同じ形・状態になり、ほかの表示に重ならないか。
+
+const DT: float = 1.0 / 60.0
+const HERE: PackedFloat64Array = [3.0, 1.6, -4.0]
+
+
+func test_撃たれた向き() -> void:
+	var hurt: HurtFrom = autofree(HurtFrom.new())
+	var i: int = 0
+	for step: Array in golden("hurtFrom"):
+		for hit: Array in step[3]:
+			hurt.add(int(hit[0]), PackedFloat64Array(hit[1]), hit[2])
+		hurt.update(PackedFloat64Array(step[1]), step[2], step[0])
+		var got: Array = []
+		var want: Array = []
+		for mark: HurtFrom.Mark in hurt.marks.values():
+			got.append_array([mark.angle, mark.opacity, mark.width, int(mark.here), mark.rise])
+		for mark: Array in step[4]:
+			want.append_array(mark)
+		if not same(got, want, "%d 手目の撃たれた向き" % i):
+			return
+		i += 1
+	assert_eq(i, 400)
+
+
+func test_弧は撃たれた方に描かれる() -> void:
+	var ways: Dictionary[Vector2, PackedFloat64Array] = {
+		Vector2.UP: [3.0, 1.6, -14.0], Vector2.RIGHT: [13.0, 1.6, -4.0], Vector2.DOWN: [3.0, 1.6, 6.0], Vector2.LEFT: [-7.0, 1.6, -4.0]}
+	for way: Vector2 in ways: # 向き 0 は -z を向く
+		var points: PackedVector2Array = HurtFrom.band(Vector2.ZERO, 50.0, HurtFrom.direction_to(HERE, 0.0, ways[way]), 0.38, 6.0)
+		var middle: Vector2 = Vector2.ZERO
+		for p: Vector2 in points:
+			middle += p / points.size()
+			assert_between(p.length(), 46.9, 53.1, "円に沿う")
+		assert_almost_eq(middle.normalized().dot(way), 1.0, 0.001, str(way))
+		assert_false(Geometry2D.triangulate_polygon(points).is_empty(), "塗れる形")
+
+
+func test_能力の状態() -> void:
+	var before: Dictionary[String, Ability] = {}
+	for row: Array in golden("abilities"):
+		var name: String = row[0]
+		var now: Ability = Ability.scan(row[1], row[2], row[3]) if name == "scan" else Ability.blink(row[1], row[2])
+		assert_eq((Ability.State.find_key(now.state) as String).to_lower(), row[4])
+		assert_true(same([now.fill, now.seconds, now.uses], row.slice(5, 8), "%s の状態" % name))
+		assert_eq(Ability.became_ready(before.get(name), now), row[8], "使えるようになった瞬間")
+		before[name] = now
+
+
+func test_使えるようになった瞬間だけ光る() -> void:
+	var icon: AbilityIcon = autofree(AbilityIcon.new(AbilityIcon.Kind.BLINK))
+	icon.show_state(Ability.blink(true, 0.0), DT)
+	assert_eq(icon.flash_left, 0.0, "最初の表示では光らない")
+	icon.show_state(Ability.blink(true, 0.5), DT)
+	assert_eq(icon.seconds.text, "1")
+	icon.show_state(Ability.blink(true, 0.0), DT)
+	assert_gt(icon.flash_left, 0.0)
+	assert_eq(icon.seconds.text, "")
+	icon.show_state(Ability.blink(true, 2.0), DT)
+	assert_eq(icon.flash_left, 0.0, "光っている途中で使ったら、すぐ止める")
+	icon.show_state(Ability.blink(true, 0.0), DT)
+	for i: int in 25:
+		icon.show_state(Ability.blink(true, 0.0), DT)
+	assert_eq(icon.flash_left, 0.0, "しばらくで消える")
+
+
+func test_縁は上の真ん中から時計回りに塗る() -> void:
+	assert_eq(AbilityIcon.rim(0.0).size(), 1)
+	assert_eq(AbilityIcon.rim(1.0), AbilityIcon.EDGE)
+	var length: float = 0.0
+	var half: PackedVector2Array = AbilityIcon.rim(0.5)
+	for i: int in half.size() - 1:
+		length += half[i].distance_to(half[i + 1])
+	var whole: float = 0.0
+	for i: int in AbilityIcon.EDGE.size() - 1:
+		whole += AbilityIcon.EDGE[i].distance_to(AbilityIcon.EDGE[i + 1])
+	assert_almost_eq(length, whole / 2.0, 0.001)
+	assert_gt(half[1].x, half[0].x, "右へ進む")
+
+
+## いちばん場所を取る形(見出しと8人分の得点・知らせ2行・リロード中・スコープ・倒された表示・撃破3行・記録)で、重なりを見る。
+func test_低い画面でも_弧とアイコンがほかの表示に重ならない() -> void:
+	var screen: Control = Control.new()
+	add_child_autofree(screen)
+	screen.size = Vector2(1280, 720)
+	var hud: Hud = Hud.new()
+	screen.add_child(hud)
+	var play: Play = Play.new(SoloSession.new("ながいなまえのプレイヤー", 7, SeededRandom.new(1)))
+	for i: int in 3:
+		play.tick(DT, i * DT)
+	for p: Snapshot.PlayerView in play.buffer.latest().players:
+		p.name = "ながいなまえのプレイヤー"
+	play.buffer.latest().find(play.session.my_id).alive = false
+	play.weapon.ammo = 10
+	play.weapon.start_reload()
+	play.controls.scoping = true
+	for i: int in KillLog.MOST_LINES:
+		play.kill_log.add("ながいなまえのプレイヤー", "ながいなまえのプレイヤー")
+	hud.set_killer("ながいなまえのプレイヤー")
+	hud.alert_seen()
+	hud.alert_found("3人見つけました(近いのは後ろ 25m)")
+	for i: int in 3:
+		hud.add_kill("ながいなまえのプレイヤー")
+	hud.show_play(play, 0.0, DT)
+	assert_eq(hud._scores.get_child_count(), 27, "見出しと8人")
+	for window: Vector2 in [Vector2(800, 240), Vector2(800, 320), Vector2(800, 450), Vector2(1280, 360), Vector2(1280, 720), Vector2(1920, 1080), Vector2(1280, 720)]:
+		screen.size = window
+		hud.show_play(play, 0.0, 0.0)
+		await wait_process_frames(2)
+		var icons: Array[Rect2] = [hud._scan.key.get_global_rect(), hud._blink.key.get_global_rect(), hud._scan.get_global_rect(), hud._blink.get_global_rect()]
+		for icon: Rect2 in icons:
+			assert_true(Rect2(window / 2.0, window / 2.0).encloses(icon), "%s の右下に収まる" % window)
+			for other: Control in [hud._ammo_box, hud._health, hud._health_bar, hud._scores, hud._kills, hud._feed, hud._dead, hud._found]:
+				var rect: Rect2 = _ink(other)
+				assert_true(rect.has_area())
+				assert_false(rect.intersects(icon), "%s で %s が %s に重なる" % [window, icon, rect])
+		if window.y >= 360.0:
+			var reach: float = HurtFrom.reach(window.y)
+			assert_gt(reach, 30.0)
+			assert_lte(window.y * Hud.ALERT_TOP + 2.0 * Hud.alert_row(window.y), window.y / 2.0 - reach, "%s の知らせの下" % window)
+			assert_almost_eq(hud._found.get_global_rect().get_center().y - hud._seen.get_global_rect().get_center().y, Hud.alert_row(window.y), 0.6)
+
+
+## 画面の幅いっぱいのラベルは、中央の文字の幅だけで測る。
+func _ink(node: Control) -> Rect2:
+	var rect: Rect2 = node.get_global_rect()
+	var width: float = node.get_combined_minimum_size().x
+	return Rect2(rect.get_center().x - width / 2.0, rect.position.y, width, rect.size.y) if width > 0.0 else rect
