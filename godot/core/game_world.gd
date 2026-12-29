@@ -86,8 +86,10 @@ func _current(id: int, life: int) -> Fighter:
 
 
 ## 復活後の無敵の残り秒。0 なら無敵ではない。
+## time は足し算でわずかにずれるので、5秒を超える分と、期限に残るかすかな分は消す。
 func guard_left(player: Fighter) -> float:
-	return maxf(0.0, player.guard_until - time) if player.alive else 0.0
+	var left: float = player.guard_until - time
+	return minf(Rules.GUARD_TIME, left) if player.alive and left > 1e-6 else 0.0
 
 
 ## 本人がクリックしたので無敵を終える。

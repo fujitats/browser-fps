@@ -62,8 +62,11 @@ export class World {
     player.weapon.refill();
   }
 
-  /** 無敵の残り秒。0 なら無敵ではない。 */
-  guardLeft(player) { return player.alive ? Math.max(0, player.guardUntil - this.time) : 0; }
+  /** 無敵の残り秒。0 なら無敵ではない。time は足し算でわずかにずれるので、5秒を超える分と、期限に残るかすかな分は消す。 */
+  guardLeft(player) {
+    const left = player.guardUntil - this.time;
+    return player.alive && left > 1e-6 ? Math.min(RULES.guardTime, left) : 0;
+  }
 
   /** 本人がクリックしたので無敵を終える。復活前の古い知らせは life で捨てる。 */
   dropGuard(id, life) {

@@ -46,6 +46,34 @@ func test_復活後の無敵() -> void:
 			assert_true(same([world.guard_left(a), world.guard_left(b), b.hp, int(b.alive)], step.slice(2), "%d 手目の %s" % [i, step[0]]))
 
 
+## いつ倒されても、残りはちょうど5秒から始まり、復活から299回目の更新までは防ぎ、300回目では当たる。
+## 時刻は足し算でずれるので、倒す時を1更新ずつずらして試す。
+func test_復活後の無敵は_いつ復活してもちょうど5秒() -> void:
+	for want: Array in golden("guardEdges"):
+		var world: GameWorld = GameWorld.new(SeededRandom.new(22))
+		var a: Fighter = world.add("a")
+		var b: Fighter = world.add("b")
+		_updates(world, int(want[0]))
+		world._damage(a, b, false, Rules.MAX_HP)
+		while not b.alive:
+			world.update(1.0 / 60.0)
+		var got: Array = [want[0], world.guard_left(b)]
+		_updates(world, 299)
+		world._damage(a, b, false, 25)
+		got.append(b.hp)
+		_updates(world, 1)
+		world._damage(a, b, false, 25)
+		got.append(b.hp)
+		assert_true(same(got, want, "%d 回目に倒したとき" % int(want[0])))
+		assert_true(same(got, [want[0], Rules.GUARD_TIME, 100, 75], "%d 回目に倒したときの決まり" % int(want[0])))
+		assert_eq(ceili(got[1]), 5, "表示の始まり")
+
+
+func _updates(world: GameWorld, count: int) -> void:
+	for i: int in count:
+		world.update(1.0 / 60.0)
+
+
 func _guard_action(world: GameWorld, a: Fighter, b: Fighter, action: String, value: int) -> void:
 	match action:
 		"wait":

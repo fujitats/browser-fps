@@ -739,6 +739,22 @@ try {
   ({ w, a, b } = setup());
   pass(w, 4.9); w.fire(a.id, level); const before = b.hp === 100 && shown(w, b) > 0;
   pass(w, 0.2); w.fire(a.id, level); out.expire = before && b.hp === 75 && shown(w, b) === 0;
+  // いつ倒されても、残りはちょうど5から始まり、復活から299回目の更新までは防ぎ、300回目では当たる。時刻は足し算でずれるので、倒す時をずらして試す
+  const { Hud: Face } = await import('./js/view/hud.js'), face = new Face(), wrong = [];
+  for (let frames = 0; frames <= 240; frames++) {
+    w = new World({ random: () => 0.5 }); a = w.add('a'); b = w.add('b');
+    for (let i = 0; i < frames; i++) w.update(1 / 60);
+    w.damage(a, b, false, 100);
+    while (!b.alive) w.update(1 / 60);
+    const start = shown(w, b);
+    face.update({ id: 1, hp: 100, alive: true, guard: start }, { ammo: 12, reloading: false }, [], 0, { scoped: false, blinkWait: 0 });
+    const text = document.getElementById('guardLeft').textContent;
+    for (let i = 0; i < 299; i++) w.update(1 / 60);
+    w.damage(a, b, false, 25); const last = b.hp;
+    w.update(1 / 60); w.damage(a, b, false, 25);
+    if (Math.abs(start - 5) > 1e-6 || start > 5 || text !== '無敵 5' || last !== 100 || b.hp !== 75 || shown(w, b) !== 0) wrong.push(`${frames}回目: ${start} ${text} ${last} ${b.hp}`);
+  }
+  out.exact = wrong.length === 0; out.exactNote = `${wrong.length}通りが違う ${wrong.slice(0, 2).join(' / ')}`;
   // クリックの知らせで終わる。前の命の知らせでは終わらない
   ({ w, a, b } = setup());
   w.dropGuard(b.id, b.life - 1); const kept = w.guardLeft(b) === 5;
@@ -778,10 +794,10 @@ try {
   return out;
 })()
 '@
-  $labels = [ordered]@{ first = '復活すると5秒の無敵になり、最初の出現ではならない'; safe = '無敵の間は、撃たれてもスコープの一発でも体力が減らず倒れない'; expire = '5秒たつまでは当たらず、過ぎると当たる'
+  $labels = [ordered]@{ first = '復活すると5秒の無敵になり、最初の出現ではならない'; safe = '無敵の間は、撃たれてもスコープの一発でも体力が減らず倒れない'; expire = '5秒たつまでは当たらず、過ぎると当たる'; exact = 'いつ復活しても、残りは5から始まり、ちょうど5秒で終わる'
     click = 'クリックの知らせで無敵が終わり、前の命の知らせでは終わらない'; shoot = 'クリックの知らせを送らずに撃っても、無敵は終わる'; others = '移動・リロード・サーチでは終わらない'
     bot = 'ボットも復活後は無敵で、自分から撃つと終わる'; message = 'おかしなクリックの知らせは捨てる'; look = '無敵の相手は体が半透明に光り、終わると元に戻る'; hud = '自分の無敵の残り秒数が照準の下に出て、照準と撃破の名前に重ならず、終わると消える' }
-  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $guard.$k }
+  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $guard.$k $(if ($k -eq 'exact') { $guard.exactNote }) }
 
   }
   if ($Part -eq 'height') {

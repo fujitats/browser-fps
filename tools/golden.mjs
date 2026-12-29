@@ -210,6 +210,22 @@ const guard = [
 ].map(guardScene);
 for (const steps of guard) if (!steps.some((s) => s[0] === 'hit' && s[3] > 0 && s[4] === RULES.maxHp) || steps.at(-1)[4] >= RULES.maxHp) throw new Error('無敵の記録に、当たらない所と当たる所の両方がありません。guardScene() の手順を直してください。');
 
+/** 倒す時を1更新ずつずらす。[倒すまでの更新回数, 復活した直後の残り, 復活から299回更新して撃たれた後の体力, 300回目の後の体力] */
+const guardEdges = [];
+for (let frames = 0; frames <= 240; frames++) {
+  const world = new World({ random: seeded(22) }), a = world.add('a'), b = world.add('b');
+  for (let i = 0; i < frames; i++) world.update(1 / 60);
+  world.damage(a, b, false, RULES.maxHp);
+  while (!b.alive) world.update(1 / 60);
+  const row = [frames, world.guardLeft(b)];
+  for (let i = 0; i < 299; i++) world.update(1 / 60);
+  world.damage(a, b, false, 25);
+  row.push(b.hp);
+  world.update(1 / 60);
+  world.damage(a, b, false, 25);
+  guardEdges.push([...row, b.hp]);
+}
+
 // ---- 試合まるごと ----
 /** 人は決まった操作をし、ボットは同じ乱数の列で考える。全部の判断・命中・得点・復活が同じになるはず。 */
 function match(seed, bots, seconds, roof = false) { // roof: 人は屋上に立ったまま。ボットが階段を上って追ってくる
@@ -265,7 +281,7 @@ const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 
 const golden = {
   rules: RULES, body: BODY, scan: SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
   boxes: BOXES.map((b) => [...b.min, ...b.max, b.color]),
-  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, killLog: await killLog(), paths, interpolation, guard, matches,
+  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, killLog: await killLog(), paths, interpolation, guard, guardEdges, matches,
 };
 const folder = new URL('../godot/tests/golden/', import.meta.url);
 mkdirSync(folder, { recursive: true });
