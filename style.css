@@ -36,6 +36,10 @@ fieldset { border: 1px solid #34415c; border-radius: 8px; display: flex; flex-di
 .row > .reticle, .row > .fullscreen { flex: 1; }
 .reticle { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .reticle b { font-weight: inherit; }
+.volume { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.volume label { display: grid; grid-template-columns: 6em 1fr 2em; }
+.volume input { padding: 0; accent-color: #e0793d; }
+.volume output { text-align: right; }
 #spread { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; opacity: 0;
   border: 1.5px solid #fff; box-shadow: 0 0 0 1px #0008, inset 0 0 0 1px #0008; }
 #crosshair.cross:not([hidden]) ~ #spread { visibility: hidden; } /* 十字は腕の開きで示す。スコープ中は輪を使う */
