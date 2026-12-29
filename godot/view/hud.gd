@@ -266,6 +266,7 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	_reloading.visible = play.weapon.reloading
 	if not _reloading.visible:
 		_ammo_box.offset_top = _ammo_box.offset_bottom # 広げた高さを戻す
+	aim.alive = me.alive
 	aim.scoped = play.alive and play.controls.scoping
 	aim.spread = spread
 	aim.hurt = maxf(0.0, aim.hurt - dt * 2.0)
