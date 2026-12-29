@@ -140,12 +140,13 @@ export const recipes = {
       v.noise({ from: 500, to: 1500, time: 0.13, gain: 0.28, delay: 0.02, attack: 0.02 }); // 服の擦れ
     });
   },
-  slide: (mix, where = {}) => {
-    const f = underfoot(where, REACH.slide);
+  // elapsed は滑り始めてからの秒。途中から聞こえたときは、残りの時間だけを鳴らす
+  slide: (mix, { elapsed = 0, ...where } = {}) => {
+    const f = underfoot(where, REACH.slide), left = Math.max(0.1, 1 - elapsed / 1.1);
     return mix.play({ ...f.place, volume: where.at ? 1.2 : 0.7 }, (v) => {
-      v.noise({ from: 1700 * f.grit, to: 420, q: 0.7, time: 1.1, gain: 0.42, attack: 0.03 });
-      v.noise({ type: 'highpass', from: 3500, to: 2200, time: 0.6, gain: 0.07 * f.gritGain, attack: 0.03 });
-      v.tone({ from: 100 * f.thud, to: 48, time: 0.14, gain: 0.4 * f.thudGain });
+      v.noise({ from: 420 + (1700 * f.grit - 420) * left, to: 420, q: 0.7, time: 1.1 * left, gain: 0.42 * left, attack: 0.03 });
+      v.noise({ type: 'highpass', from: 3500, to: 2200, time: 0.6 * left, gain: 0.07 * f.gritGain * left, attack: 0.03 });
+      if (elapsed < 0.1) v.tone({ from: 100 * f.thud, to: 48, time: 0.14, gain: 0.4 * f.thudGain }); // 滑り出し
     });
   },
   crouch: (mix, { up = false, ...where } = {}) => mix.play({ ...underfoot(where, REACH.crouch).place, volume: 0.5, echo: 0 }, (v) => {

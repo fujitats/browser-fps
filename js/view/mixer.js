@@ -1,6 +1,7 @@
 // 音の鳴らし方。層の重ね方、位置と距離、残響、同時に鳴る数の上限、片付けを受け持つ。何の音かは知らない。
 const SILENT = 0.0001;
 const STEAL_FADE = 0.03;
+const FADE_ROOM = 4; // 上限のうち、消えかけの音のために空けておく数
 
 /** 1つの効果音。いくつかの層(波とノイズ)を重ね、全部鳴り終わったら自分を片付ける。 */
 class Voice {
@@ -79,11 +80,10 @@ class Voice {
     source.stop(start + time + 0.02);
   }
 
-  /** 途中で消す。ぶつっと切れないよう、短く絞ってから片付ける。 */
+  /** 途中で消す。ぶつっと切れないよう、短く絞ってから片付ける。片付くまでは voices に残り、上限に数える。 */
   stop(fade = 0.08) {
     if (this.done || this.stopping) return;
     this.stopping = true;
-    this.mixer.voices.delete(this);
     this.out.gain.setTargetAtTime(0, this.mixer.context.currentTime, fade / 4);
     setTimeout(() => this.release(), fade * 1000 + 20);
   }
@@ -163,16 +163,18 @@ export class Mixer {
   /**
    * 効果音を1つ鳴らす。layers(voice) で層を重ねる。鳴らさなかったときは null。
    * at: 鳴る位置(なければ自分の音)、near: この距離までは満額で聞こえる、reach: これより遠ければ鳴らさない、blocked: 間に壁や床がある、
-   * priority: 上限に達したとき、低くて古いものから消す。自分より低いものが無ければ鳴らさない。
+   * priority: 上限に達したとき、低くて古いものから消す。ほかの音がすべて自分より高ければ鳴らさない。
    */
   play({ at = null, volume = 1, priority = 1, near = 4, reach = Infinity, blocked = false, echo = 0.15 }, layers) {
     if (at && this.distance(at) >= reach) return null;
-    if (this.voices.size >= this.maxVoices) {
-      let weakest = null; // Set は足した順に並ぶので、同じ priority なら古いものが残る
-      for (const v of this.voices) if (!weakest || v.priority < weakest.priority) weakest = v;
+    const active = [...this.voices].filter((v) => !v.stopping); // 足した順に並ぶ
+    if (active.length >= this.maxVoices - FADE_ROOM) {
+      const weakest = active.reduce((a, b) => (b.priority < a.priority ? b : a)); // 同じ priority なら古いもの
       if (weakest.priority > priority) return null;
       weakest.stop(STEAL_FADE);
     }
+    // 消えかけの音で上限まで埋まっていれば、いちばん古いものは絞り終わるのを待たずに片付ける
+    if (this.voices.size >= this.maxVoices) [...this.voices].find((v) => v.stopping).release();
     const voice = new Voice(this, { at, volume, priority, near, reach, blocked, echo });
     this.voices.add(voice);
     layers(voice);

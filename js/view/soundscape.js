@@ -10,18 +10,36 @@ const gait = (crouch, speed) => (crouch > 0.5 ? 'stepCrouch' : speed > (RULES.wa
 const landing = (fall, crouch) => Math.max(0, Math.min(1, (fall - 2) / 16)) * (1 - 0.4 * crouch);
 const STOREY = 1.5; // これより高低差があれば、上や下の階として鳴らし分ける
 
-/** 進んだ距離をため、1歩ぶんになったら鳴らす。止まったら、次の歩き出しですぐ鳴るように半歩ためておく。 */
+const PACE_SECONDS = 0.25; // 歩きかダッシュかは、この長さの平均の速さで決める。1コマの速さは、位置の更新の揺れで大きく変わる
+const REST_SECONDS = 0.4; // これより長く動かなければ、立ち止まったとみなす
+
+/** 進んだ距離をため、1歩ぶんになったら鳴らす。ためた距離は止まっても捨てないので、小刻みに止まっても足音は消せない。 */
 class Steps {
-  constructor() { this.walked = null; this.left = false; }
+  constructor() {
+    this.walked = STRIDE.stepWalk / 2; // 歩き出してすぐ鳴るように、半歩ためておく
+    this.left = false;
+    this.rest = 0;
+    this.recent = []; // 最近の [進んだ距離, かかった秒]
+  }
 
   /** where() は、鳴らすときにだけ足元を調べるための関数。 */
   add(distance, dt, crouch, where) {
-    const speed = distance / dt;
-    if (speed < 0.5) { this.walked = null; return; }
-    const kind = gait(crouch, speed);
-    this.walked = (this.walked ?? STRIDE[kind] / 2) + distance;
+    this.recent.push([distance, dt]);
+    let far = 0, time = 0;
+    for (const [d, s] of this.recent) { far += d; time += s; }
+    while (this.recent.length > 1 && time - this.recent[0][1] >= PACE_SECONDS) { const [d, s] = this.recent.shift(); far -= d; time -= s; }
+    if (distance < 1e-4) {
+      this.rest += dt;
+      if (this.rest < REST_SECONDS) return;
+      this.walked = Math.max(this.walked, STRIDE.stepWalk / 2);
+      this.recent = []; // 次の歩き出しの速さに、立ち止まっていた時間を混ぜない
+      return;
+    }
+    this.rest = 0;
+    this.walked += distance;
+    const kind = gait(crouch, far / time);
     if (this.walked < STRIDE[kind]) return;
-    this.walked = 0;
+    this.walked = Math.min(this.walked - STRIDE[kind], STRIDE[kind] / 2); // 余りは次の1歩に回す
     this.left = !this.left;
     sounds[kind]({ ...where(), left: this.left });
   }
@@ -120,7 +138,7 @@ export class Soundscape {
       // 復活や、通信が途切れた後の飛び移りは、動きとして扱わない
       if (!last || last.life !== p.life || Math.hypot(flat, rise) > 2.5) {
         last?.slide?.stop();
-        this.players.set(p.id, { x: p.x, y: p.y, z: p.z, life: p.life, crouch: p.crouch, now, steps: new Steps(), air: false, fall: 0, rush: 0, slide: null });
+        this.players.set(p.id, { x: p.x, y: p.y, z: p.z, life: p.life, crouch: p.crouch, now, steps: new Steps(), air: false, fall: 0, rush: 0, slide: null, slid: 0 });
         continue;
       }
       const gap = footing(p).height;
@@ -140,9 +158,12 @@ export class Soundscape {
         last.rush += dt;
       } else last.rush = 0;
 
-      if (p.sliding && !last.sliding) last.slide = sounds.slide(where());
-      else if (!p.sliding && last.sliding) { last.slide?.stop(); last.slide = null; }
-      else if (!p.sliding && p.crouch > 0 && last.crouch === 0) sounds.crouch(where());
+      if (p.sliding) {
+        // 遠くで滑り始めたときは鳴らないので、範囲に入るまで頼み直し、入ったところから残りの時間を鳴らす
+        last.slid = last.sliding ? last.slid + dt : 0;
+        last.slide ??= sounds.slide({ ...where(), elapsed: last.slid });
+      } else if (last.sliding) { last.slide?.stop(); last.slide = null; }
+      else if (p.crouch > 0 && last.crouch === 0) sounds.crouch(where());
       else if (p.crouch < 1 && last.crouch === 1) sounds.crouch({ ...where(), up: true });
       last.slide?.move([p.x, p.y + 0.2, p.z]);
       if (!last.air && !p.sliding) last.steps.add(flat, dt, p.crouch, where);
