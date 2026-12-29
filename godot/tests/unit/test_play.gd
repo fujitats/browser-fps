@@ -279,3 +279,57 @@ func test_一時停止と退出() -> void:
 	assert_null(_main.play)
 	await wait_process_frames(2)
 	assert_true(_main.menu.visible)
+
+
+func test_撃たれると_撃った時点の相手の方に弧が出て_復活で消える() -> void:
+	var world: GameWorld = _main.play.session._world
+	var shooter: Fighter = world.players[2]
+	var hurt: HurtFrom = _main.hud.hurt_from
+	shooter.x = _main.play.body.x + 8.0
+	shooter.y = 0.0
+	shooter.z = _main.play.body.z
+	_main.play.yaw = 0.0
+	world._damage(shooter, world.players[1], false, 25)
+	shooter.x -= 16.0 # 撃った後に動いても、撃った場所を指す
+	_run(2)
+	_main._process(DT)
+	assert_eq(hurt.marks.keys(), [2])
+	assert_almost_eq(hurt.marks[2].angle, PI / 2.0, 0.01, "右から")
+	_main.play.look(PI / 2.0, 0.0)
+	_main._process(DT)
+	assert_almost_eq(absf(hurt.marks[2].angle), PI, 0.01, "左へ向くと後ろになる")
+	world._damage(shooter, world.players[1], false, Rules.MAX_HP)
+	_run(2)
+	_main._process(DT)
+	assert_true(hurt.faint, "倒された後は薄くする")
+	_run(184)
+	_main._process(DT)
+	assert_true(_main.play.alive)
+	assert_eq(hurt.marks.size(), 0)
+
+
+func test_アイコンが能力の状態を映す() -> void:
+	_main._process(DT)
+	assert_eq(_main.hud._scan.shown.state, Ability.State.READY)
+	var body: PlayerBody = _main.play.body
+	var foe: Fighter = _main.play.session._world.players[2]
+	foe.x = body.x
+	foe.y = body.y
+	foe.z = body.z
+	_key(KEY_E)
+	_run(2)
+	_main._process(DT)
+	assert_eq(_main.hud._scan.shown.state, Ability.State.ACTIVE)
+	_main.play.scan_left = 0.0
+	body.blink_wait = 1.5
+	_main._process(DT)
+	assert_eq(_main.hud._scan.shown.state, Ability.State.COOLING)
+	assert_eq(_main.hud._scan.seconds.text, "12")
+	assert_eq(_main.hud._blink.seconds.text, "2")
+	_button(MOUSE_BUTTON_LEFT)
+	_run(1)
+	_button(MOUSE_BUTTON_LEFT, false)
+	_key(KEY_R)
+	_main._process(DT)
+	assert_true(_main.hud._reloading.visible)
+	assert_eq(_main.hud._ammo.text, "11 / 12", "リロード中も残りの弾数を出す")

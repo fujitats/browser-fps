@@ -234,6 +234,7 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int) -> void
 	hit.target = victim.id
 	hit.head = head
 	hit.amount = amount
+	hit.from = PackedFloat64Array([shooter.x, shooter.eye_height(), shooter.z])
 	_events.append(hit)
 	if victim.hp > 0:
 		return
