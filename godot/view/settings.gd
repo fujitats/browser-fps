@@ -16,6 +16,9 @@ const FOV_STEP: float = 0.5
 const AUTO_FPS: int = 0
 const FPS_CHOICES: Array[int] = [AUTO_FPS, 30, 60, 120, 144, 240]
 
+## ボットの強さを保存するときの名前
+const BOT_LEVEL_KEYS: Dictionary[BotStrength.Level, String] = {BotStrength.Level.WEAK: "weak", BotStrength.Level.NORMAL: "normal", BotStrength.Level.STRONG: "strong"}
+
 enum Volume { MASTER, EFFECTS }
 
 var player_name: String = ""
@@ -25,6 +28,7 @@ var cross_reticle: bool = false
 var volumes: Dictionary[Volume, int] = {Volume.MASTER: DEFAULT_VOLUME, Volume.EFFECTS: DEFAULT_VOLUME}
 var fov: float = DEFAULT_FOV
 var max_fps: int = AUTO_FPS
+var bot_level: BotStrength.Level = BotStrength.DEFAULT
 
 
 static func read() -> Settings:
@@ -40,6 +44,7 @@ static func read() -> Settings:
 		else:
 			settings.fov = _fov_from_vertical(file.get_value(DISPLAY_SECTION, "fov", 75))
 		settings.max_fps = _max_fps(file.get_value(DISPLAY_SECTION, "max_fps", AUTO_FPS))
+		settings.bot_level = _bot_level(file.get_value(SECTION, "bot_level", ""))
 	return settings
 
 
@@ -47,6 +52,7 @@ func save() -> void:
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value(SECTION, "name", player_name)
 	file.set_value(SECTION, "reticle", "cross" if cross_reticle else "dot")
+	file.set_value(SECTION, "bot_level", BOT_LEVEL_KEYS[bot_level])
 	for kind: Volume in volumes:
 		file.set_value(VOLUME_SECTION, _key(kind), volumes[kind])
 	file.set_value(DISPLAY_SECTION, "horizontal_fov", fov)
@@ -77,6 +83,11 @@ static func _fov_from_vertical(saved: Variant) -> float:
 		var across: float = rad_to_deg(2.0 * atan(tan(deg_to_rad(saved) / 2.0) * 16.0 / 9.0))
 		return clampf(snappedf(across, FOV_STEP), MIN_FOV, MAX_FOV)
 	return DEFAULT_FOV
+
+
+static func _bot_level(saved: Variant) -> BotStrength.Level:
+	var level: Variant = BOT_LEVEL_KEYS.find_key(saved) if saved is String else null
+	return BotStrength.DEFAULT if level == null else level
 
 
 static func _max_fps(saved: Variant) -> int:
