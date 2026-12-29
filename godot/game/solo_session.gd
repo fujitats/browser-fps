@@ -1,13 +1,9 @@
 class_name SoloSession
-extends RefCounted
-## 1人遊びの試合への参加。オンライン対戦を足すときは、同じ関数と知らせを持つものを別に作って差し替える。
-
-signal snapshot_ready(snapshot: Snapshot)
-signal event_happened(event: GameEvent)
+extends Session
+## 1人遊びの試合への参加。試合の正本をこの画面で動かす。
 
 const SNAPSHOT_INTERVAL: float = 1.0 / 30.0
 
-var my_id: int
 var _world: GameWorld
 var _since_snapshot: float = SNAPSHOT_INTERVAL
 
@@ -26,13 +22,23 @@ func tick(dt: float) -> void:
 	for e: GameEvent in _world.take_events():
 		if e.only == 0:
 			public_events.append(e)
-		elif e.only == my_id:
-			event_happened.emit(e)
+		else:
+			_tell(e)
 	if _since_snapshot < SNAPSHOT_INTERVAL and public_events.is_empty():
 		return
 	_since_snapshot = 0.0
-	snapshot_ready.emit(_world.snapshot())
-	for e: GameEvent in public_events:
+	_publish(_world.snapshot(), public_events)
+
+
+## 1人だけに届ける知らせ。
+func _tell(event: GameEvent) -> void:
+	if event.only == my_id:
+		event_happened.emit(event)
+
+
+func _publish(snapshot: Snapshot, events: Array[GameEvent]) -> void:
+	snapshot_ready.emit(snapshot)
+	for e: GameEvent in events:
 		event_happened.emit(e)
 
 
@@ -48,7 +54,6 @@ func reload(life: int) -> void:
 	_world.reload(my_id, life)
 
 
-## 左右どちらかのクリックをしたので、復活後の無敵を終える。
 func unguard(life: int) -> void:
 	_world.drop_guard(my_id, life)
 

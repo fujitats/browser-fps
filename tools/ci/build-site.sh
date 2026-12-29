@@ -13,8 +13,9 @@ cp -r index.html style.css js _site/
 "$godot" --headless --path godot --export-release Web build/web/index.html
 cp -r godot/build/web/. _site/godot/
 cp godot/licenses.txt _site/godot/
+cp godot/web/*.js js/net/peer.js _site/godot/ # 接続の部品は JS 版と同じものを使う
 
-for file in index.html index.js index.wasm index.pck licenses.txt; do
+for file in index.html index.js index.wasm index.pck licenses.txt net.js peer.js background.js; do
   [ -s "_site/godot/$file" ] || fail "Godot 版の $file がありません。上の書き出しのエラーを見てください。"
 done
 # GitHub Pages は COOP/COEP のヘッダーを付けられないので、スレッドを使う書き出しだと起動しない

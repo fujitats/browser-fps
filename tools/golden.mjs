@@ -10,7 +10,8 @@ import { scatter, spreadAngle } from '../js/core/spread.js';
 import { findPath } from '../js/core/nav.js';
 import { INTERP_DELAY, SnapshotBuffer } from '../js/core/interpolation.js';
 import { World } from '../js/core/world.js';
-import { cleanName } from '../js/core/protocol.js';
+import { VERSION, cleanName, parseGuestMessage } from '../js/core/protocol.js';
+import { normalizeCode } from '../js/net/peer.js';
 import { HurtFrom } from '../js/view/hurtfrom.js';
 import { becameReady, blinkAbility, scanAbility } from '../js/view/ability.js';
 
@@ -125,6 +126,37 @@ const scatters = Array.from({ length: 60 }, (_, i) => {
 const spaces = [0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0, 0x1680, ...Array.from({ length: 11 }, (_, i) => 0x2000 + i), 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff];
 const names = ['', '名前', '  a\tb\n ', '\u0001名\u007f前', '\u0001\u3000 ', 'あいうえおかきくけこさしすせそ', '\u3000あいうえおかきくけこさ\u3000しす', '😀'.repeat(7), '名😀前',
   ...[...spaces, 0x85, 0x180e, 0x200b, 0x2060].map((c) => String.fromCodePoint(c)).flatMap((c) => [c + c, `${c}名${c}前${c}`])].map((name) => [name, cleanName(name)]);
+
+// ---- オンラインの知らせ ----
+// 参加者から届く知らせの検査。[届いたもの, 検査の答え]。1欄ずつ壊して、どれを断るかまで比べる
+const goodPose = { x: 1.5, y: 3.3, z: -18, yaw: 7, pitch: -0.4, crouch: 0.5, sliding: true, stepOffset: -0.2, life: 3 };
+const broken = { x: [21, -1e9, '1', null], y: [-0.1, 20.1], z: [99], yaw: [2e6], pitch: [1.7, true], crouch: [1.1, -0.1], sliding: [1, null], stepOffset: [null, 0.7, 'a'], life: [1.5, '1', null] };
+const guestMessages = [{}, { type: 'unknown' }, { type: 3 }, { type: 'hello' }, { type: 'hello', version: 'x', name: 5 }, { type: 'hello', version: VERSION, name: ' 名前\u0001 ' },
+  ...['reload', 'unguard'].flatMap((type) => [{ type, life: 2 }, { type }, { type, life: 1.5 }, { type, life: '2' }]),
+  ...['state', 'scan', 'fire'].flatMap((type) => {
+    const good = { type, ...goodPose, ...(type === 'fire' ? { viewTime: 12.5, scoped: false } : {}) }, { stepOffset, ...older } = good;
+    return [good, { ...good, extra: 1 }, older, ...Object.entries(broken).flatMap(([key, values]) => values.map((v) => ({ ...good, [key]: v })))];
+  }),
+  ...[{ viewTime: -1 }, { viewTime: null }, { scoped: 1 }].map((bad) => ({ type: 'fire', ...goodPose, viewTime: 1, scoped: true, ...bad })),
+].map((m) => [m, parseGuestMessage(m)]);
+if (guestMessages.filter((m) => m[1]).length < 10 || guestMessages.filter((m) => !m[1]).length < 40) throw new Error('知らせの検査の記録に、通るものと断るものの両方がそろっていません。');
+const codes = ['', 'abc234', ' ABC-234 ', 'ABC23', 'ABC2345', 'あABC234', 'ａｂｃ２３４'].map((text) => [text, normalizeCode(text)]);
+/** 部屋の親が配るものの、実際の試合での形。出来事は種類ごとに1つずつ。 */
+function hostMessages() {
+  const world = new World({ random: seeded(31) }), a = world.add('親'), b = world.add('参加者'), seen = new Map();
+  world.add('ボット1', { bot: true });
+  for (let i = 0; i < 3; i++) world.update(1 / 60);
+  const at = (p, x) => ({ x, y: 0, z: -18, yaw: x < 0 ? -Math.PI / 2 : Math.PI / 2, pitch: Math.atan2(-0.7, 10), crouch: 0, sliding: false, stepOffset: 0, life: p.life });
+  world.move(b.id, at(b, 5));
+  world.update(1 / 60);
+  world.scanFrom(a.id, at(a, -5));
+  world.scanFrom(a.id, at(a, -5));
+  world.shootFrom(a.id, { ...at(a, -5), viewTime: world.time, scoped: true });
+  const events = [...world.takeEvents(), { type: 'joined', name: '参加者' }, { type: 'left', name: '参加者' }];
+  for (const e of events) seen.set(e.type + (e.marks === null), e);
+  if (seen.size !== 8) throw new Error(`部屋の親が配る出来事がそろっていません: ${[...seen.keys()]}`);
+  return { snapshot: world.snapshot(), events: [...seen.values()] };
+}
 
 // ---- 倒した記録(左上) ----
 /** js/view/hud.js をブラウザなしで動かすための、中身だけの要素。使う機能だけを持つ。 */
@@ -326,7 +358,7 @@ const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 
 const golden = {
   rules: RULES, body: BODY, scan: SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
   boxes: BOXES.map((b) => [...b.min, ...b.max, b.color]),
-  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, killLog: await killLog(), hurtFrom: hurtFrom(), abilities, paths, interpolation, guard, guardEdges, matches,
+  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, version: VERSION, guestMessages, codes, hostMessages: hostMessages(), killLog: await killLog(), hurtFrom: hurtFrom(), abilities, paths, interpolation, guard, guardEdges, matches,
 };
 const folder = new URL('../godot/tests/golden/', import.meta.url);
 mkdirSync(folder, { recursive: true });

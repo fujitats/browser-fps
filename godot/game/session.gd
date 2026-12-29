@@ -1,0 +1,55 @@
+class_name Session
+extends RefCounted
+## 画面側から見た「試合への参加」。1人遊び・部屋の親・参加者が同じ形を持つので、画面はどれかを知らずに遊べる。
+## open() の後、entered か failed が出るまで wait() を呼ぶ。entered が出たら tick() を呼ぶ。
+
+signal entered
+signal failed(message: String)
+signal snapshot_ready(snapshot: Snapshot)
+signal event_happened(event: GameEvent)
+## 続けられなくなった。自分から退出したときは出ない
+signal ended(reason: String)
+## 画面に出し続ける、通信のようす。空なら何も出さない
+signal status_changed(text: String)
+
+var my_id: int = 0
+var is_host: bool = true
+## 招待コード。1人遊びでは空
+var code: String = ""
+
+
+func open() -> void:
+	entered.emit()
+
+
+func wait(_dt: float) -> void:
+	pass
+
+
+func tick(_dt: float) -> void:
+	pass
+
+
+func send_pose(_pose: Pose) -> void:
+	pass
+
+
+func fire(_pose: Pose, _view_time: float, _scoped: bool) -> void:
+	pass
+
+
+func reload(_life: int) -> void:
+	pass
+
+
+## 左右どちらかのクリックをしたので、復活後の無敵を終える。
+func unguard(_life: int) -> void:
+	pass
+
+
+func scan(_pose: Pose) -> void:
+	pass
+
+
+func leave() -> void:
+	pass
