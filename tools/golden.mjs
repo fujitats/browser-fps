@@ -24,10 +24,21 @@ import { becameReady, blinkAbility, scanAbility } from '../js/view/ability.js';
  * js/ は変えず、記録を作る間だけ射撃の威力をこの値で止める。ほかの動きは、今までどおり JS 版と突き合わせられる。
  */
 const BODY_SHOT_MAX = 50;
+const { range: _, ...GODOT_SCAN } = SCAN; // Godot 版のサーチに、届く距離の数値はない
 class GodotWorld extends World {
   fire(id, shot) {
     this.firing = true;
     try { return super.fire(id, shot); } finally { this.firing = false; }
+  }
+  /** サーチも Godot 版だけの決まりで、距離に限りがない。使えたときの結果だけを、生きている相手全員に差し替える。 */
+  scanFrom(id, pose) {
+    const from = this.events.length;
+    super.scanFrom(id, pose);
+    const result = this.events.slice(from).find((e) => e.type === 'scan');
+    if (!result?.marks) return;
+    const found = [...this.players.values()].filter((p) => p.id !== id && p.alive);
+    result.marks = found.map((p) => ({ id: p.id, life: p.life, x: p.x, y: p.y, z: p.z, crouch: p.crouch }));
+    this.events.splice(from, Infinity, result, ...found.filter((p) => !p.bot).map((p) => ({ type: 'scanned', only: p.id })));
   }
   damage(shooter, victim, head, amount) {
     super.damage(shooter, victim, head, this.firing && !head ? Math.min(BODY_SHOT_MAX, amount) : amount);
@@ -471,7 +482,7 @@ const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 
 }
 
 const golden = {
-  rules: RULES, bodyShotMax: BODY_SHOT_MAX, body: BODY, scan: SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
+  rules: RULES, bodyShotMax: BODY_SHOT_MAX, body: BODY, scan: GODOT_SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
   boxes: BOXES.map((b) => [...b.min, ...b.max, b.color]),
   movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, version: VERSION, guestMessages, codes, hostMessages: hostMessages(), killLog: await killLog(), hurtFrom: hurtFrom(), abilities, paths, interpolation, guard, guardEdges, recipes: recipeBook, mixing, hearing, footings, matches,
 };

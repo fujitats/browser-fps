@@ -147,7 +147,7 @@ func shoot_from(id: int, pose: Pose, view_time: float, scoped: bool) -> bool:
 	return fire(p, pose.yaw, pose.pitch, view_time, scoped)
 
 
-## サーチ。結果は使った人だけに届く知らせにする。位置は押した瞬間のもので、その後の動きは渡さない。
+## サーチ。生きている相手なら、どれだけ離れていても全員を見せる(JS 版は 25m まで)。結果は使った人だけに届く知らせにする。位置は押した瞬間のもので、その後の動きは渡さない。
 func scan_from(id: int, pose: Pose) -> void:
 	var user: Fighter = _current(id, pose.life)
 	if user == null:
@@ -163,10 +163,7 @@ func scan_from(id: int, pose: Pose) -> void:
 	result.wait = Rules.SCAN_INTERVAL
 	result.accepted = true
 	for p: Fighter in players.values():
-		var dx: float = p.x - user.x
-		var dy: float = p.y - user.y
-		var dz: float = p.z - user.z
-		if p == user or not p.alive or sqrt(dx * dx + dy * dy + dz * dz) > Rules.SCAN_RANGE:
+		if p == user or not p.alive:
 			continue
 		var mark: GameEvent.Mark = GameEvent.Mark.new()
 		mark.id = p.id
