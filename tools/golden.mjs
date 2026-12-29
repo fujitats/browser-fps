@@ -12,6 +12,8 @@ import { INTERP_DELAY, SnapshotBuffer } from '../js/core/interpolation.js';
 import { World } from '../js/core/world.js';
 import { VERSION, cleanName, parseGuestMessage } from '../js/core/protocol.js';
 import { normalizeCode } from '../js/net/peer.js';
+import { HurtFrom } from '../js/view/hurtfrom.js';
+import { becameReady, blinkAbility, scanAbility } from '../js/view/ability.js';
 
 /** 32ビットの乱数(mulberry32)。Godot 側の tests/seeded_random.gd と同じ列になる。 */
 function seeded(seed) {
@@ -159,7 +161,8 @@ function hostMessages() {
 // ---- 倒した記録(左上) ----
 /** js/view/hud.js をブラウザなしで動かすための、中身だけの要素。使う機能だけを持つ。 */
 class FakeElement {
-  constructor() { this.children = []; this.parent = null; this.textContent = ''; }
+  constructor() { this.children = []; this.parent = null; this.textContent = ''; this.attributes = {}; this.style = { setProperty: (name, value) => { this.style[name] = value; } }; }
+  setAttribute(name, value) { this.attributes[name] = value; }
   append(...items) { for (const item of items) { if (item instanceof FakeElement) item.parent = this; this.children.push(item); } }
   replaceChildren(...items) { this.children = []; this.append(...items); }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
@@ -194,6 +197,42 @@ async function killLog() {
     delete globalThis.document;
   }
 }
+
+// ---- 撃たれた向き ----
+/** 1手ごとに [経過秒, 目の位置, 向き, 撃たれた分 [撃った人, 位置, 威力], 出ている分 [向き, 濃さ, 太さ, 真上か真下か, 高い所から = 1・低い所から = -1]]。 */
+function hurtFrom() {
+  globalThis.document = { createElementNS: () => new FakeElement() };
+  try {
+    const root = new FakeElement(), marks = new HurtFrom(root), random = seeded(17), steps = [];
+    const near = (v, by) => v + (random() - 0.5) * by;
+    for (let i = 0; i < 400; i++) {
+      const dt = random() * 0.25, eye = [near(0, 40), random() * 8, near(0, 40)], yaw = near(0, 14), hits = [];
+      while (random() < 0.4) hits.push([1 + Math.floor(random() * 4), random() < 0.3 ? [near(eye[0], 1), near(eye[1], 3), near(eye[2], 1)] : [near(0, 40), random() * 8, near(0, 40)], 1 + Math.floor(random() * 90)]);
+      for (const hit of hits) marks.add(...hit);
+      marks.update(eye, yaw, dt);
+      steps.push([dt, eye, yaw, hits, root.children.map(({ style, attributes }) => {
+        const names = attributes.class.split(' ');
+        return [Number(style.transform.match(/^rotate\((.*)rad\)$/)?.[1] ?? 0), style.opacity, style['--width'], names.includes('here') ? 1 : 0, names.includes('high') ? 1 : names.includes('low') ? -1 : 0];
+      })]);
+    }
+    const shown = steps.flatMap((s) => s[4]);
+    for (const here of [0, 1]) for (const rise of [-1, 0, 1]) if (!shown.some((m) => m[3] === here && m[4] === rise)) throw new Error('撃たれた向きの記録に、出ない形があります。hurtFrom() の場面を足してください。');
+    return steps;
+  } finally {
+    delete globalThis.document;
+  }
+}
+
+// ---- 能力のアイコン ----
+/** 1手ごとに [能力, 生きているか, 待ち時間, 効果の残り, 状態, 縁の割合, 秒数, 使える回数(なければ -1), 使えるようになった瞬間か]。 */
+const abilityRandom = seeded(19), before = {};
+const abilities = Array.from({ length: 300 }, () => {
+  const name = abilityRandom() < 0.5 ? 'scan' : 'blink', alive = abilityRandom() < 0.8;
+  const wait = abilityRandom() < 0.4 ? 0 : abilityRandom() * (name === 'scan' ? SCAN.interval : RULES.blinkInterval), effect = name === 'scan' && abilityRandom() < 0.4 ? abilityRandom() * SCAN.showTime : 0;
+  const now = name === 'scan' ? scanAbility({ alive, wait, effect }) : blinkAbility({ alive, wait }), ready = becameReady(before[name], now);
+  before[name] = now;
+  return [name, alive, wait, effect, now.state, now.fill, now.seconds, now.uses ?? -1, ready];
+});
 
 // ---- ボットの道 ----
 const paths = [];
@@ -295,7 +334,7 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
     for (const e of world.takeEvents()) {
       const base = [i, e.type];
       if (e.type === 'shot') events.push([...base, e.by, e.bullets, e.scoped ? 1 : 0, ...e.to]);
-      else if (e.type === 'hit') events.push([...base, e.by, e.target, e.head ? 1 : 0, e.amount]);
+      else if (e.type === 'hit') events.push([...base, e.by, e.target, e.head ? 1 : 0, e.amount, ...e.from]);
       else if (e.type === 'kill') events.push([...base, e.by, e.target]);
       else if (e.type === 'scan') events.push([...base, e.only, e.wait, e.marks ? e.marks.length : -1, ...(e.marks ?? []).flatMap((m) => [m.id, m.life, m.x, m.y, m.z, m.crouch])]);
       else events.push([...base, e.only]);
@@ -319,7 +358,7 @@ const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 
 const golden = {
   rules: RULES, body: BODY, scan: SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
   boxes: BOXES.map((b) => [...b.min, ...b.max, b.color]),
-  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, version: VERSION, guestMessages, codes, hostMessages: hostMessages(), killLog: await killLog(), paths, interpolation, guard, guardEdges, matches,
+  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, version: VERSION, guestMessages, codes, hostMessages: hostMessages(), killLog: await killLog(), hurtFrom: hurtFrom(), abilities, paths, interpolation, guard, guardEdges, matches,
 };
 const folder = new URL('../godot/tests/golden/', import.meta.url);
 mkdirSync(folder, { recursive: true });

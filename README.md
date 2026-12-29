@@ -113,7 +113,7 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 
 - GDScript の変数・引数・戻り値には、すべて型を書きます。書き忘れるとスクリプトが読み込まれず、テストが失敗します(`project.godot` の `untyped_declaration`)。
 - 計算には `float`(64ビット)を使います。`Vector3` は32ビットで JS 版と結果がずれるので、表示だけで使います。
-- JS 版の数値と動きを正とします。`js/core/` を変えたら `godot/core/` も合わせます。`js/view/hud.js` の倒した記録(文・行数・残る秒数)も同じです。食い違うと GitHub Actions のテストが失敗します。
+- JS 版の数値と動きを正とします。`js/core/` を変えたら `godot/core/` も合わせます。`js/view/hud.js` の倒した記録(文・行数・残る秒数)、`js/view/hurtfrom.js` の撃たれた向き、`js/view/ability.js` の能力のアイコンの状態も同じです。食い違うと GitHub Actions のテストが失敗します。
 - オンラインの知らせの形(`godot/net/wire.gd`)は、JS 版の `js/core/protocol.js` と `js/session.js` に合わせます。通信の形か地形を変えて JS 版の `VERSION` が変わったら、`Wire.VERSION` も同じ値にします。
 - 接続の部品は `js/net/peer.js` の1つだけです。`tools/ci/build-site.sh` が Godot 版の隣にも置くので、オンライン対戦を試すときは、このスクリプトで作った `_site/` を配信します。Godot のエディターから動かすと、1人用だけ遊べます。
 
