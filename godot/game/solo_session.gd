@@ -18,13 +18,15 @@ func _init(name: String, bots: int = Rules.SOLO_BOTS, random: RandomSource = nul
 func tick(dt: float) -> void:
 	_world.update(dt)
 	_since_snapshot += dt
+	var events: Array[GameEvent] = _world.take_events()
 	var public_events: Array[GameEvent] = []
-	for e: GameEvent in _world.take_events():
+	for e: GameEvent in events:
 		if e.only == 0:
 			public_events.append(e)
 		else:
 			_tell(e)
-	if _since_snapshot < SNAPSHOT_INTERVAL and public_events.is_empty():
+	# 1人だけへの知らせがあったときも、すぐに配る。復活で待ち時間が消えた知らせだけが、復活より先に画面に出ないようにする
+	if _since_snapshot < SNAPSHOT_INTERVAL and events.is_empty():
 		return
 	_since_snapshot = 0.0
 	_publish(_world.snapshot(), public_events)
