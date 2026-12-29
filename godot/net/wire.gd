@@ -127,6 +127,11 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 	return {"time": snapshot.time, "players": players}
 
 
+## 人の番号。1以上の整数でなければ 0。
+static func to_id(v: Variant) -> int:
+	return int(v) if _whole(v) and v >= 1 else 0
+
+
 ## 読めない形なら null。
 static func to_snapshot(value: Variant) -> Snapshot:
 	if not value is Dictionary or not (value as Dictionary).get("players") is Array:

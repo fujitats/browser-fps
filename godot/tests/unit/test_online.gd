@@ -44,12 +44,17 @@ class Seat extends RefCounted:
 
 
 func after_each() -> void:
+	_forget_rooms()
+
+
+func _forget_rooms() -> void:
 	for network: FakeNetwork in _rooms.values():
 		network._links.clear() # 互いに持ち合っているので、放すと消える
 	_rooms.clear()
 
 
 func before_each() -> void:
+	_forget_rooms()
 	_rooms = {}
 	_time = 0.0
 
@@ -229,6 +234,62 @@ func test_返事がなければ_入るのをやめる() -> void:
 	assert_eq(guest.failure, "")
 	_run([guest], 20)
 	assert_eq(guest.failure, "部屋から応答がありません。もう一度やり直してください。")
+
+
+## 本人のいる正しい返事が来るまで入らない。壊れた返事だけなら、理由を出してやめる。
+func test_壊れた入室の返事では入らない() -> void:
+	var host: FakeNetwork = FakeNetwork.new(_rooms)
+	host.host(Wire.BYE)
+	var guest: Seat = _guest()
+	_run([guest], 2)
+	var good: Dictionary = _snapshot_with([1, 2])
+	for bad: Dictionary in [{}, {"id": 2}, {"id": 2, "snapshot": {"time": 0, "players": []}}, {"id": 2, "snapshot": _snapshot_with([1])},
+			{"id": 0, "snapshot": good}, {"id": -2, "snapshot": good}, {"id": 1.5, "snapshot": good}, {"id": "2", "snapshot": good}, {"id": 2, "snapshot": "x"}]:
+		host.send(1, {"type": "welcome"}.merged(bad))
+		_run([guest], 1)
+		assert_null(guest.play, JSON.stringify(bad))
+	host.send(1, {"type": "welcome", "id": 2, "snapshot": good})
+	_run([guest], 1)
+	assert_not_null(guest.play, "正しい返事が来れば入る")
+	var other: Seat = _guest()
+	for i: int in 610:
+		host.send(2, {"type": "welcome", "id": 2, "snapshot": {"time": 0, "players": []}})
+		_run([other], 1)
+	assert_eq(other.failure, "部屋から応答がありません。もう一度やり直してください。")
+
+
+## 入った後に壊れた知らせだけが届き続けても、画面が止まったままにならない。
+func test_正しい試合のようすが途絶えると_ほかの知らせが届いていても終わる() -> void:
+	for bad: Dictionary in [{"type": "new"}, {}, {"type": "event", "event": {"type": "new"}}, {"type": "snapshot"},
+			{"type": "snapshot", "snapshot": {"time": 99, "players": []}, "events": []}, {"type": "snapshot", "snapshot": _snapshot_with([1]), "events": []}]:
+		before_each()
+		var seats: Array[Seat] = _pair()
+		var guest: Seat = seats[1]
+		var latest: Snapshot = guest.play.buffer.latest()
+		_send_only(seats[0].network, guest, bad, 130)
+		assert_eq(guest.play.buffer.latest(), latest, "最後の正しいようすを残す")
+		assert_eq(guest.status, "通信が不安定です…", JSON.stringify(bad))
+		_run(seats, 5)
+		assert_eq(guest.status, "", "正しい更新が戻れば消える")
+		assert_eq(guest.reason, "")
+		_send_only(seats[0].network, guest, bad, 490)
+		assert_eq(guest.reason, "部屋を作った人からの応答がなくなりました。")
+
+
+func _send_only(host: FakeNetwork, guest: Seat, message: Dictionary, frames: int) -> void:
+	for i: int in frames:
+		host.send(1, message)
+		_run([guest], 1)
+
+
+func _snapshot_with(ids: Array[int]) -> Dictionary:
+	var world: GameWorld = GameWorld.new(SeededRandom.new(1))
+	for i: int in ids.max():
+		world.add("人%d" % (i + 1))
+	for id: int in world.players.keys():
+		if id not in ids:
+			world.remove(id)
+	return Wire.from_snapshot(world.snapshot())
 
 
 func test_名乗る前の操作と_壊れた知らせは無視する() -> void:

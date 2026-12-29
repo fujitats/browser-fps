@@ -10,7 +10,7 @@ var _network: Network
 var _name: String
 ## 部屋の親とのつながり。0 なら、まだつながっていない
 var _link: int = 0
-## 部屋の親から最後に知らせが届いてからの秒
+## 部屋の親から最後に試合のようすが届いてからの秒。ほかの知らせだけでは戻さないので、同期が止まれば気づける
 var _silent: float = 0.0
 var _over: bool = false
 var _status: String = ""
@@ -91,10 +91,13 @@ func _on_received(_from: int, m: Dictionary) -> void:
 	if my_id == 0:
 		_on_answer(m)
 		return
-	_silent = 0.0
 	match m.get("type"):
 		"snapshot":
-			_show(m.get("snapshot"))
+			var snapshot: Snapshot = _read_with(my_id, m.get("snapshot"))
+			if snapshot == null:
+				return
+			_silent = 0.0
+			snapshot_ready.emit(snapshot)
 			if m.get("events") is Array:
 				for event: Variant in m.events:
 					_happen(event)
@@ -112,18 +115,20 @@ func _on_answer(m: Dictionary) -> void:
 		"version":
 			_fail("ゲームの版が違います。ページを再読み込みしてください。")
 		"welcome":
-			my_id = int(m.id) if m.get("id") is float or m.get("id") is int else 0
-			if my_id == 0:
+			var id: int = Wire.to_id(m.get("id"))
+			var snapshot: Snapshot = _read_with(id, m.get("snapshot"))
+			if snapshot == null: # 壊れた返事では入らない。正しい返事が来なければ、待つ時間が切れて理由が出る
 				return
+			my_id = id
 			_silent = 0.0
 			entered.emit()
-			_show(m.get("snapshot"))
+			snapshot_ready.emit(snapshot)
 
 
-func _show(raw: Variant) -> void:
+## 試合のようすを読む。形が壊れているものと、本人(id)がいないものは null。
+func _read_with(id: int, raw: Variant) -> Snapshot:
 	var snapshot: Snapshot = Wire.to_snapshot(raw)
-	if snapshot != null:
-		snapshot_ready.emit(snapshot)
+	return snapshot if snapshot != null and id != 0 and snapshot.find(id) != null else null
 
 
 func _happen(raw: Variant) -> void:
