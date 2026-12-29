@@ -996,6 +996,11 @@ try {
   foreach ($stack in $stacks) {
     Assert-That "続けて倒すと、名前が中央の下に3人まで積まれ、ほかの表示に重ならない($($stack.size))" ($stack.text -eq '<i>2</i> を撃破,ながいなまえのプレイヤー を撃破,4人目 を撃破' -and $stack.apart -and $stack.center -and $stack.line) "スコープの文字との間=$($stack.gap)px 1人のときの下の空き=$($stack.bottom)%"
   }
+  # new Hud() と reset() は表示を消すので、ほかの確認より先に、3行ある状態から自然に0行になるのを見る
+  $gone = Invoke-Js $a "new Promise((done) => { const rows = document.querySelector('#kills').children, from = rows.length, start = performance.now(); (function look() { const time = performance.now() - start; if (rows.length === 0 || time > 5000) done({ from, left: rows.length, ms: Math.round(time) }); else requestAnimationFrame(look); })(); })"
+  Assert-That '倒した相手の名前は、3人分が出ている状態から、しばらくで自然に消える' ($gone.from -eq 3 -and $gone.left -eq 0 -and $gone.ms -gt 500) "$($gone.from)行 -> $($gone.left)行 $($gone.ms)ms"
+  $unknown = Invoke-Js $a "(async () => { const { Hud } = await import('./js/view/hud.js'), dead = document.querySelector('#dead'); new Hud(); dead.hidden = false; const text = dead.innerText; dead.hidden = true; return text; })()"
+  Assert-That '相手の名前がまだ分からないときは「倒されました。」だけを出す' ($unknown -like '倒されました。*') $unknown
   # 能力のアイコン: 状態の計算、光る瞬間、ほかの表示と重ならないこと。ゲームの描画が上書きしないよう、待たずに読み切る
   $abilityJs = @'
 (async () => {
@@ -1013,11 +1018,11 @@ try {
   out.look = same(ready, { art: 1, dash: 1, text: '', spent: false }) && same(cooling, { art: 0.25, dash: 0.75, text: '1', spent: true });
   const flashed = show(blink(0)), moving = getComputedStyle(box.querySelector('svg')).animationName;
   out.flash = !first && !waiting && flashed && moving === 'ability-ready' && !show(blink(2)); // 光っている途中で使ったら、すぐ止める
-  // いちばん場所を取る形で比べる: 6人分の得点、名前3つ、リロード中、倒された表示、スコープ
+  // いちばん場所を取る形で比べる: 見出しと8人分の得点(人6とボット2)、名前3つ、リロード中、倒された表示、スコープ
   hud.ability('scan', scan(12));
   for (let i = 0; i < 3; i++) hud.killed('ながいなまえのプレイヤー');
   for (let i = 0; i < 5; i++) hud.feed('ながいなまえのプレイヤー が ながいなまえのプレイヤー を倒しました');
-  const players = Array.from({ length: 6 }, (_, id) => ({ id, name: 'ながいなまえのプレイヤー', kills: 10, deaths: 10 }));
+  const players = Array.from({ length: RULES.maxHumans + RULES.roomBots }, (_, id) => ({ id, name: 'ながいなまえのプレイヤー', kills: 10, deaths: 10 }));
   hud.update({ id: 0, hp: 100, alive: false, respawnIn: 3 }, { ammo: 12, reloading: true }, players, 0, { scoped: true });
   hud.killedBy('ながいなまえのプレイヤー'); hud.alert('found', '3人見つけました(近いのは後ろ 25m)'); $('#found').hidden = $('#crosshair').hidden = false;
   const rect = (e) => { const r = document.createRange(); r.selectNodeContents(e); return (e.id === 'scopeText' ? r : e).getBoundingClientRect(); }; // #scopeText の箱は画面の幅いっぱいなので、文字で測る
@@ -1026,12 +1031,13 @@ try {
   const hits = (s) => { const r = rect($(s)); return icons.some((k) => r.width > 0 && r.right > k.left && r.left < k.right && r.bottom > k.top && r.top < k.bottom); };
   out.empty = others.filter((s) => rect($(s)).height === 0).join(); out.over = others.filter(hits).join();
   out.inside = icons.every((k) => k.left > innerWidth / 2 && k.right <= innerWidth && k.top > innerHeight / 2 && k.bottom <= innerHeight);
+  out.rows = document.querySelectorAll('#scores tr').length; out.scoreGap = Math.round(rect($('#abilities')).top - rect($('#scores')).bottom);
   out.gap = Math.round(rect($('#ammo')).left - rect($('#abilities')).right); out.size = `${innerWidth}x${innerHeight}`;
   hud.reset(); $('#found').hidden = $('#dead').hidden = true;
   return out;
 })()
 '@
-  $icons = foreach ($size in @(@(800, 320), @(800, 450), @(1280, 400), @(1280, 720))) {
+  $icons = foreach ($size in @(@(800, 240), @(800, 320), @(800, 450), @(1280, 400), @(1280, 720))) {
     Send-Cdp $a 'Emulation.setDeviceMetricsOverride' @{ width = $size[0]; height = $size[1]; deviceScaleFactor = 1; mobile = $false } | Out-Null
     Wait-Frame $a
     Invoke-Js $a $abilityJs
@@ -1040,12 +1046,8 @@ try {
   Assert-That '待ち時間中は暗くなり、縁が戻った分だけ塗られ、残り秒数が出る' $icons[0].look
   Assert-That '使えるようになった瞬間だけアイコンが光る' $icons[0].flash
   foreach ($icon in $icons) {
-    Assert-That "能力のアイコンが右下に収まり、ほかの表示に重ならない($($icon.size))" ($icon.inside -and -not $icon.over -and -not $icon.empty) "弾数との間=$($icon.gap)px 重なり=[$($icon.over)] 測れない=[$($icon.empty)]"
+    Assert-That "能力のアイコンが右下に収まり、ほかの表示に重ならない($($icon.size))" ($icon.inside -and -not $icon.over -and -not $icon.empty -and $icon.rows -eq 9) "得点表=$($icon.rows)行 その下の空き=$($icon.scoreGap)px 弾数との間=$($icon.gap)px 重なり=[$($icon.over)] 測れない=[$($icon.empty)]"
   }
-  # 次の new Hud() も表示を消すので、自動で消えることは先に確かめる
-  Assert-That '倒した相手の名前は、しばらくで消える' (Wait-Js $a "document.querySelector('#kills').children.length === 0" 5)
-  $unknown = Invoke-Js $a "(async () => { const { Hud } = await import('./js/view/hud.js'), dead = document.querySelector('#dead'); new Hud(); dead.hidden = false; const text = dead.innerText; dead.hidden = true; return text; })()"
-  Assert-That '相手の名前がまだ分からないときは「倒されました。」だけを出す' ($unknown -like '倒されました。*') $unknown
   Assert-That '右クリックを離すと戻る' (Wait-Js $a "window.__debug.state().fov > 74 && document.querySelector('#scope').hidden" 2)
   # 連射の直後に覗いて戻す。視野が変わる途中のどのコマでも、輪の幅がそのコマの視野に合う
   if (-not (Wait-Js $a 'window.__debug.state().ammo === 12' 4)) { throw 'リロードが終わりません' }

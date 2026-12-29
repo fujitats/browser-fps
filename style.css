@@ -77,8 +77,9 @@ fieldset { border: 1px solid #34415c; border-radius: 8px; display: flex; flex-di
 .bar i { display: block; height: 100%; width: 100%; background: #5fd17a; border-radius: 4px; }
 #ammo { position: absolute; right: 24px; bottom: 20px; font-size: 34px; text-align: right; }
 #reloading { font-size: 14px; color: #ffd27a; }
-#scores { position: absolute; right: 16px; top: 12px; border-collapse: collapse; font-size: 13px; background: #0007; }
-#scores th, #scores td { padding: 3px 8px; text-align: right; }
+#scores { position: absolute; right: 16px; top: 12px; border-collapse: collapse; background: #0007;
+  --row: min(22px, (100vh - 100px) / 9); font-size: min(13px, var(--row) * 0.65); line-height: var(--row); } /* 低い画面でも、見出しと8人分が #abilities の上に収まる */
+#scores th, #scores td { padding: 0 8px; text-align: right; }
 #scores th:first-child, #scores td:first-child { text-align: left; }
 #scores tr.me { color: #ffd27a; }
 #feed { position: absolute; left: 16px; top: 44px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
