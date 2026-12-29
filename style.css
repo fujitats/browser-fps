@@ -54,9 +54,9 @@ fieldset { border: 1px solid #34415c; border-radius: 8px; display: flex; flex-di
 #alerts { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font-size: 18px; color: #7ae8ff; }
 #seen { color: #ff8a6b; }
 #damage { position: absolute; inset: 0; box-shadow: inset 0 0 120px 40px #d21; opacity: 0; }
-/* 復活後の無敵。画面の縁を水色にし、残り秒数を照準の少し上に小さく出す */
+/* 復活後の無敵。画面の縁を水色にし、残り秒数を照準の少し下に小さく出す(上は、低い窓でサーチの知らせに重なる) */
 #guard { position: absolute; inset: 0; box-shadow: inset 0 0 70px 14px #35d6ffb0; }
-#guardLeft { position: absolute; left: 0; right: 0; bottom: calc(50% + 44px); text-align: center; font-size: 14px; color: #7ae8ff; }
+#guardLeft { position: absolute; left: 0; right: 0; top: calc(50% + 24px); text-align: center; font-size: 14px; color: #7ae8ff; }
 #health { position: absolute; left: 24px; bottom: 20px; width: 220px; font-size: 34px; }
 .label { font-size: 14px; margin-right: 8px; color: #b9c6de; }
 .bar { height: 8px; background: #0008; border-radius: 4px; }

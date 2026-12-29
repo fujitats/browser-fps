@@ -773,14 +773,14 @@ try {
   const hud = new Hud(), el = (id) => document.getElementById(id), menu = el('hud').hidden; el('hud').hidden = false;
   const self = (guard) => hud.update({ id: 1, hp: 100, alive: true, guard }, { ammo: 12, reloading: false }, [], 0, { scoped: false, blinkWait: 0 });
   self(3.2); const text = el('guardLeft').getBoundingClientRect();
-  out.hud = !el('guard').hidden && el('guardLeft').textContent === '無敵 4' && text.height > 0 && text.bottom < el('crosshair').getBoundingClientRect().top - 20;
+  out.hud = !el('guard').hidden && el('guardLeft').textContent === '無敵 4' && text.height > 0 && text.top > el('crosshair').getBoundingClientRect().bottom + 10 && text.bottom < el('kills').getBoundingClientRect().top;
   self(0); out.hud &&= el('guard').hidden; el('hud').hidden = menu; hud.reset();
   return out;
 })()
 '@
   $labels = [ordered]@{ first = '復活すると5秒の無敵になり、最初の出現ではならない'; safe = '無敵の間は、撃たれてもスコープの一発でも体力が減らず倒れない'; expire = '5秒たつまでは当たらず、過ぎると当たる'
     click = 'クリックの知らせで無敵が終わり、前の命の知らせでは終わらない'; shoot = 'クリックの知らせを送らずに撃っても、無敵は終わる'; others = '移動・リロード・サーチでは終わらない'
-    bot = 'ボットも復活後は無敵で、自分から撃つと終わる'; message = 'おかしなクリックの知らせは捨てる'; look = '無敵の相手は体が半透明に光り、終わると元に戻る'; hud = '自分の無敵の残り秒数が照準の上に出て、終わると消える' }
+    bot = 'ボットも復活後は無敵で、自分から撃つと終わる'; message = 'おかしなクリックの知らせは捨てる'; look = '無敵の相手は体が半透明に光り、終わると元に戻る'; hud = '自分の無敵の残り秒数が照準の下に、ほかの表示と重ならずに出て、終わると消える' }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $guard.$k }
 
   }
