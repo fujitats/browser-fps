@@ -100,6 +100,34 @@ func test_普通の窓では_タイトルもスクロールしない() -> void:
 	assert_false(_scroll(_menu._title).get_v_scroll_bar().visible)
 
 
+## 横にはスクロールできないので、はみ出した所は見ることも押すこともできない。
+func _check_width(shade: Control, width: int) -> void:
+	_window.size = Vector2i(width, 720)
+	await wait_process_frames(3)
+	var scroll: ScrollContainer = _scroll(shade)
+	var frame: Rect2 = scroll.get_global_rect()
+	assert_true(Rect2(0.0, 0.0, width, 720.0).encloses(frame), "幅%dの窓に板が収まる" % width)
+	var right: float = frame.end.x
+	if scroll.get_v_scroll_bar().visible:
+		right = scroll.get_v_scroll_bar().get_global_rect().position.x
+	for item: Node in scroll.get_child(0).find_children("*", "Control", true, false):
+		var control: Control = item
+		if control.is_visible_in_tree():
+			assert_between(control.get_global_rect().end.x, frame.position.x, right + 0.5, "幅%dで右端まで見える: %s" % [width, control])
+
+
+func test_狭い窓でも_数値と操作部分が横にはみ出さない() -> void:
+	_menu.show_fov(Settings.MAX_FOV)
+	_menu.show_volume({Settings.Volume.MASTER: 100, Settings.Volume.EFFECTS: 100}) # いちばん長い数値
+	_menu.show_invite("ABC234", "https://example.com/?room=ABC234")
+	for width: int in [480, 560, 660, 1280]:
+		_menu.show_title()
+		await _check_width(_menu._title, width)
+		_menu.show_pause()
+		await _check_width(_menu._pause, width)
+	assert_eq(_scroll(_menu._pause).get_parent_control().size.x, Menu.PANEL_WIDTH, "広い窓では元の幅に戻る")
+
+
 func test_窓を縮めても戻しても_板が窓に合う() -> void:
 	_menu.show_pause()
 	_window.size = Vector2i(1280, 720)

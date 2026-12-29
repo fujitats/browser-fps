@@ -29,6 +29,8 @@ Ctrl + W はブラウザのタブを閉じる操作と重なります。前に�
 const COPY: String = "招待URLをコピー"
 ## 板の高さの上限。窓の高さに対する割合
 const PANEL_HEIGHT: float = 0.96
+## 板の幅。1280×720 の窓で、タイトルの説明がスクロールなしで収まる。狭い窓では、窓の幅まで縮める
+const PANEL_WIDTH: float = 660.0
 const PAUSE_HELP: String = """E: サーチ(壁の向こうの相手の位置を見る)
 Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)
 撃ち続けると弾が散ります。短く区切るか、しゃがんで撃つと当てやすくなります。"""
@@ -336,7 +338,6 @@ func _panel(title: String, items: Array[Control]) -> Control:
 	style.set_corner_radius_all(10)
 	style.set_content_margin_all(20)
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size.x = 660.0 # 1280×720 の窓で、タイトルの説明がスクロールなしで収まる幅
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var column: VBoxContainer = VBoxContainer.new()
@@ -347,6 +348,7 @@ func _panel(title: String, items: Array[Control]) -> Control:
 	scroll.add_child(column)
 	panel.add_child(scroll)
 	var fit: Callable = func() -> void:
+		panel.custom_minimum_size.x = minf(PANEL_WIDTH, shade.size.x)
 		scroll.custom_minimum_size.y = minf(column.get_combined_minimum_size().y, shade.size.y * PANEL_HEIGHT - style.get_minimum_size().y)
 	shade.resized.connect(fit)
 	column.minimum_size_changed.connect(fit)
