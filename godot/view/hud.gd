@@ -33,6 +33,9 @@ var _dead: Label = _text(26)
 var _killer: String = ""
 ## 誰が誰を倒したかの記録
 var _feed: Label = _text(13)
+var _room: Label = _text(14)
+## 通信のようす
+var _notice: Label = _text(18, WARM_COLOR)
 var _kills: VBoxContainer = VBoxContainer.new()
 var _scores: GridContainer = GridContainer.new()
 var _score_key: String = ""
@@ -56,6 +59,8 @@ func _init() -> void:
 	_place(_health, Vector4(0, 1, 0, 1), Vector4(24, -78, 244, -32), HORIZONTAL_ALIGNMENT_LEFT)
 	_place(_health_bar, Vector4(0, 1, 0, 1), Vector4(24, -28, 244, -20))
 	_place(_feed, Vector4(0, 0, 0, 0), Vector4(16, 44, 16, 44), HORIZONTAL_ALIGNMENT_LEFT)
+	_place(_room, Vector4.ZERO, Vector4(16, 12, 16, 12), HORIZONTAL_ALIGNMENT_LEFT)
+	_place(_notice, Vector4(0, 0.18, 1, 0.18), Vector4.ZERO)
 	_place(_kills, Vector4(0, 1, 1, 1), Vector4.ZERO)
 	_place(_scores, Vector4(1, 0, 1, 0), Vector4(-16, 12, -16, 12))
 	_health_bar.show_percentage = false
@@ -133,6 +138,7 @@ func reset() -> void:
 	aim.hurt = 0.0
 	_killer = ""
 	_feed.text = ""
+	_notice.text = ""
 	for line: Node in _kills.get_children():
 		line.queue_free()
 
@@ -156,6 +162,15 @@ func alert_seen() -> void:
 func alert_found(text: String) -> void:
 	_found_left = ALERT_SECONDS
 	_found.text = text
+
+
+## code が空なら、1人遊びなので出さない。
+func show_room(code: String) -> void:
+	_room.text = "" if code.is_empty() else "招待コード " + code
+
+
+func show_notice(text: String) -> void:
+	_notice.text = text
 
 
 ## 自分が倒した相手。新しいものを下に足し、3人まで積む。

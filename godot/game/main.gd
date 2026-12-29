@@ -6,6 +6,12 @@ const MOUSE_SPEED: float = 0.0022
 
 ## 参加中の試合。タイトル画面では null
 var play: Play = null
+## オンラインの試合に使う通信。テストで差し替える
+var make_network: Callable = func() -> Network: return BrowserNetwork.new()
+## つながるのを待っている試合
+var _joining: Session = null
+## 相手の都合で終わった理由。更新の途中では片付けず、終わってから片付ける
+var _ended: String = ""
 var paused: bool = false
 var arena: ArenaView = ArenaView.new()
 var hud: Hud = Hud.new()
@@ -32,11 +38,17 @@ func _ready() -> void:
 	hud.visible = false
 	menu.player_name = _settings.player_name
 	menu.start_pressed.connect(start)
+	menu.create_pressed.connect(create_room)
+	menu.join_pressed.connect(join_room)
+	menu.copy_pressed.connect(func() -> void: Browser.copy(Browser.invite_url(play.session.code), menu.show_copied))
 	menu.resume_pressed.connect(resume)
 	menu.leave_pressed.connect(leave)
 	menu.reticle_pressed.connect(_toggle_reticle)
 	menu.fullscreen_pressed.connect(_toggle_fullscreen)
 	_show_reticle()
+	menu.code = Network.normalize_code(Browser.invited_code())
+	if not menu.code.is_empty():
+		menu.show_status("招待されています。名前を入れて「部屋に入る」を押してください。")
 
 
 func _fit_scale() -> void:
@@ -46,23 +58,62 @@ func _fit_scale() -> void:
 
 
 func start() -> void:
-	menu.set_busy(true)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED # ブラウザは、押した直後でないとマウスを固定させてくれない
+	_open("準備しています…", func() -> Session: return SoloSession.new(menu.player_name))
+
+
+func create_room() -> void:
+	_open("部屋を作っています…", func() -> Session:
+		return HostSession.new(menu.player_name, Rules.ROOM_BOTS if menu.with_bots else 0, make_network.call()))
+
+
+func join_room() -> void:
+	var code: String = Network.normalize_code(menu.code)
+	if code.is_empty():
+		menu.show_status("招待コードは6文字です。")
+		return
+	_open("部屋に接続しています…", func() -> Session: return GuestSession.new(menu.player_name, code, make_network.call()))
+
+
+func _open(message: String, make_session: Callable) -> void:
+	menu.set_busy(true, message)
 	_settings.player_name = menu.player_name
 	_settings.save()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED # ブラウザは、押した直後でないとマウスを固定させてくれない
-	# ボットの道を作る間は画面が止まるので、「準備しています」を先に描く
+	# ボットの道を作る間は画面が止まるので、待っていることを先に描く
 	await get_tree().process_frame
 	await get_tree().process_frame
-	play = Play.new(SoloSession.new(menu.player_name))
+	_joining = make_session.call()
+	_joining.entered.connect(_on_entered)
+	_joining.failed.connect(_on_failed)
+	_joining.open()
+
+
+func _on_failed(message: String) -> void:
+	_joining = null
+	menu.set_busy(false, message)
+
+
+func _on_entered() -> void:
+	var session: Session = _joining
+	_joining = null
+	_ended = ""
+	play = Play.new(session, _now())
+	session.status_changed.connect(hud.show_notice)
+	session.ended.connect(func(reason: String) -> void: _ended = reason)
 	play.event_happened.connect(_on_event)
 	play.shot.connect(_on_shot)
 	play.reload_started.connect(sounds.play.bind(Sounds.Name.RELOAD))
 	play.blinked.connect(sounds.play.bind(Sounds.Name.BLINK))
 	play.hurt.connect(_on_hurt)
 	hud.reset()
+	hud.show_room(session.code)
+	menu.show_invite(session.code, Browser.invite_url(session.code))
 	hud.visible = true
 	Browser.set_playing(true)
-	resume()
+	if session.is_host and not session.code.is_empty():
+		pause() # まず招待URLを見せる
+	else:
+		resume()
 
 
 func resume() -> void:
@@ -79,7 +130,9 @@ func pause() -> void:
 	menu.show_pause()
 
 
-func leave() -> void:
+## message は、タイトル画面に出す終わった理由。
+func leave(message: String = "") -> void:
+	play.session.leave()
 	play = null
 	_held.clear()
 	paused = false
@@ -87,6 +140,7 @@ func leave() -> void:
 	arena.clear()
 	hud.visible = false
 	menu.show_title()
+	menu.show_status(message)
 	Browser.set_playing(false)
 
 
@@ -155,6 +209,10 @@ func _on_button(event: InputEventMouseButton) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _joining != null:
+		var joining: Session = _joining # 待つ間に _joining が空になっても、終わるまで消さない
+		joining.wait(delta)
+		return
 	if play == null:
 		return
 	if not paused:
@@ -163,13 +221,15 @@ func _physics_process(delta: float) -> void:
 		elif _was_captured:
 			pause()
 	play.tick(delta, _now())
+	if not _ended.is_empty():
+		leave(_ended)
 
 
 func _process(delta: float) -> void:
 	if play == null:
 		arena.show_title(_now(), delta)
 		return
-	if play.buffer.latest() == null:
+	if play.buffer.latest() == null or play.buffer.latest().find(play.session.my_id) == null:
 		return
 	arena.show_players(play.buffer.sample(_now()), play.session.my_id)
 	arena.show_marks(play.shown_marks(), minf(1.0, play.scan_left))

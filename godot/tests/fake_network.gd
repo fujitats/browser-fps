@@ -1,0 +1,71 @@
+class_name FakeNetwork
+extends Network
+## ブラウザを使わない通信。同じ rooms を渡したものどうしがつながる。知らせは JSON を通すので、本物と同じ形で届く。
+
+const CODE: String = "ABC234"
+
+var rooms: Dictionary
+## 送った知らせ。[相手, 知らせ, 捨てないか]
+var sent: Array[Array] = []
+## true の間は、届くはずのものが届かない
+var silent: bool = false
+var _links: Dictionary[int, FakeNetwork] = {}
+var _queue: Array[Callable] = []
+var _farewell: Dictionary = {}
+
+
+func _init(p_rooms: Dictionary) -> void:
+	rooms = p_rooms
+
+
+func host(farewell: Dictionary) -> void:
+	_farewell = farewell
+	rooms[CODE] = self
+	_queue.append(opened.emit.bind(CODE))
+
+
+func join(code: String) -> void:
+	if not rooms.has(code):
+		_queue.append(failed.emit.bind("部屋が見つかりません。"))
+		return
+	var other: FakeNetwork = rooms[code]
+	var link: int = other._links.size() + 1
+	other._links[link] = self
+	_links[link] = other # 番号は、どちらから見ても同じにする
+	other._queue.append(other.joined.emit.bind(link))
+	_queue.append(joined.emit.bind(link))
+
+
+func send(link: int, message: Dictionary, keep: bool = false) -> void:
+	sent.append([link, message, keep])
+	if _links.has(link):
+		var copy: Dictionary = JSON.parse_string(JSON.stringify(message))
+		_links[link]._queue.append(_links[link].received.emit.bind(link, copy))
+
+
+func close_link(link: int, _after_seconds: float = 0.0) -> void:
+	if _links.has(link):
+		_links[link]._queue.append(_links[link].closed.emit.bind(link))
+	_links.erase(link)
+
+
+func leave() -> void:
+	for link: int in _links.keys():
+		if not _farewell.is_empty():
+			send(link, _farewell)
+		close_link(link)
+	_queue.clear()
+
+
+func poll() -> void:
+	if silent:
+		return
+	var due: Array[Callable] = _queue
+	_queue = []
+	for event: Callable in due:
+		event.call()
+
+
+## link の相手に送った知らせのうち、type が同じもの。
+func sent_to(link: int, type: String) -> Array:
+	return sent.filter(func(row: Array) -> bool: return row[0] == link and row[1].type == type)
