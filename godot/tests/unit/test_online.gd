@@ -146,17 +146,18 @@ func test_撃つ_倒す_復活するが_両方の画面で同じ() -> void:
 		for seat: Seat in seats:
 			assert_eq(seat.play.buffer.latest().find(victim.session.my_id).hp, Rules.MAX_HP - 23, "約10m 先の胴に、通常の1発")
 		_run(seats, 50) # 弾の散りが戻るまで待つ
-		shooter.play.controls.scoping = true
-		shooter.play.controls.firing = true
-		_run(seats, 5)
-		shooter.play.controls.scoping = false
+		_scoped_shot(seats, shooter)
+		assert_true(victim.play.alive, "スコープでも、胴なら続けて2回当てないと倒れない")
+		assert_eq(victim.kinds(GameEvent.Kind.HIT)[-1].amount, 55, "スコープで胴に、残り11発 × 5")
+		_run(seats, 100) # 自動のリロードが終わるまで待つ
+		_scoped_shot(seats, shooter)
 		assert_false(victim.play.alive)
 		for seat: Seat in seats:
 			var kill: GameEvent = seat.kinds(GameEvent.Kind.KILL)[-1]
 			assert_eq([kill.by, kill.target], [shooter.session.my_id, victim.session.my_id])
 			assert_eq(seat.play.buffer.latest().find(shooter.session.my_id).kills, 1)
 		var hit: GameEvent = victim.kinds(GameEvent.Kind.HIT)[-1]
-		assert_eq(hit.amount, 99, "スコープで胴に、残り11発 × 9")
+		assert_eq(hit.amount, 60, "スコープで胴に、12発 × 5")
 		assert_almost_eq(hit.from[0], -5.0, 0.01, "撃たれた向きを出すための、撃った人の位置")
 		_run(seats, 190)
 		assert_true(victim.play.alive)
@@ -164,6 +165,13 @@ func test_撃つ_倒す_復活するが_両方の画面で同じ() -> void:
 		victim.play.click()
 		_run(seats, 5)
 		assert_false(victim.play.guarded, "クリックで無敵が終わる")
+
+
+func _scoped_shot(seats: Array[Seat], shooter: Seat) -> void:
+	shooter.play.controls.scoping = true
+	shooter.play.controls.firing = true
+	_run(seats, 5)
+	shooter.play.controls.scoping = false
 
 
 ## どちらが倒されても、復活した人の新しい場所と体力が、両方の画面で同じになる。
