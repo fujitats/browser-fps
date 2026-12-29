@@ -6,13 +6,14 @@ extends GoldenTest
 func test_数値が同じ() -> void:
 	var constants: Dictionary = (Rules as Script).get_script_constant_map()
 	var wanted: Dictionary = {}
-	for key: String in golden("rules"):
+	for key: String in golden("rules"): # JS 版の falloffStart は記録に入っていない。減り方は Godot 版だけの曲線
 		wanted[key.to_snake_case().to_upper()] = golden("rules")[key]
 	for key: String in golden("body"):
 		wanted[key.to_snake_case().to_upper()] = golden("body")[key]
 	for key: String in golden("scan"): # 届く距離は記録に入っていない。Godot 版のサーチに距離の限りはない
 		wanted["SCAN_" + key.to_snake_case().to_upper()] = golden("scan")[key]
-	wanted["BODY_SHOT_MAX"] = golden("bodyShotMax") # Godot 版だけの数値
+	wanted["SCOPED_BODY_DAMAGE"] = golden("scopedBodyDamage") # この2つは Godot 版だけの数値
+	wanted["SCOPED_HEAD_DAMAGE"] = golden("scopedHeadDamage")
 	for key: String in wanted:
 		assert_eq(float(constants.get(key, NAN)), float(wanted[key]), key)
 	assert_eq(constants.size(), wanted.size(), "数値の数")
@@ -39,19 +40,28 @@ func test_マップが同じ() -> void:
 
 func test_距離で威力が下がる() -> void:
 	for row: Array in golden("damage"):
-		assert_eq(Rules.bullet_damage(false, row[0]), int(row[1]), "胴 %s m" % row[0])
-		assert_eq(Rules.bullet_damage(true, row[0]), int(row[2]), "頭 %s m" % row[0])
+		assert_eq(Rules.bullet_damage(false, row[0], false), int(row[1]), "胴 %s m" % row[0])
+		assert_eq(Rules.bullet_damage(true, row[0], false), int(row[2]), "頭 %s m" % row[0])
+		assert_eq(Rules.bullet_damage(false, row[0], true), int(row[3]), "スコープで胴 %s m" % row[0])
+		assert_eq(Rules.bullet_damage(true, row[0], true), int(row[4]), "スコープで頭 %s m" % row[0])
 
 
-## どの距離・弾の数でも、頭以外では満タンの相手が倒れず、2回当てれば倒せる威力は出せる。頭は弾の数だけ増える。
-func test_頭以外は一撃にならず_頭は今までどおり() -> void:
-	for row: Array in golden("damage"):
-		for bullets: int in range(1, Rules.MAGAZINE + 1):
-			var label: String = "%s m で %d 発" % [row[0], bullets]
-			assert_eq(Rules.shot_damage(false, row[0], bullets), mini(50, int(row[1]) * bullets), "胴 " + label)
-			assert_eq(Rules.shot_damage(true, row[0], bullets), int(row[2]) * bullets, "頭 " + label)
-	assert_lt(Rules.BODY_SHOT_MAX, Rules.MAX_HP, "一撃にならない")
-	assert_gte(Rules.BODY_SHOT_MAX * 2, Rules.MAX_HP, "2回で倒せる")
+## 記録を作り直すと一緒に変わってしまわないよう、決めた威力を数で確かめる。
+func test_威力の値() -> void:
+	for row: Array in [[0.0, 25, 50, 10, 20], [10.0, 23, 45, 9, 18], [15.0, 20, 41, 8, 16], [20.0, 18, 35, 7, 14], [30.0, 12, 25, 5, 10], [40.0, 10, 20, 4, 8], [100.0, 10, 20, 4, 8]]:
+		for scoped: bool in [false, true]:
+			assert_eq(Rules.bullet_damage(false, row[0], scoped), row[3 if scoped else 1], "頭以外 %s m、スコープ %s" % [row[0], scoped])
+			assert_eq(Rules.bullet_damage(true, row[0], scoped), row[4 if scoped else 2], "頭 %s m、スコープ %s" % [row[0], scoped])
+
+
+## 弾1発では四捨五入で見えないので、威力の大きい頭で、離れるほど増えず、1m で急に変わらないことを確かめる。
+func test_威力は_曲がり目なく滑らかに下がる() -> void:
+	var before: int = Rules.HEAD_DAMAGE
+	for meter: int in range(0, 46):
+		var now: int = Rules.bullet_damage(true, meter, false)
+		assert_between(before - now, 0, 2, "%d m" % meter)
+		before = now
+	assert_lt(Rules.bullet_damage(true, 5.0, false), Rules.HEAD_DAMAGE, "15m より近くでも、もう減っている")
 
 
 func test_武器() -> void:

@@ -140,19 +140,20 @@ func test_サーチは_どれだけ離れていても_生きている相手全�
 	assert_false(world.take_events()[0].accepted, "続けては使えない")
 
 
-## 覗いて全弾を撃つ。頭以外は、近くでも遠くでも、足でも、しゃがんだ相手でも、2回当てて倒れる。頭は1回で倒れる。
-func test_スコープの一発は_頭だけが一撃() -> void:
-	for far: float in [2.0, 10.0, 20.0, 34.0]:
+## 覗いて12発を撃つ。頭以外は、足でも、しゃがんだ相手でも、近くなら1回、遠くでは2〜3回で倒れる。頭は、遠くだけ2回かかる。
+func test_スコープの一発の威力() -> void:
+	var expected: Dictionary = { # 距離ごとの [頭以外, 頭]。弾1発は 10と20・9と18・7と14・4と9・4と8
+		2.0: [[[false, 120, 0]], [[true, 240, 0]]],
+		10.0: [[[false, 108, 0]], [[true, 216, 0]]],
+		20.0: [[[false, 84, 16], [false, 84, 0]], [[true, 168, 0]]],
+		34.0: [[[false, 48, 52], [false, 48, 4], [false, 48, 0]], [[true, 108, 0]]],
+		41.0: [[[false, 48, 52], [false, 48, 4], [false, 48, 0]], [[true, 96, 4], [true, 96, 0]]],
+	}
+	for far: float in expected:
 		for crouch: float in [0.0, 1.0]:
 			for height: float in [0.1, 0.5]:
-				assert_eq(_scoped_hits(far, crouch, height), [[false, 50, 50], [false, 50, 0]], "%s m 先の高さ %s、しゃがみ %s" % [far, height, crouch])
-			# 威力は体の表面までの距離で決まる。中心までの距離とは RADIUS も違わない
-			var most: int = Rules.bullet_damage(true, far - Rules.RADIUS) * Rules.MAGAZINE
-			var least: int = Rules.bullet_damage(true, far) * Rules.MAGAZINE
-			var hits: Array = _scoped_hits(far, crouch, 1.5 - Rules.CROUCH_DROP * crouch)
-			assert_eq(hits.size(), 1, "%s m 先の頭、しゃがみ %s" % [far, crouch])
-			assert_true(hits[0][0] and hits[0][2] == 0, "頭は一撃")
-			assert_between(hits[0][1], least, most, "頭の威力は全弾の分")
+				assert_eq(_scoped_hits(far, crouch, height), expected[far][0], "%s m 先の高さ %s、しゃがみ %s" % [far, height, crouch])
+			assert_eq(_scoped_hits(far, crouch, 1.5 - Rules.CROUCH_DROP * crouch), expected[far][1], "%s m 先の頭、しゃがみ %s" % [far, crouch])
 
 
 ## 相手が倒れるまで、足元から height の所を全弾の一発で撃つ。1回ごとに [頭か, 威力, 残りの体力]。
@@ -161,7 +162,7 @@ func _scoped_hits(far: float, crouch: float, height: float) -> Array:
 	var a: Fighter = world.add("a")
 	var b: Fighter = world.add("b")
 	var from: Body = Body.new()
-	from.x = -17.0
+	from.x = -20.5 # 41m 先もマップの中に入る場所
 	from.z = -18.0
 	var to: Body = Body.new()
 	to.x = from.x + far
