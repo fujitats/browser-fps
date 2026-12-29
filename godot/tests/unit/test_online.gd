@@ -133,7 +133,7 @@ func test_撃つ_倒す_復活するが_両方の画面で同じ() -> void:
 		shooter.play.controls.firing = false
 		assert_true(victim.play.alive, "通常の1発では倒れない")
 		for seat: Seat in seats:
-			assert_eq(seat.play.buffer.latest().find(victim.session.my_id).hp, Rules.MAX_HP - Rules.BODY_DAMAGE)
+			assert_eq(seat.play.buffer.latest().find(victim.session.my_id).hp, Rules.MAX_HP - 23, "約10m 先の胴に、通常の1発")
 		_run(seats, 50) # 弾の散りが戻るまで待つ
 		shooter.play.controls.scoping = true
 		shooter.play.controls.firing = true
@@ -145,7 +145,7 @@ func test_撃つ_倒す_復活するが_両方の画面で同じ() -> void:
 			assert_eq([kill.by, kill.target], [shooter.session.my_id, victim.session.my_id])
 			assert_eq(seat.play.buffer.latest().find(shooter.session.my_id).kills, 1)
 		var hit: GameEvent = victim.kinds(GameEvent.Kind.HIT)[-1]
-		assert_eq(hit.amount, 110, "スコープで胴に、残り11発 × 10")
+		assert_eq(hit.amount, 99, "スコープで胴に、残り11発 × 9")
 		assert_almost_eq(hit.from[0], -5.0, 0.01, "撃たれた向きを出すための、撃った人の位置")
 		_run(seats, 190)
 		assert_true(victim.play.alive)

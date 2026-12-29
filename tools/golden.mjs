@@ -2,7 +2,7 @@
 // 使い方: node tools/golden.mjs   （書き出し先: godot/tests/golden/golden.json）
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { BOXES, HALF, SPAWNS, WAYPOINTS } from '../js/core/map.js';
-import { RULES, Weapon, bulletDamage } from '../js/core/rules.js';
+import { RULES, Weapon } from '../js/core/rules.js';
 import { BODY, eyeHeight, rayMap, rayPlayer, standsOnGround } from '../js/core/physics.js';
 import { newMotion, stepPlayer } from '../js/core/movement.js';
 import { SCAN } from '../js/core/scan.js';
@@ -20,19 +20,21 @@ import { HurtFrom } from '../js/view/hurtfrom.js';
 import { becameReady, blinkAbility, scanAbility } from '../js/view/ability.js';
 
 /**
- * スコープの一発の、弾1発の威力。Godot 版だけの決まりで、godot/core/rules.gd の同じ名前の数値と同じ値にする。
- * js/ は変えず、記録を作る間のスコープの一発だけ、威力を差し替える。ほかの動きは、今までどおり JS 版と突き合わせられる。
+ * 弾1発の威力。スコープの一発の値と、距離による減り方(0m から滑らかに減る)は Godot 版だけの決まりで、godot/core/rules.gd と合わせる。
+ * js/ は変えず、記録を作る間だけ射撃の威力を差し替える。ほかの動きは、今までどおり JS 版と突き合わせられる。
  */
 const SCOPED_BODY_DAMAGE = 10, SCOPED_HEAD_DAMAGE = 20;
-function scopedDamage(head, distance) {
-  const far = Math.max(0, Math.min(1, (distance - RULES.falloffStart) / (RULES.falloffEnd - RULES.falloffStart)));
-  return Math.round((head ? SCOPED_HEAD_DAMAGE : SCOPED_BODY_DAMAGE) * (1 - far * (1 - RULES.falloffMin)));
+const { falloffStart: _start, ...GODOT_RULES } = RULES; // Godot 版に、減り始める距離の数値はない
+function godotDamage(head, distance, scoped) {
+  const full = scoped ? (head ? SCOPED_HEAD_DAMAGE : SCOPED_BODY_DAMAGE) : (head ? RULES.headDamage : RULES.bodyDamage);
+  const k = Math.max(0, Math.min(1, distance / RULES.falloffEnd));
+  return Math.round(full * (1 - k * k * (3 - 2 * k) * (1 - RULES.falloffMin)));
 }
 const { range: _, ...GODOT_SCAN } = SCAN; // Godot 版のサーチに、届く距離の数値はない
 class GodotWorld extends World {
   fire(id, shot) {
-    this.scoping = shot.scoped;
-    try { return super.fire(id, shot); } finally { this.scoping = false; }
+    this.firing = true;
+    try { return super.fire(id, shot); } finally { this.firing = false; }
   }
   /** サーチも Godot 版だけの決まりで、距離に限りがない。使えたときの結果だけを、生きている相手全員に差し替える。 */
   scanFrom(id, pose) {
@@ -45,9 +47,9 @@ class GodotWorld extends World {
     this.events.splice(from, Infinity, result, ...found.filter((p) => !p.bot).map((p) => ({ type: 'scanned', only: p.id })));
   }
   damage(shooter, victim, head, amount) {
-    if (this.scoping) {
-      const { from, to, bullets } = this.events.at(-1); // 威力を決める直前に、この射撃の知らせが積まれている
-      amount = scopedDamage(head, Math.hypot(...to.map((v, i) => v - from[i]))) * bullets;
+    if (this.firing) {
+      const { from, to, bullets, scoped } = this.events.at(-1); // 威力を決める直前に、この射撃の知らせが積まれている
+      amount = godotDamage(head, Math.hypot(...to.map((v, i) => v - from[i])), scoped) * bullets;
     }
     super.damage(shooter, victim, head, amount);
   }
@@ -140,7 +142,7 @@ const targets = Array.from({ length: 300 }, () => {
   const hit = rayPlayer(from, dir, p);
   return { p, from, dir, dist: num(hit.dist), head: hit.head };
 });
-const damage = [0, 5, 15, 15.1, 20, 27.5, 33, 39.9, 40, 60, 100].map((d) => [d, bulletDamage(false, d), bulletDamage(true, d), scopedDamage(false, d), scopedDamage(true, d)]);
+const damage = [0, 2, 5, 10, 15, 20, 27.5, 30, 33, 39.9, 40, 60, 100].map((d) => [d, godotDamage(false, d, false), godotDamage(true, d, false), godotDamage(false, d, true), godotDamage(true, d, true)]);
 
 const actions = [], weaponRandom = seeded(3);
 for (const burst of [1, 4]) {
@@ -481,7 +483,7 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
   ears.end();
   return { seed, bots, perch, steps, events, samples, sounds: ears.heard, frames: seconds * 60 };
 }
-const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(12, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
+const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(20, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
 { // 記録が中身のあるものか。倒す・頭に当てる・サーチ・高い所が一度も出ないなら、突き合わせても意味がない
   const all = matches.flatMap((m) => m.events), count = (f) => all.filter(f).length;
   // 高さごとの、姿の記録の数。屋上は、立ったままの人(先頭)と、そこまで上がったボットを分けて数える
@@ -497,7 +499,7 @@ const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 
 }
 
 const golden = {
-  rules: RULES, scopedBodyDamage: SCOPED_BODY_DAMAGE, scopedHeadDamage: SCOPED_HEAD_DAMAGE, body: BODY, scan: GODOT_SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
+  rules: GODOT_RULES, scopedBodyDamage: SCOPED_BODY_DAMAGE, scopedHeadDamage: SCOPED_HEAD_DAMAGE, body: BODY, scan: GODOT_SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
   boxes: BOXES.map((b) => [...b.min, ...b.max, b.color]),
   movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, version: VERSION, guestMessages, codes, hostMessages: hostMessages(), killLog: await killLog(), hurtFrom: hurtFrom(), abilities, paths, interpolation, guard, guardEdges, recipes: recipeBook, mixing, hearing, footings, matches,
 };
