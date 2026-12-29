@@ -43,8 +43,10 @@ fieldset { border: 1px solid #34415c; border-radius: 8px; display: flex; flex-di
 #hitAmount { position: absolute; left: 100%; top: 60%; margin-left: 4px; font-size: 18px; }
 #scope { position: absolute; inset: 0; background: radial-gradient(circle at center, transparent 0 42vh, #05070c 42.5vh); }
 #scope i { position: absolute; left: 50%; top: 8vh; bottom: 8vh; width: 1px; background: #000c; }
+#hud:has(#kills li) #scope i { bottom: 16vh; } /* 名前が出ている間は、縦線を #kills の手前で止める */
 #scope b { position: absolute; top: 50%; left: calc(50% - 42vh); right: calc(50% - 42vh); height: 1px; background: #000c; }
-#scopeText { position: absolute; left: 0; right: 0; top: 78vh; text-align: center; color: #7ae8ff; }
+#scopeText { position: absolute; left: 0; right: 0; top: 78vh; text-align: center; color: #7ae8ff;
+  font-size: min(16px, 4vh); line-height: min(24px, 6vh); } /* 低い画面でも #kills の上端(85vh)より上に収まる */
 #blink { position: absolute; right: 24px; bottom: 90px; font-size: 14px; color: #7ae8ff; }
 #blink.waiting { color: #8a97ae; }
 #scan { position: absolute; right: 24px; bottom: 112px; font-size: 14px; color: #7ae8ff; }
@@ -65,8 +67,9 @@ fieldset { border: 1px solid #34415c; border-radius: 8px; display: flex; flex-di
 #feed { position: absolute; left: 16px; top: 44px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 #roomInfo { position: absolute; left: 16px; top: 12px; font-size: 14px; }
 #notice { position: absolute; left: 0; right: 0; top: 18%; text-align: center; font-size: 18px; color: #ffd27a; }
-#kills { position: absolute; left: 50%; bottom: min(20px, 2.5vh); transform: translateX(-50%); margin: 0; padding: 0; list-style: none;
-  text-align: center; white-space: nowrap; font-size: min(18px, 3.2vh); line-height: min(26px, 4.2vh); } /* 低い画面でも3行が #scopeText の下に収まる */
+/* 上端を #scopeText の下に決め、増えた名前は下へ積む */
+#kills { position: absolute; left: 50%; top: 85vh; transform: translateX(-50%); margin: 0; padding: 0; list-style: none;
+  text-align: center; white-space: nowrap; font-size: min(18px, 3.2vh); line-height: min(26px, 4.2vh); } /* 低い画面でも3行が画面の下端までに収まる */
 #kills li { animation: kill-out 2.5s forwards; }
 @keyframes kill-out { 80% { opacity: 1; } 100% { opacity: 0; } }
 #kills b, #killer { color: #ff9a7a; }

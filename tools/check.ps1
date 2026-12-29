@@ -976,21 +976,25 @@ try {
 (async () => {
   const { Hud } = await import('./js/view/hud.js'), hud = new Hud();
   document.querySelector('#scope').hidden = false;
-  for (const name of ['1人目', '<i>2</i>', 'ながいなまえのプレイヤー', '4人目']) hud.killed(name);
+  for (let i = 1; i <= 5; i++) hud.feed(`ながいなまえのプレイヤー → ながいなまえのプレイヤー${i}`);
+  const line = () => document.querySelector('#scope i').getBoundingClientRect().bottom / innerHeight, full = line(); // スコープの縦線の下端
+  hud.killed('1人目');
+  const one = document.querySelector('#kills li').getBoundingClientRect(), bottom = 1 - one.bottom / innerHeight; // 1人だけのとき、画面の下から空いた割合
+  for (const name of ['<i>2</i>', 'ながいなまえのプレイヤー', '4人目']) hud.killed(name);
   const rect = (s) => document.querySelector(s).getBoundingClientRect(), k = rect('#kills');
-  const apart = ['#crosshair', '#scopeText', '#health', '#ammo', '#blink'].every((s) => { const r = rect(s); return r.right <= k.left || r.left >= k.right || r.bottom <= k.top || r.top >= k.bottom; });
-  return { text: [...document.querySelectorAll('#kills li')].map((li) => li.textContent).join(), apart, center: Math.abs((k.left + k.right) / 2 - innerWidth / 2) < 1 && k.top > innerHeight * 0.8, size: `${innerWidth}x${innerHeight}`, gap: Math.round(k.top - rect('#scopeText').bottom) };
+  const apart = ['#crosshair', '#scope i', '#scopeText', '#health', '#ammo', '#blink', '#scan', '#feed'].every((s) => { const r = rect(s); return r.right <= k.left || r.left >= k.right || r.bottom <= k.top || r.top >= k.bottom; });
+  return { text: [...document.querySelectorAll('#kills li')].map((li) => li.textContent).join(), apart, center: Math.abs((k.left + k.right) / 2 - innerWidth / 2) < 1 && k.top > innerHeight * 0.8 && k.bottom <= innerHeight && bottom > 0.1 && bottom < 0.15, bottom: Math.round(bottom * 1000) / 10, line: full > 0.91 && line() > 0.8, size: `${innerWidth}x${innerHeight}`, gap: Math.round(k.top - rect('#scopeText').bottom) };
 })()
 '@
   # 低い画面でも重ならないことを、最後に元の大きさに戻しながら確かめる
-  $stacks = foreach ($size in @(@(800, 450), @(1280, 400), @(1280, 720))) {
+  $stacks = foreach ($size in @(@(800, 240), @(800, 320), @(800, 450), @(1280, 400), @(1280, 720))) {
     Send-Cdp $a 'Emulation.setDeviceMetricsOverride' @{ width = $size[0]; height = $size[1]; deviceScaleFactor = 1; mobile = $false } | Out-Null
     Wait-Frame $a
     Invoke-Js $a $stackJs
     Save-Shot $a "13-kills-$($size[1])"
   }
   foreach ($stack in $stacks) {
-    Assert-That "続けて倒すと、名前が中央の下に3人まで積まれ、ほかの表示に重ならない($($stack.size))" ($stack.text -eq '<i>2</i> を撃破,ながいなまえのプレイヤー を撃破,4人目 を撃破' -and $stack.apart -and $stack.center) "スコープの文字との間=$($stack.gap)px"
+    Assert-That "続けて倒すと、名前が中央の下に3人まで積まれ、ほかの表示に重ならない($($stack.size))" ($stack.text -eq '<i>2</i> を撃破,ながいなまえのプレイヤー を撃破,4人目 を撃破' -and $stack.apart -and $stack.center -and $stack.line) "スコープの文字との間=$($stack.gap)px 1人のときの下の空き=$($stack.bottom)%"
   }
   # 次の new Hud() も表示を消すので、自動で消えることは先に確かめる
   Assert-That '倒した相手の名前は、しばらくで消える' (Wait-Js $a "document.querySelector('#kills').children.length === 0" 5)
