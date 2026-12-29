@@ -132,6 +132,8 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int) -> void:
 			_avatars[p.id] = Avatar.new(p)
 			add_child(_avatars[p.id])
 		_avatars[p.id].show_state(p)
+		if p.owner == my_id and Vector2(p.x - _camera.position.x, p.z - _camera.position.z).length() < Clone.HIDE_WITHIN:
+			_avatars[p.id].visible = false
 	for id: int in gone:
 		_avatars[id].queue_free()
 		_avatars.erase(id)

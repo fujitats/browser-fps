@@ -207,6 +207,18 @@ func test_分身は_持ち主の色を残して透け_見分けられる() -> vo
 	assert_lt(minf(apart, 1.0 - apart), 0.12, "胴の色合いは持ち主に近い") # 色合いは輪になっている
 
 
+func test_自分の分身が視点に重なる間は描かない() -> void:
+	var clone: Fighter = _clone_of(_me, _foe)
+	var arena: ArenaView = ArenaView.new()
+	add_child_autofree(arena)
+	arena._camera.position = Vector3(_me.x, 0.4, _me.z)
+	for row: Array in [[_me.id, 0.0, false], [_me.id, 1.4, false], [_me.id, 1.6, true], [_foe.id, 0.0, true]]:
+		clone.x = _me.x + row[1]
+		arena.show_players(_world.snapshot().players, row[0])
+		assert_eq(arena._avatars[clone.id].visible, row[2], "%s の画面で %s m" % [row[0], row[1]])
+	arena.clear()
+
+
 func test_分身を倒した音は_ほかの音と違う() -> void:
 	var recorder: SoundRecorder = autofree(SoundRecorder.new())
 	var ears: Soundscape = Soundscape.new(recorder)

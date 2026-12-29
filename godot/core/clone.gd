@@ -10,6 +10,8 @@ const NAME: String = "%sの分身"
 const OPACITY: float = 0.6
 const TINT: int = 0xb9a5ff
 const TINT_SHARE: float = 0.3
+## 自分の分身が視点からこの距離(m、水平)より近い間は描かない。倒された所に出るので、描くと視点が体の中に入る
+const HIDE_WITHIN: float = 1.5
 
 
 ## 分身の強さ。ふつうのボットの強さを変えても、分身はいつも「中」のまま。
