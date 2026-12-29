@@ -35,7 +35,7 @@ var target_name: String = ""
 var name: String = ""
 ## サーチを次に使えるまでの秒
 var wait: float = 0.0
-## サーチが使えたか。false なら marks は空で、待ち時間だけを知らせる
+## サーチが使えたか。false なら marks は空で、待ち時間だけを知らせる(まだ使えないときと、復活で待ち時間が消えたとき)
 var accepted: bool = false
 var marks: Array[Mark] = []
 

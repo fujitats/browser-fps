@@ -177,6 +177,89 @@ func test_待たずに復活すると_両方の画面で同じ() -> void:
 			assert_almost_eq(shown.z, victim.play.body.z, 0.01)
 
 
+## サーチを使えるかは親が決めるので、親の側も本人の画面も、復活で使える状態にそろう。ほかの人の待ち時間は変わらない。
+func test_復活すると_親の側でもサーチの待ち時間が消える() -> void:
+	var seats: Array[Seat] = _pair()
+	var world: GameWorld = seats[0].session._world
+	for victim: Seat in seats:
+		var id: int = victim.session.my_id
+		var other: Seat = seats[2 - id]
+		for by_space: bool in [true, false]:
+			_run(seats, 800) # 前の回の待ち時間が終わるまで
+			for seat: Seat in seats:
+				seat.play.scan()
+			_run(seats, 5)
+			world._damage(world.players[3 - id], world.players[id], false, Rules.MAX_HP)
+			_run(seats, 5)
+			assert_gt(victim.play.scan_wait, 11.0)
+			var told: int = other.kinds(GameEvent.Kind.SCAN).size()
+			if by_space:
+				victim.play.respawn()
+			_run(seats, 6 if by_space else 190)
+			assert_true(victim.play.alive)
+			assert_eq(victim.play.scan_wait, 0.0)
+			assert_lte(world.players[id].scan_ready_at, world.time)
+			assert_gt(other.play.scan_wait, 7.0, "ほかの人の待ち時間はそのまま")
+			assert_almost_eq(world.players[3 - id].scan_ready_at - world.time, other.play.scan_wait, 0.1)
+			assert_eq(other.kinds(GameEvent.Kind.SCAN).size(), told, "ほかの人には知らせない")
+			victim.play.scan()
+			_run(seats, 5)
+			assert_true(victim.kinds(GameEvent.Kind.SCAN)[-1].accepted, "親も断らない")
+			assert_almost_eq(victim.play.scan_wait, world.players[id].scan_ready_at - world.time, 0.1)
+
+
+## 本人の待ち時間は返事が届いてから始まるので、返事が遅れると親より後に終わる。親の側だけ期限が過ぎた間に復活しても、本人はすぐに使える。
+func test_サーチの返事が遅れても_復活するとすぐに使える() -> void:
+	var seats: Array[Seat] = _pair()
+	var guest: Seat = seats[1]
+	var world: GameWorld = seats[0].session._world
+	var me: Fighter = world.players[guest.session.my_id]
+	for by_space: bool in [true, false]:
+		var label: String = "Space で復活" if by_space else "3秒後に復活"
+		_run(seats, 800) # 前の回の待ち時間が終わるまで
+		guest.play.scan()
+		guest.network.silent = true
+		_run(seats, 30)
+		guest.network.silent = false
+		var expires: float = me.scan_ready_at
+		_run(seats, 546 - 30) # 使ってから約9.1秒後に倒す
+		world._damage(world.players[1], me, false, Rules.MAX_HP)
+		while world.time <= expires + 0.05:
+			_run(seats, 1)
+		assert_false(guest.play.alive, label)
+		assert_gt(guest.play.scan_wait, 0.2, label + ": 親の期限が過ぎても、本人にはまだ残っている")
+		if by_space:
+			guest.play.respawn()
+		for i: int in 60:
+			_run(seats, 1)
+			if guest.play.alive:
+				break
+		assert_true(guest.play.alive, label)
+		assert_eq(guest.play.scan_wait, 0.0, label + ": 復活した最初のフレームで使える")
+		guest.play.scan()
+		_run(seats, 5)
+		assert_true(guest.kinds(GameEvent.Kind.SCAN)[-1].accepted, label)
+		assert_gt(guest.play.scan_wait, 11.0, label + ": 使えた")
+
+
+## JS 版の親は復活しても待ち時間を消さない。使えないのに使えると見せないよう、参加者の画面でも残す。
+func test_JS版の部屋では_復活してもサーチの待ち時間が残る() -> void:
+	var host: FakeNetwork = FakeNetwork.new(_rooms)
+	host.host(Wire.BYE)
+	var guest: Seat = _guest()
+	_run([guest], 2)
+	host.send(1, {"type": "welcome", "id": 2, "snapshot": _snapshot_with([1, 2])})
+	_run([guest], 1)
+	host.send(1, {"type": "event", "event": {"type": "scan", "only": 2, "wait": 12.0, "marks": []}})
+	_run([guest], 1)
+	var revived: Dictionary = _snapshot_with([1, 2])
+	revived.players[1].life += 1
+	host.send(1, {"type": "snapshot", "snapshot": revived, "events": []})
+	_run([guest], 2)
+	assert_eq(guest.play.life, revived.players[1].life)
+	assert_almost_eq(guest.play.scan_wait, 12.0, 0.1)
+
+
 ## JS 版の親の返事には canRespawn がない。押しても戻れないので、待つ秒数だけを出し、知らせも送らない。
 func test_JS版の部屋では_待つ秒数を出す() -> void:
 	var host: FakeNetwork = FakeNetwork.new(_rooms)

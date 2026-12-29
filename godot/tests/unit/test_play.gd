@@ -215,6 +215,50 @@ func test_跳ぶために押していた_Space_では復活しない() -> void:
 	assert_true(_main.play.body.on_ground, "復活しても、押したままの Space では跳ばない")
 
 
+## サーチとブリンクを使った直後に倒されても、待たずに復活しても3秒後に復活しても、すぐに両方使える。
+func test_復活すると_能力の待ち時間が消える() -> void:
+	for by_space: bool in [true, false]:
+		var label: String = "Space で復活" if by_space else "3秒後に復活"
+		_key(KEY_E)
+		_run(1)
+		_key(KEY_E, false)
+		_main.play.body.blink_wait = Rules.BLINK_INTERVAL
+		_main.play.body.slide_wait = Rules.SLIDE_INTERVAL
+		_fall()
+		_main._process(DT)
+		assert_eq(_main.hud._scan.shown.state, Ability.State.OFF)
+		assert_eq(_main.hud._scan.seconds.text, "12", "倒れている間は待ち時間のまま")
+		if by_space:
+			_key(KEY_SPACE)
+			_key(KEY_SPACE, false)
+		for i: int in 200:
+			_run(1)
+			assert_eq(_main.play.scan_wait == 0.0, _main.play.alive, label + ": 復活と同時に消える")
+			if _main.play.alive:
+				break
+		assert_true(_main.play.alive, label)
+		_main._process(DT)
+		for icon: AbilityIcon in [_main.hud._scan, _main.hud._blink]:
+			assert_eq(icon.shown.state, Ability.State.READY, label)
+			assert_eq(icon.shown.fill, 1.0, label)
+			assert_eq(icon.seconds.text, "", label)
+		assert_eq(_main.hud._blink.shown.uses, 1, label)
+		assert_eq(_main.play.body.slide_wait, 0.0, label)
+		_key(KEY_E)
+		_run(1)
+		_key(KEY_E, false)
+		assert_almost_eq(_main.play.scan_wait, Rules.SCAN_INTERVAL, 0.1, label + ": すぐに使えて、次は12秒待つ")
+		_key(KEY_SPACE) # 跳んで、空中でもう一度
+		_run(2)
+		_key(KEY_SPACE, false)
+		_run(2)
+		_key(KEY_SPACE)
+		_run(1)
+		_key(KEY_SPACE, false)
+		assert_gt(_main.play.body.blink_left, 0.0, label + ": すぐにブリンクできる")
+		_run(800) # 次の回のために、待ち時間と無敵が終わるまで進める
+
+
 func _guard_shown() -> bool:
 	return _main.play.guarded and _main.hud._guard.visible and _main.hud.aim.guarded
 
