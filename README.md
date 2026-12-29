@@ -7,7 +7,7 @@
 | Godot 版（入り口） | https://fujitats.github.io/browser-fps/ | 1人用のボット戦とオンライン対戦 |
 | JS 版 | https://fujitats.github.io/browser-fps/js/ | 1人用のボット戦とオンライン対戦 |
 
-いま [Godot](https://godotengine.org/) 版への移し替えを進めています。操作とルールは同じで、Godot 版と JS 版の人が同じ部屋で対戦できます。音量の設定と、相手の足音・ジャンプ・着地・銃声が鳴った場所から聞こえる効果音は、まだ JS 版だけにあります。
+[Godot](https://godotengine.org/) 版は、JS 版から移し替えたものです。遊べる内容と操作、ルールは同じで、Godot 版と JS 版の人が同じ部屋で対戦できます。新しい機能は、どちらの版にも入れます。
 
 前の Godot 版のアドレス（`/browser-fps/godot/`）は、招待コードも引き継いで入り口へ転送します。
 
@@ -118,16 +118,29 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 
 - GDScript の変数・引数・戻り値には、すべて型を書きます。書き忘れるとスクリプトが読み込まれず、テストが失敗します(`project.godot` の `untyped_declaration`)。
 - 計算には `float`(64ビット)を使います。`Vector3` は32ビットで JS 版と結果がずれるので、表示だけで使います。
-- JS 版の数値と動きを正とします。`js/core/` を変えたら `godot/core/` も合わせます。`js/view/hud.js` の倒した記録(文・行数・残る秒数)、`js/view/hurtfrom.js` の撃たれた向き、`js/view/ability.js` の能力のアイコンの状態も同じです。食い違うと GitHub Actions のテストが失敗します。
+- JS 版の数値と動きを正とします。`js/core/` を変えたら `godot/core/` も合わせます。`js/view/hud.js` の倒した記録(文・行数・残る秒数)、`js/view/hurtfrom.js` の撃たれた向き、`js/view/ability.js` の能力のアイコンの状態と、音(`js/view/` の `audio.js`・`mixer.js`・`soundscape.js`・`footing.js`)も同じです。食い違うと GitHub Actions のテストが失敗します。
 - オンラインの知らせの形(`godot/net/wire.gd`)は、JS 版の `js/core/protocol.js` と `js/session.js` に合わせます。通信の形か地形を変えて JS 版の `VERSION` が変わったら、`Wire.VERSION` も同じ値にします。
 - 接続の部品は `js/net/peer.js` の1つだけです。`tools/ci/build-site.sh` が Godot 版の隣にも置くので、オンライン対戦を試すときは、このスクリプトで作った `_site/` を配信します。Godot のエディターから動かすと、1人用だけ遊べます。
+
+### 音
+
+`godot/view/` の中で、役割を次のように分けています。
+
+| ファイル | 役割 |
+| --- | --- |
+| `soundscape.gd` | いつ、どこで、どの音を鳴らすか |
+| `sound_recipes.gd` | 音の中身(重ねる波とノイズの数値) |
+| `sound_synth.gd`・`sound_echo.gd` | 波形と残響の合成 |
+| `sound_mixer.gd` | 位置と距離、同時に鳴る数の上限、音割れの防止、音量 |
+
+Web 版の Godot では、鳴らす途中で残響やフィルターをかけられません。そのため、残響とこもり具合は波形に入れておき、音割れの防止は全体の音量を動かして行います。JS 版とは作り方が違うので、波形まで同じにはなりません。テストで突き合わせるのは、音の数値と、鳴らすきっかけ・場所です。
 
 ### テスト
 
 画面を開かずに流せます(約10秒)。`godot` は Godot 4.7.2 の実行ファイルに読み替えてください。
 
 ```powershell
-node tools/golden.mjs                                             # js/core/ を変えたときだけ(Node.js 24)
+node tools/golden.mjs                                             # js/core/ か音を変えたときだけ(Node.js 24)
 godot --headless --path godot --import                            # 初回と、ファイルを足したとき
 godot --headless --path godot -s addons/gut/gut_cmdln.gd
 ```

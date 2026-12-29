@@ -381,3 +381,30 @@ func test_入れないときは理由を出し_やり直せる() -> void:
 	assert_eq(main.menu._status.text, "部屋が見つかりません。")
 	assert_false(main.menu._join.disabled)
 	assert_null(main.play)
+
+
+func test_オンラインの相手の銃声と着弾が_その場所から鳴る() -> void:
+	var host: Seat = _host()
+	_run([host], 2)
+	var main: Main = _main()
+	main.menu.code = "abc234"
+	main.join_room()
+	await wait_process_frames(4)
+	for i: int in 5:
+		main._physics_process(DT)
+		_run([host], 1)
+	var recorder: SoundRecorder = autofree(SoundRecorder.new())
+	main.soundscape = Soundscape.new(recorder)
+	_face(host, -5.0)
+	host.play.yaw = PI # 参加者には当てず、壁を撃つ
+	host.play.controls.firing = true
+	_run([host], 1)
+	host.play.controls.firing = false
+	for i: int in 5:
+		_run([host], 1)
+		main._physics_process(DT)
+	var shots: Array[Array] = recorder.heard.filter(func(row: Array) -> bool: return row[1] == "shot")
+	assert_eq(shots.size(), 1)
+	assert_almost_eq(shots[0][2] as float, -5.0, 0.5, "撃った人の場所から")
+	assert_eq(recorder.heard.filter(func(row: Array) -> bool: return (row[1] as String).begins_with("impact")).size(), 1)
+	main.leave()

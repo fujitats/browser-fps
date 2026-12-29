@@ -12,6 +12,10 @@ import { INTERP_DELAY, SnapshotBuffer } from '../js/core/interpolation.js';
 import { World } from '../js/core/world.js';
 import { VERSION, cleanName, parseGuestMessage } from '../js/core/protocol.js';
 import { normalizeCode } from '../js/net/peer.js';
+import { recipes, sounds } from '../js/view/audio.js';
+import { Mixer } from '../js/view/mixer.js';
+import { footing } from '../js/view/footing.js';
+import { Soundscape } from '../js/view/soundscape.js';
 import { HurtFrom } from '../js/view/hurtfrom.js';
 import { becameReady, blinkAbility, scanAbility } from '../js/view/ability.js';
 
@@ -300,6 +304,91 @@ for (let frames = 0; frames <= 240; frames++) {
   guardEdges.push([...row, b.hp]);
 }
 
+// ---- 音 ----
+const FLOOR_KINDS = ['ground', 'block', 'deck'];
+/** 音の頼みを、使わない欄も初期値で埋めた決まった順の列にする。Godot 側の test_sound.gd の _numbers() と同じ順。 */
+const cueNumbers = (o = {}) => [...(o.at ?? [null, null, null]), FLOOR_KINDS.indexOf(o.floor ?? 'ground'), ...[o.indoor, o.blocked].map(Number), o.level, Number(o.left), o.heat,
+  o.strength ?? 0.5, o.elapsed, o.amount ?? 25, ...[o.head, o.up, o.out].map(Number)].map((v, i) => (i < 3 ? v : v || 0));
+
+/** 音の作り方。鳴らす代わりに、鳴らし方の決まりと、重ねた層の数値を書き取る。 */
+const WAVES = ['sine', 'square', 'sawtooth', 'triangle', 'lowpass', 'highpass', 'bandpass'];
+function recipe(name, options) {
+  let place = null;
+  const layers = [], layer = (type, q, { from, to = from, time, gain, delay = 0, attack = 0.002 }) => layers.push([WAVES.indexOf(type), from, to, time, gain, delay, attack, q]);
+  recipes[name]({ play(o, layersOf) {
+    place = o;
+    layersOf({ tone: ({ type = 'sine', ...rest }) => layer(type, 0, rest), noise: ({ type = 'bandpass', q = 0.8, ...rest }) => layer(type, q, rest) });
+  } }, options);
+  const { at = null, volume = 1, priority = 1, near = 4, reach = Infinity, blocked = false, echo = 0.15 } = place;
+  return { name, options: cueNumbers(options), place: [at ? 1 : 0, volume, priority, near, num(reach), Number(blocked), echo], layers };
+}
+const recipeBook = Object.keys(recipes).flatMap((name) => {
+  const wheres = [{}, { at: [1, 2, 3] }];
+  if (/^step|land|jump|slide|crouch/.test(name)) {
+    for (const floor of FLOOR_KINDS) for (const level of [-1, 0, 1]) wheres.push({ at: [1, 2, 3], floor, level, indoor: level === 0, blocked: level !== 0 }, { floor, level });
+  }
+  const more = { shot: [{ heat: 0 }, { heat: 0.375 }, { heat: 1 }], hit: [{}, { head: true }], hurt: [{ amount: 10 }, { amount: 50 }, { amount: 200 }], land: [{ strength: 0 }, { strength: 0.3 }, { strength: 0.9 }],
+    slide: [{}, { elapsed: 0.05 }, { elapsed: 0.5 }, { elapsed: 2 }], crouch: [{}, { up: true }], scope: [{}, { out: true }] }[name] ?? (name.startsWith('step') ? [{ left: false }, { left: true }] : [{}]);
+  return wheres.flatMap((where) => more.map((extra) => recipe(name, { ...where, ...extra }))).filter((r) => r.options[0] === null || r.place[0]); // 自分にだけ鳴る音に、位置は渡さない
+});
+
+/** 鳴らし方。Web Audio の代わりに、値を覚えるだけの部品をつなぐ。 */
+function fakeAudio() {
+  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {} });
+  const node = () => ({ gain: param(), frequency: param(), Q: param(), threshold: param(), ratio: param(), attack: param(), release: param(), positionX: param(), positionY: param(), positionZ: param(),
+    connect: (next) => next, disconnect() {}, start() {}, stop() {} });
+  const made = { limiter: null };
+  const context = { sampleRate: 100, currentTime: 0, destination: node(), listener: { ...node(), forwardX: param(), forwardY: param(), forwardZ: param() }, made,
+    createBuffer: (channels, length) => ({ duration: length / 100, length, getChannelData: () => new Float32Array(length) }),
+    createDynamicsCompressor: () => (made.limiter = node()) };
+  for (const kind of ['Gain', 'BiquadFilter', 'Panner', 'BufferSource', 'Oscillator', 'Convolver']) context[`create${kind}`] = node;
+  return context;
+}
+const audio = fakeAudio(), mixer = new Mixer(audio), { limiter } = audio.made;
+mixer.setVolume({ master: 0.8, effects: 0.35 });
+const mixing = { bus: mixer.bus.gain.value, limit: [limiter.threshold.value, limiter.ratio.value, limiter.release.value], echoSeconds: mixer.reverb.buffer.length / 100,
+  maxVoices: mixer.maxVoices, volume: [mixer.master.gain.value, mixer.effects.gain.value] };
+/** 遠さごとの [距離, near, reach, 遮られているか, 届く距離による大きさ, 遠さによる大きさ, こもり具合]。遠さによる大きさは、パンナーに渡した値を Web Audio の式に入れて求める */
+const hearing = [];
+for (const far of [0, 1, 3, 4, 7.5, 12, 15.9, 27, 60]) for (const [near, reach] of [[1.5, 5], [2.7, 16], [4, 28], [7, Infinity]]) for (const blocked of [false, true]) {
+  const voice = mixer.play({ at: [far, 0, 0], near, reach, blocked }, () => {});
+  if (Boolean(voice) !== far < reach) throw new Error('届く距離の決まりが変わりました。');
+  if (!voice) continue;
+  const p = voice.panner, d = Math.max(far, p.refDistance);
+  if (p.distanceModel !== 'inverse' || p.panningModel !== 'equalpower') throw new Error('左右と距離の付け方が変わりました。sound_mixer.gd も直してください。');
+  hearing.push([far, near, num(reach), Number(blocked), voice.out.gain.value / voice.volume, p.refDistance / (p.refDistance + p.rolloffFactor * (d - p.refDistance)), voice.air.frequency.value]);
+  voice.release();
+}
+
+/** 足元の様子。[x, y, z, 高さ, 材質, 屋内か] */
+const footRandom = seeded(17);
+const footings = [...WAYPOINTS.map(([x, z, y]) => [x, y, z]), ...Array.from({ length: 300 }, () => [(footRandom() - 0.5) * 42, footRandom() * 8, (footRandom() - 0.5) * 42])]
+  .map(([x, y, z]) => { const f = footing({ x, y, z }); return [x, y, z, f.height, FLOOR_KINDS.indexOf(f.floor), Number(f.indoor)]; });
+
+/** 試合の間に頼まれた音を、時計を決めて順に書き取る。 */
+function listenTo(myId) {
+  const real = { ...sounds }, clock = performance.now, micro = globalThis.queueMicrotask, heard = [], waiting = [], soundscape = new Soundscape();
+  let frame = 0;
+  // 連射の間がちょうど0.4秒になると、最後の桁の違いで答えが分かれるので、時計を少しだけ速める
+  performance.now = () => frame * 1000 / 59.9;
+  globalThis.queueMicrotask = (run) => waiting.push(run);
+  for (const name of Object.keys(sounds)) sounds[name] = (o) => { heard.push([frame, name, ...cueNumbers(o)]); return { move() {}, stop() { heard.push([frame, `${name}:stop`]); } }; };
+  return {
+    heard,
+    own: (b, status, dt) => soundscape.own(b, status, dt),
+    after(i, events, players) {
+      frame = i;
+      for (const e of events) if (!e.only || e.only === myId) soundscape.event(e, myId);
+      for (const run of waiting.splice(0)) run();
+      soundscape.others(players, myId, i / 60);
+      // 歩幅がちょうど1コマの進みの倍数だと、最後の桁の違いで足音が1コマずれるので、ためた半歩を少しだけ増やす
+      for (const steps of [soundscape.mySteps, ...[...soundscape.players.values()].map((p) => p.steps)]) if (steps.walked === 1.05) steps.walked += 0.013;
+      frame = i + 1;
+    },
+    end() { Object.assign(sounds, real); performance.now = clock; globalThis.queueMicrotask = micro; },
+  };
+}
+
 // ---- 試合まるごと ----
 /** 人は決まった操作をし、ボットは同じ乱数の列で考える。全部の判断・命中・得点・復活が同じになるはず。 */
 function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y, z] に立ったまま。ボットが追ってくる
@@ -308,6 +397,8 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
   for (let i = 1; i <= bots; i++) world.add(`ボット${i}`, { bot: true });
   let body = null, life = 0, input = null, left = 0, shoot = 0;
   const steps = [], events = [], samples = [], dt = 1 / 60;
+  const ears = listenTo(me.id);
+  let scanWait = 0;
   for (let i = 0; i < seconds * 60; i++) {
     if (left-- <= 0) {
       left = 10 + Math.floor(script() * 40);
@@ -330,8 +421,13 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
       }
       if (me.weapon.ammo === 0) world.reload(me.id, life);
     }
+    scanWait = Math.max(0, scanWait - dt);
+    ears.own(body, { life, alive: me.alive, hp: me.hp, scoping: shoot === 2, scanWait }, dt);
     world.update(dt);
-    for (const e of world.takeEvents()) {
+    const happened = world.takeEvents();
+    ears.after(i, happened, [...world.players.values()]);
+    for (const e of happened) {
+      if (e.type === 'scan' && e.only === me.id) scanWait = e.wait;
       const base = [i, e.type];
       if (e.type === 'shot') events.push([...base, e.by, e.bullets, e.scoped ? 1 : 0, ...e.to]);
       else if (e.type === 'hit') events.push([...base, e.by, e.target, e.head ? 1 : 0, e.amount, ...e.from]);
@@ -341,7 +437,8 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
     }
     if (i % 30 === 29) samples.push([...world.players.values()].map((p) => [p.x, p.y, p.z, p.yaw, p.pitch, p.hp, p.kills, p.deaths, p.weapon.ammo, world.guardLeft(p)]));
   }
-  return { seed, bots, perch, steps, events, samples, frames: seconds * 60 };
+  ears.end();
+  return { seed, bots, perch, steps, events, samples, sounds: ears.heard, frames: seconds * 60 };
 }
 const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(12, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
 { // 記録が中身のあるものか。倒す・頭に当てる・サーチ・高い所が一度も出ないなら、突き合わせても意味がない
@@ -352,13 +449,16 @@ const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 
   const summary = { 射撃: count((e) => e[1] === 'shot'), 命中: count((e) => e[1] === 'hit'), 頭: count((e) => e[1] === 'hit' && e[4]), 撃破: count((e) => e[1] === 'kill'),
     スコープ: count((e) => e[1] === 'shot' && e[4]), サーチ: count((e) => e[1] === 'scan'), '2階(3.3m)': standing([...me, ...foes], 3.3), '屋上(6.6m)の人': standing(me, 6.6), '屋上(6.6m)のボット': standing(foes, 6.6), 'いちばん高い所(8.4m)の人': standing(me, 8.4) };
   console.log(summary);
+  const heard = new Set(matches.flatMap((m) => m.sounds).map((s) => s[1]));
+  const missing = Object.keys(recipes).filter((name) => !heard.has(name) && !['reload', 'heavyShot', 'scanned'].includes(name)); // 自分の装填と一発は操作したときに鳴る。ボットは覗いて撃たず、サーチも使わない
+  if (missing.length) throw new Error(`試合の記録に、一度も鳴らない音があります: ${missing}`);
   for (const [name, n] of Object.entries(summary)) if (!n) throw new Error(`試合の記録に「${name}」が一度も出ていません。match() の種か長さを変えてください。`);
 }
 
 const golden = {
   rules: RULES, body: BODY, scan: SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
   boxes: BOXES.map((b) => [...b.min, ...b.max, b.color]),
-  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, version: VERSION, guestMessages, codes, hostMessages: hostMessages(), killLog: await killLog(), hurtFrom: hurtFrom(), abilities, paths, interpolation, guard, guardEdges, matches,
+  movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, version: VERSION, guestMessages, codes, hostMessages: hostMessages(), killLog: await killLog(), hurtFrom: hurtFrom(), abilities, paths, interpolation, guard, guardEdges, recipes: recipeBook, mixing, hearing, footings, matches,
 };
 const folder = new URL('../godot/tests/golden/', import.meta.url);
 mkdirSync(folder, { recursive: true });

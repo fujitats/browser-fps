@@ -10,6 +10,9 @@ signal resume_pressed
 signal leave_pressed
 signal reticle_pressed
 signal fullscreen_pressed
+signal volume_changed(kind: Settings.Volume, value: int)
+## つまみを離して、音量を決めたとき
+signal volume_chosen
 
 const TITLE_HELP: String = """WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / E: サーチ / Space: ジャンプ / Esc: メニュー
 E: 壁の向こうにいる相手の、押した瞬間の位置を3秒表示(25mまで。使うと12秒待つ)
@@ -28,6 +31,14 @@ const PAUSE_HELP: String = """E: サーチ(壁の向こうの相手の位置を�
 Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)
 撃ち続けると弾が散ります。短く区切るか、しゃがんで撃つと当てやすくなります。"""
 
+
+## 音量のつまみ1本。タイトルと一時停止の両方にある。
+class VolumeSlider extends RefCounted:
+	var kind: Settings.Volume
+	var bar: HSlider = HSlider.new()
+	var number: Label = Label.new()
+
+
 var _title: Control
 var _pause: Control
 var _name: LineEdit = LineEdit.new()
@@ -42,6 +53,7 @@ var _invite_url: LineEdit = LineEdit.new()
 var _copy: Button
 var _status: Label = Label.new()
 var _reticle_buttons: Array[Button] = []
+var _sliders: Array[VolumeSlider] = []
 
 var player_name: String:
 	get:
@@ -66,16 +78,19 @@ func _init() -> void:
 	_name.placeholder_text = PlayerName.FALLBACK
 	_name.max_length = PlayerName.MAX_LENGTH
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ring: StyleBoxFlat = _name.get_theme_stylebox("focus").duplicate()
+	ring.set_expand_margin_all(0.0) # 外にはみ出すと、スクロールの枠で端が欠ける
+	_name.add_theme_stylebox_override("focus", ring)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.add_theme_color_override("font_color", Shapes.color(0xffd27a))
 	_start = _button("1人で遊ぶ(ボット戦)", start_pressed)
 	var name_label: Label = Label.new()
 	name_label.text = "名前"
-	_title = _panel("ブロックアリーナ", [_row([name_label, _name]), _start, _online(), _status, _options(), _help(TITLE_HELP)])
+	_title = _panel("ブロックアリーナ", [_row([name_label, _name]), _start, _online(), _status, _options(), _volumes(), _help(TITLE_HELP)])
 	var note: Label = Label.new()
 	note.text = "対戦は止まりません。"
 	_fill_invite()
-	_pause = _panel("一時停止", [note, _button("ゲームに戻る", resume_pressed), _invite, _options(), _help(PAUSE_HELP), _button("退出してタイトルへ", leave_pressed)])
+	_pause = _panel("一時停止", [note, _button("ゲームに戻る", resume_pressed), _invite, _options(), _volumes(), _help(PAUSE_HELP), _button("退出してタイトルへ", leave_pressed)])
 	show_title()
 
 
@@ -160,6 +175,12 @@ func show_reticle(cross: bool) -> void:
 		button.text = "照準: %s" % ("十字" if cross else "点")
 
 
+func show_volume(volumes: Dictionary[Settings.Volume, int]) -> void:
+	for slider: VolumeSlider in _sliders:
+		slider.bar.set_value_no_signal(volumes[slider.kind])
+		slider.number.text = str(volumes[slider.kind])
+
+
 func _button(text: String, pressed: Signal) -> Button:
 	var button: Button = Button.new()
 	button.text = text
@@ -173,6 +194,44 @@ func _options() -> HBoxContainer:
 	var reticle: Button = _button("", reticle_pressed)
 	_reticle_buttons.append(reticle)
 	return _row([reticle, _button("全画面の切り替え", fullscreen_pressed)])
+
+
+func _volumes() -> VBoxContainer:
+	var column: VBoxContainer = VBoxContainer.new()
+	column.add_child(_volume("全体の音量", Settings.Volume.MASTER))
+	column.add_child(_volume("効果音", Settings.Volume.EFFECTS))
+	return column
+
+
+func _volume(text: String, kind: Settings.Volume) -> HBoxContainer:
+	var slider: VolumeSlider = VolumeSlider.new()
+	slider.kind = kind
+	_sliders.append(slider)
+	var label: Label = Label.new()
+	label.text = text
+	label.custom_minimum_size.x = 84.0
+	slider.number.custom_minimum_size.x = 28.0
+	slider.number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for words: Label in [label, slider.number]:
+		words.add_theme_font_size_override("font_size", 14)
+	var bar: HSlider = slider.bar
+	bar.step = 5.0
+	bar.scrollable = false
+	bar.focus_mode = Control.FOCUS_NONE # 試合中の矢印キーで動かないようにする
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for part: String in ["grabber_area", "grabber_area_highlight"]:
+		var fill: StyleBoxFlat = StyleBoxFlat.new()
+		fill.bg_color = Shapes.color(0xe0793d)
+		fill.set_corner_radius_all(3)
+		fill.content_margin_top = 3.0
+		fill.content_margin_bottom = 3.0
+		bar.add_theme_stylebox_override(part, fill)
+	bar.value_changed.connect(func(value: float) -> void: volume_changed.emit(kind, int(value)))
+	bar.drag_ended.connect(func(changed: bool) -> void:
+		if changed:
+			volume_chosen.emit())
+	return _row([label, bar, slider.number])
 
 
 func _row(items: Array[Control]) -> HBoxContainer:
