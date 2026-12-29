@@ -140,14 +140,16 @@ func test_サーチは_どれだけ離れていても_生きている相手全�
 	assert_false(world.take_events()[0].accepted, "続けては使えない")
 
 
-## 覗いて12発を撃つ。頭以外は、足でも、しゃがんだ相手でも、近くなら1回、遠くでは2〜3回で倒れる。頭は、遠くだけ2回かかる。
+## 覗いて12発を撃つ。頭以外は、足でも、しゃがんだ相手でも、近くで2回、遠くでは5回かかる。頭は、約13m までなら1回で倒れる。
 func test_スコープの一発の威力() -> void:
-	var expected: Dictionary = { # 距離ごとの [頭以外, 頭]。弾1発は 10と20・9と18・7と14・4と9・4と8
-		2.0: [[[false, 120, 0]], [[true, 240, 0]]],
-		10.0: [[[false, 108, 0]], [[true, 216, 0]]],
-		20.0: [[[false, 84, 16], [false, 84, 0]], [[true, 168, 0]]],
-		34.0: [[[false, 48, 52], [false, 48, 4], [false, 48, 0]], [[true, 108, 0]]],
-		41.0: [[[false, 48, 52], [false, 48, 4], [false, 48, 0]], [[true, 96, 4], [true, 96, 0]]],
+	var expected: Dictionary = { # 距離ごとの [頭以外, 頭]。弾1発は 5と10・5と9・4と9・4と8・4と7・2と4・2と4
+		2.0: [[[false, 60, 40], [false, 60, 0]], [[true, 120, 0]]],
+		10.0: [[[false, 60, 40], [false, 60, 0]], [[true, 108, 0]]],
+		13.0: [[[false, 48, 52], [false, 48, 4], [false, 48, 0]], [[true, 108, 0]]],
+		14.0: [[[false, 48, 52], [false, 48, 4], [false, 48, 0]], [[true, 96, 4], [true, 96, 0]]],
+		20.0: [[[false, 48, 52], [false, 48, 4], [false, 48, 0]], [[true, 84, 16], [true, 84, 0]]],
+		34.0: [[[false, 24, 76], [false, 24, 52], [false, 24, 28], [false, 24, 4], [false, 24, 0]], [[true, 48, 52], [true, 48, 4], [true, 48, 0]]],
+		41.0: [[[false, 24, 76], [false, 24, 52], [false, 24, 28], [false, 24, 4], [false, 24, 0]], [[true, 48, 52], [true, 48, 4], [true, 48, 0]]],
 	}
 	for far: float in expected:
 		for crouch: float in [0.0, 1.0]:
@@ -171,7 +173,7 @@ func _scoped_hits(far: float, crouch: float, height: float) -> Array:
 	world.move(b.id, Pose.of(to, 0.0, 0.0, b.life))
 	world.update(1.0 / 60.0)
 	var hits: Array = []
-	for i: int in 3:
+	for i: int in 5:
 		if not b.alive:
 			break
 		world.shoot_from(a.id, Pose.of(from, -PI / 2.0, atan2(height - Rules.EYE, far), a.life), world.time, true)

@@ -9,8 +9,8 @@ const MAX_HP: int = 100
 const BODY_DAMAGE: int = 25
 const HEAD_DAMAGE: int = 50
 ## スコープの一発の、弾1発の威力。使った弾の数だけ掛けるので、通常の射撃より低くする
-const SCOPED_BODY_DAMAGE: int = 10
-const SCOPED_HEAD_DAMAGE: int = 20
+const SCOPED_BODY_DAMAGE: int = 5
+const SCOPED_HEAD_DAMAGE: int = 10
 ## 距離による威力の減り方。0m から滑らかに減り、FALLOFF_END m 以上は FALLOFF_MIN 倍
 const FALLOFF_END: float = 40.0
 const FALLOFF_MIN: float = 0.4
