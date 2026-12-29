@@ -13,7 +13,7 @@ signal fullscreen_pressed
 signal volume_changed(kind: Settings.Volume, value: int)
 ## つまみを離して、音量を決めたとき
 signal volume_chosen
-signal fov_changed(value: int)
+signal fov_changed(value: float)
 signal max_fps_changed(value: int)
 
 const TITLE_HELP: String = """WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / E: サーチ / Space: ジャンプ / Esc: メニュー
@@ -29,7 +29,7 @@ Ctrl + W はブラウザのタブを閉じる操作と重なります。前に�
 パソコンのキーボードとマウスで遊びます。"""
 const COPY: String = "招待URLをコピー"
 ## 板の高さの上限。窓の高さに対する割合
-const PANEL_HEIGHT: float = 0.96
+const PANEL_HEIGHT: float = 0.97
 ## 板の幅。1280×720 の窓で、タイトルの説明がスクロールなしで収まる。狭い窓では、窓の幅まで縮める
 const PANEL_WIDTH: float = 660.0
 const PAUSE_HELP: String = """E: サーチ(壁の向こうも含む、相手全員の位置を見る。JS 版の人が作った部屋では25m以内)
@@ -189,11 +189,11 @@ func show_volume(volumes: Dictionary[Settings.Volume, int]) -> void:
 		slider.number.text = str(volumes[slider.kind])
 
 
-func show_fov(value: int) -> void:
+func show_fov(value: float) -> void:
 	for bar: HSlider in _fov_bars:
 		bar.set_value_no_signal(value)
 	for number: Label in _fov_numbers:
-		number.text = "%d°" % value
+		number.text = String.num(value, 1).trim_suffix(".0") + "°"
 
 
 func show_max_fps(value: int) -> void:
@@ -220,8 +220,8 @@ func _display() -> VBoxContainer:
 	var bar: HSlider = _bar()
 	bar.min_value = Settings.MIN_FOV
 	bar.max_value = Settings.MAX_FOV
-	bar.step = 1.0
-	bar.value_changed.connect(func(value: float) -> void: fov_changed.emit(int(value)))
+	bar.step = Settings.FOV_STEP
+	bar.value_changed.connect(func(value: float) -> void: fov_changed.emit(value))
 	_fov_bars.append(bar)
 	var number: Label = _number()
 	_fov_numbers.append(number)
@@ -286,7 +286,7 @@ func _caption(text: String) -> Label:
 
 func _number() -> Label:
 	var label: Label = Label.new()
-	label.custom_minimum_size.x = 36.0 # 「110°」まで、つまみの長さが変わらない幅
+	label.custom_minimum_size.x = 48.0 # 「107.5°」まで、つまみの長さが変わらない幅
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	label.add_theme_font_size_override("font_size", 14)
 	return label

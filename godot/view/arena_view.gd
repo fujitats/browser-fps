@@ -2,7 +2,7 @@ class_name ArenaView
 extends Node3D
 ## 試合の3D表示。マップ・ほかの人・弾の線・サーチの影・自分の銃を描く。
 
-## 設定した視野に対する、画面の端の広がりの倍率。視野が75度なら、スコープは25度、ブリンクは87度になる
+## 設定した視野に対する、画面の端の広がりの倍率。上下の視野が75度のとき、スコープは25度、ブリンクは87度になる。横の角度にも同じ倍率で効く
 const SCOPE_SPREAD: float = tan(deg_to_rad(25.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
 const BLINK_SPREAD: float = tan(deg_to_rad(87.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
 const SKY: int = 0x8fb6d8
@@ -16,7 +16,7 @@ class Tracer extends RefCounted:
 	var total: float
 
 
-## 設定した視野の角度(度)
+## 設定した横の視野の角度(度)
 var fov: float = Settings.DEFAULT_FOV
 var _camera: Camera3D = Camera3D.new()
 var _gun: Node3D = Node3D.new()
@@ -46,6 +46,7 @@ func _spread_fov(spread: float) -> float:
 func _ready() -> void:
 	_build_light()
 	_build_map()
+	_camera.keep_aspect = Camera3D.KEEP_WIDTH # 画面の縦横比が変わっても、横の角度を保つ
 	_camera.fov = fov
 	_camera.near = 0.05
 	_camera.far = 200.0
@@ -234,6 +235,6 @@ func _place_camera(at: Vector3, yaw: float, pitch: float, angle: float, dt: floa
 	_camera.fov = lerpf(_camera.fov, angle, 1.0 - exp(-dt * 25.0))
 
 
-## 視線からの角度(ラジアン)が、高さ height の画面の中心からどれだけ離れるか。
-func angle_to_pixels(angle: float, height: float) -> float:
-	return tan(angle) / tan(deg_to_rad(_camera.fov) / 2.0) * height / 2.0
+## 視線からの角度(ラジアン)が、幅 width の画面の中心からどれだけ離れるか。
+func angle_to_pixels(angle: float, width: float) -> float:
+	return tan(angle) / tan(deg_to_rad(_camera.fov) / 2.0) * width / 2.0

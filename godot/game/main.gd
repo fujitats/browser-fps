@@ -253,7 +253,7 @@ func _process(delta: float) -> void:
 	arena.show_play(play, delta)
 	var spread: float = 0.0
 	if play.alive: # 視野の角度が決まった後に、輪の大きさを決める
-		spread = arena.angle_to_pixels(Spread.angle(play.weapon.heat, play.body), hud.size.y)
+		spread = arena.angle_to_pixels(Spread.angle(play.weapon.heat, play.body), hud.size.x)
 	hud.show_play(play, spread, delta)
 
 
@@ -320,7 +320,7 @@ func _show_volume() -> void:
 	menu.show_volume(volumes)
 
 
-func _on_fov_changed(value: int) -> void:
+func _on_fov_changed(value: float) -> void:
 	_settings.fov = value
 	_settings.save()
 	_show_fov()

@@ -117,7 +117,7 @@ func _check_width(shade: Control, width: int) -> void:
 
 
 func test_狭い窓でも_数値と操作部分が横にはみ出さない() -> void:
-	_menu.show_fov(Settings.MAX_FOV)
+	_menu.show_fov(Settings.DEFAULT_FOV)
 	_menu.show_volume({Settings.Volume.MASTER: 100, Settings.Volume.EFFECTS: 100}) # いちばん長い数値
 	_menu.show_invite("ABC234", "https://example.com/?room=ABC234")
 	for width: int in [480, 560, 660, 1280]:
@@ -130,13 +130,15 @@ func test_狭い窓でも_数値と操作部分が横にはみ出さない() -> 
 
 func test_視野角の桁が増えても_つまみの長さは変わらない() -> void:
 	_menu.show_title()
-	_menu.show_fov(Settings.DEFAULT_FOV)
+	_menu.show_fov(Settings.MIN_FOV)
 	await wait_process_frames(2)
+	assert_eq(_menu._fov_numbers[0].text, "80°")
 	var length: float = _menu._fov_bars[0].size.x
-	_menu.show_fov(Settings.MAX_FOV)
-	await wait_process_frames(2)
+	for fov: float in [Settings.DEFAULT_FOV, Settings.MAX_FOV]:
+		_menu.show_fov(fov)
+		await wait_process_frames(2)
+		assert_eq(_menu._fov_bars[0].size.x, length)
 	assert_eq(_menu._fov_numbers[0].text, "110°")
-	assert_eq(_menu._fov_bars[0].size.x, length)
 
 
 func test_窓を縮めても戻しても_板が窓に合う() -> void:
