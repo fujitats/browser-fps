@@ -23,6 +23,7 @@ func _use(session: SoloSession) -> void:
 	play.hurt.connect(_main._on_hurt)
 	_main.play = play
 	_run(2)
+	_main._process(DT) # 最初の表示を済ませる。最初の表示では、前の命の弧を消す
 
 
 var _time: float = 0.0
