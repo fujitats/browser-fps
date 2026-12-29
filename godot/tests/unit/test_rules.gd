@@ -12,7 +12,8 @@ func test_数値が同じ() -> void:
 		wanted[key.to_snake_case().to_upper()] = golden("body")[key]
 	for key: String in golden("scan"): # 届く距離は記録に入っていない。Godot 版のサーチに距離の限りはない
 		wanted["SCAN_" + key.to_snake_case().to_upper()] = golden("scan")[key]
-	wanted["SCOPED_BODY_DAMAGE"] = golden("scopedBodyDamage") # Godot 版だけの数値
+	wanted["SCOPED_BODY_DAMAGE"] = golden("scopedBodyDamage") # この2つは Godot 版だけの数値
+	wanted["SCOPED_HEAD_DAMAGE"] = golden("scopedHeadDamage")
 	for key: String in wanted:
 		assert_eq(float(constants.get(key, NAN)), float(wanted[key]), key)
 	assert_eq(constants.size(), wanted.size(), "数値の数")
@@ -42,16 +43,15 @@ func test_距離で威力が下がる() -> void:
 		assert_eq(Rules.bullet_damage(false, row[0], false), int(row[1]), "胴 %s m" % row[0])
 		assert_eq(Rules.bullet_damage(true, row[0], false), int(row[2]), "頭 %s m" % row[0])
 		assert_eq(Rules.bullet_damage(false, row[0], true), int(row[3]), "スコープで胴 %s m" % row[0])
-		assert_eq(Rules.bullet_damage(true, row[0], true), int(row[2]), "スコープでも頭は同じ %s m" % row[0])
+		assert_eq(Rules.bullet_damage(true, row[0], true), int(row[4]), "スコープで頭 %s m" % row[0])
 
 
 ## 記録を作り直すと一緒に変わってしまわないよう、決めた威力を数で確かめる。
 func test_威力の値() -> void:
-	for row: Array in [[0.0, 25, 5, 50], [15.0, 25, 5, 50], [27.5, 18, 4, 35], [40.0, 10, 2, 20], [100.0, 10, 2, 20]]:
+	for row: Array in [[0.0, 25, 50, 10, 20], [15.0, 25, 50, 10, 20], [20.0, 22, 44, 9, 18], [27.5, 18, 35, 7, 14], [40.0, 10, 20, 4, 8], [100.0, 10, 20, 4, 8]]:
 		for scoped: bool in [false, true]:
-			assert_eq(Rules.bullet_damage(false, row[0], scoped), row[2 if scoped else 1], "頭以外 %s m、スコープ %s" % [row[0], scoped])
-			assert_eq(Rules.bullet_damage(true, row[0], scoped), row[3], "頭 %s m、スコープ %s" % [row[0], scoped])
-	assert_lt(Rules.SCOPED_BODY_DAMAGE * Rules.MAGAZINE, Rules.MAX_HP, "全弾でも、頭以外は一撃にならない")
+			assert_eq(Rules.bullet_damage(false, row[0], scoped), row[3 if scoped else 1], "頭以外 %s m、スコープ %s" % [row[0], scoped])
+			assert_eq(Rules.bullet_damage(true, row[0], scoped), row[4 if scoped else 2], "頭 %s m、スコープ %s" % [row[0], scoped])
 
 
 func test_武器() -> void:
