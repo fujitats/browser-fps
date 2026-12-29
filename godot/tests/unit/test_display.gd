@@ -71,11 +71,11 @@ func test_初めは視野75度と自動() -> void:
 
 
 func test_視野角は両方の画面に映り_次に開いても残る() -> void:
-	_main.menu._fov_bars[0].value = 90.0
-	assert_eq(_main.menu._fov_bars[1].value, 90.0)
-	assert_eq(_main.menu._fov_numbers[1].text, "90°")
-	assert_almost_eq(_settle(), 90.0, 0.01, "タイトルの背景も変わる")
-	assert_eq(_open().arena.fov, 90.0)
+	_main.menu._fov_bars[0].value = 110.0
+	assert_eq(_main.menu._fov_bars[1].value, 110.0)
+	assert_eq(_main.menu._fov_numbers[1].text, "110°")
+	assert_almost_eq(_settle(), 110.0, 0.01, "タイトルの背景も変わる")
+	assert_eq(_open().arena.fov, 110.0)
 
 
 func test_最大FPSは両方の画面に映り_次に開いても残る() -> void:
@@ -92,7 +92,7 @@ func test_最大FPSは両方の画面に映り_次に開いても残る() -> voi
 
 
 func test_壊れた値は初めに戻る() -> void:
-	for bad: Variant in ["abc", 0, 49, 91, NAN, null, true]:
+	for bad: Variant in ["abc", 0, 49, 111, NAN, null, true]:
 		assert_eq(Settings._fov(bad), Settings.DEFAULT_FOV, str(bad))
 	for bad: Variant in ["60", 1, -30, 61, 60.5, null, true]:
 		assert_eq(Settings._max_fps(bad), Settings.AUTO_FPS, str(bad))
@@ -101,7 +101,7 @@ func test_壊れた値は初めに戻る() -> void:
 func test_スコープとブリンクは_設定した視野に対する倍率で効く() -> void:
 	var play: Play = _play()
 	var ratio: float = ArenaView.scope_sensitivity()
-	for fov: int in [75, 50, 90]:
+	for fov: int in [75, 50, 90, 110]:
 		_main.menu._fov_bars[1].value = fov
 		play.controls.scoping = false
 		play.body.blink_left = 0.0
@@ -114,10 +114,12 @@ func test_スコープとブリンクは_設定した視野に対する倍率で
 		play.body.blink_left = 0.1
 		var blink: float = _settle()
 		assert_gt(blink, float(fov))
-		assert_lt(blink, 110.0)
+		assert_lt(blink, 125.0, "いちばん広い視野でも、広がりすぎない")
 		if fov == 75:
 			assert_almost_eq(scoped, 25.0, 0.01, "初めの視野では今までと同じ")
 			assert_almost_eq(blink, 87.0, 0.01, "初めの視野では今までと同じ")
+		if fov == 110:
+			assert_almost_eq(scoped, 44.8, 0.05, "いちばん広い視野でも、同じ倍率で拡大する")
 
 
 func test_体を進める間の描画は_前と後の位置をつなぎ_復活ではつながない() -> void:

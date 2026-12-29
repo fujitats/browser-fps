@@ -7,9 +7,9 @@ const SECTION: String = "player"
 const VOLUME_SECTION: String = "volume"
 const DEFAULT_VOLUME: int = 80
 const DISPLAY_SECTION: String = "display"
-## 上下の視野の角度(度)。16:9 の画面では、横に約79〜121度(初めは約107度)
+## 上下の視野の角度(度)。16:9 の画面では、横に約79〜137度(初めは約107度)
 const MIN_FOV: int = 50
-const MAX_FOV: int = 90
+const MAX_FOV: int = 110
 const DEFAULT_FOV: int = 75
 ## 最大FPS の選択肢。0 は自動で、ディスプレイの速さまで出す
 const AUTO_FPS: int = 0

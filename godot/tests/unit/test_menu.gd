@@ -128,6 +128,17 @@ func test_狭い窓でも_数値と操作部分が横にはみ出さない() -> 
 	assert_eq(_scroll(_menu._pause).get_parent_control().size.x, Menu.PANEL_WIDTH, "広い窓では元の幅に戻る")
 
 
+func test_視野角の桁が増えても_つまみの長さは変わらない() -> void:
+	_menu.show_title()
+	_menu.show_fov(Settings.DEFAULT_FOV)
+	await wait_process_frames(2)
+	var length: float = _menu._fov_bars[0].size.x
+	_menu.show_fov(Settings.MAX_FOV)
+	await wait_process_frames(2)
+	assert_eq(_menu._fov_numbers[0].text, "110°")
+	assert_eq(_menu._fov_bars[0].size.x, length)
+
+
 func test_窓を縮めても戻しても_板が窓に合う() -> void:
 	_menu.show_pause()
 	_window.size = Vector2i(1280, 720)

@@ -285,7 +285,7 @@ func _caption(text: String) -> Label:
 
 func _number() -> Label:
 	var label: Label = Label.new()
-	label.custom_minimum_size.x = 28.0
+	label.custom_minimum_size.x = 36.0 # 「110°」まで、つまみの長さが変わらない幅
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	label.add_theme_font_size_override("font_size", 14)
 	return label
