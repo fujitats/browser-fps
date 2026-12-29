@@ -140,15 +140,21 @@ func test_サーチは_どれだけ離れていても_生きている相手全�
 	assert_false(world.take_events()[0].accepted, "続けては使えない")
 
 
-## 覗いて全弾を撃つ。頭以外は、近くでも遠くでも、足でも、しゃがんだ相手でも、2回当てて倒れる。頭は1回で倒れる。
+## 覗いて全弾を撃つ。頭以外は、足でも、しゃがんだ相手でも、近くで2回、遠くでは3回当てて倒れる。頭は1回で倒れる。
 func test_スコープの一発は_頭だけが一撃() -> void:
-	for far: float in [2.0, 10.0, 20.0, 34.0]:
+	var body_hits: Dictionary = { # 弾1発は 5・5・4・3
+		2.0: [[false, 60, 40], [false, 60, 0]],
+		10.0: [[false, 60, 40], [false, 60, 0]],
+		20.0: [[false, 48, 52], [false, 48, 4], [false, 48, 0]],
+		34.0: [[false, 36, 64], [false, 36, 28], [false, 36, 0]],
+	}
+	for far: float in body_hits:
 		for crouch: float in [0.0, 1.0]:
 			for height: float in [0.1, 0.5]:
-				assert_eq(_scoped_hits(far, crouch, height), [[false, 50, 50], [false, 50, 0]], "%s m 先の高さ %s、しゃがみ %s" % [far, height, crouch])
+				assert_eq(_scoped_hits(far, crouch, height), body_hits[far], "%s m 先の高さ %s、しゃがみ %s" % [far, height, crouch])
 			# 威力は体の表面までの距離で決まる。中心までの距離とは RADIUS も違わない
-			var most: int = Rules.bullet_damage(true, far - Rules.RADIUS) * Rules.MAGAZINE
-			var least: int = Rules.bullet_damage(true, far) * Rules.MAGAZINE
+			var most: int = Rules.bullet_damage(true, far - Rules.RADIUS, true) * Rules.MAGAZINE
+			var least: int = Rules.bullet_damage(true, far, true) * Rules.MAGAZINE
 			var hits: Array = _scoped_hits(far, crouch, 1.5 - Rules.CROUCH_DROP * crouch)
 			assert_eq(hits.size(), 1, "%s m 先の頭、しゃがみ %s" % [far, crouch])
 			assert_true(hits[0][0] and hits[0][2] == 0, "頭は一撃")

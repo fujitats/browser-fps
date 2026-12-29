@@ -1,14 +1,14 @@
 class_name Rules
 extends RefCounted
 ## ゲームの数値。JS 版 js/core/rules.js の RULES・js/core/scan.js の SCAN・js/core/physics.js の BODY と同じ値。
-## Godot 版だけの数値は BODY_SHOT_MAX だけで、tools/golden.mjs の同じ名前の数値と合わせる。
+## Godot 版だけの数値は SCOPED_BODY_DAMAGE だけで、tools/golden.mjs の同じ名前の数値と合わせる。
 ## 食い違うと tests/unit/test_rules.gd が止める。
 
 const MAX_HP: int = 100
 const BODY_DAMAGE: int = 25
 const HEAD_DAMAGE: int = 50
-## 頭以外に当たった1回の射撃で減る体力の上限。スコープの一発で残弾をまとめても、満タンの相手を倒すには2回当てる
-const BODY_SHOT_MAX: int = 50
+## スコープの一発が頭以外に当たったときの、弾1発の威力。頭を狙う専用の撃ち方なので、全弾(MAGAZINE)を合わせても一撃にならない値にする
+const SCOPED_BODY_DAMAGE: int = 5
 ## 距離による威力の減り方。FALLOFF_START m までは満額、FALLOFF_END m 以上は FALLOFF_MIN 倍
 const FALLOFF_START: float = 15.0
 const FALLOFF_END: float = 40.0
@@ -69,13 +69,8 @@ const CROUCH_DROP: float = 0.6
 const CROUCH_EYE_DROP: float = 0.5
 
 
-## 弾1発の威力。distance は撃った場所から当たった場所まで。
-static func bullet_damage(head: bool, distance: float) -> int:
+## 弾1発の威力。distance は撃った場所から当たった場所まで。scoped はスコープの一発か。
+static func bullet_damage(head: bool, distance: float, scoped: bool) -> int:
+	var full: int = HEAD_DAMAGE if head else (SCOPED_BODY_DAMAGE if scoped else BODY_DAMAGE)
 	var far: float = clampf((distance - FALLOFF_START) / (FALLOFF_END - FALLOFF_START), 0.0, 1.0)
-	return roundi((HEAD_DAMAGE if head else BODY_DAMAGE) * (1.0 - far * (1.0 - FALLOFF_MIN)))
-
-
-## 1回の射撃の威力。bullets はその射撃で使った弾の数。頭以外には上限がある。
-static func shot_damage(head: bool, distance: float, bullets: int) -> int:
-	var amount: int = bullet_damage(head, distance) * bullets
-	return amount if head else mini(BODY_SHOT_MAX, amount)
+	return roundi(full * (1.0 - far * (1.0 - FALLOFF_MIN)))

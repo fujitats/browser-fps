@@ -20,15 +20,19 @@ import { HurtFrom } from '../js/view/hurtfrom.js';
 import { becameReady, blinkAbility, scanAbility } from '../js/view/ability.js';
 
 /**
- * 頭以外に当たった1回の射撃で減る体力の上限。Godot 版だけの決まりで、godot/core/rules.gd の BODY_SHOT_MAX と同じ値にする。
- * js/ は変えず、記録を作る間だけ射撃の威力をこの値で止める。ほかの動きは、今までどおり JS 版と突き合わせられる。
+ * スコープの一発が頭以外に当たったときの、弾1発の威力。Godot 版だけの決まりで、godot/core/rules.gd の SCOPED_BODY_DAMAGE と同じ値にする。
+ * js/ は変えず、記録を作る間のスコープの一発だけ、頭以外の威力を差し替える。ほかの動きは、今までどおり JS 版と突き合わせられる。
  */
-const BODY_SHOT_MAX = 50;
+const SCOPED_BODY_DAMAGE = 5;
+function scopedBodyDamage(distance) {
+  const far = Math.max(0, Math.min(1, (distance - RULES.falloffStart) / (RULES.falloffEnd - RULES.falloffStart)));
+  return Math.round(SCOPED_BODY_DAMAGE * (1 - far * (1 - RULES.falloffMin)));
+}
 const { range: _, ...GODOT_SCAN } = SCAN; // Godot 版のサーチに、届く距離の数値はない
 class GodotWorld extends World {
   fire(id, shot) {
-    this.firing = true;
-    try { return super.fire(id, shot); } finally { this.firing = false; }
+    this.scoping = shot.scoped;
+    try { return super.fire(id, shot); } finally { this.scoping = false; }
   }
   /** サーチも Godot 版だけの決まりで、距離に限りがない。使えたときの結果だけを、生きている相手全員に差し替える。 */
   scanFrom(id, pose) {
@@ -41,7 +45,11 @@ class GodotWorld extends World {
     this.events.splice(from, Infinity, result, ...found.filter((p) => !p.bot).map((p) => ({ type: 'scanned', only: p.id })));
   }
   damage(shooter, victim, head, amount) {
-    super.damage(shooter, victim, head, this.firing && !head ? Math.min(BODY_SHOT_MAX, amount) : amount);
+    if (this.scoping && !head) {
+      const { from, to, bullets } = this.events.at(-1); // 威力を決める直前に、この射撃の知らせが積まれている
+      amount = scopedBodyDamage(Math.hypot(...to.map((v, i) => v - from[i]))) * bullets;
+    }
+    super.damage(shooter, victim, head, amount);
   }
   /** 復活でサーチの待ち時間が消え、本人に残り0秒を知らせる。これも Godot 版だけの決まり。 */
   spawn(player) {
@@ -132,7 +140,7 @@ const targets = Array.from({ length: 300 }, () => {
   const hit = rayPlayer(from, dir, p);
   return { p, from, dir, dist: num(hit.dist), head: hit.head };
 });
-const damage = [0, 5, 15, 15.1, 20, 27.5, 33, 39.9, 40, 60, 100].map((d) => [d, bulletDamage(false, d), bulletDamage(true, d)]);
+const damage = [0, 5, 15, 15.1, 20, 27.5, 33, 39.9, 40, 60, 100].map((d) => [d, bulletDamage(false, d), bulletDamage(true, d), scopedBodyDamage(d)]);
 
 const actions = [], weaponRandom = seeded(3);
 for (const burst of [1, 4]) {
@@ -489,7 +497,7 @@ const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 
 }
 
 const golden = {
-  rules: RULES, bodyShotMax: BODY_SHOT_MAX, body: BODY, scan: GODOT_SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
+  rules: RULES, scopedBodyDamage: SCOPED_BODY_DAMAGE, body: BODY, scan: GODOT_SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
   boxes: BOXES.map((b) => [...b.min, ...b.max, b.color]),
   movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, version: VERSION, guestMessages, codes, hostMessages: hostMessages(), killLog: await killLog(), hurtFrom: hurtFrom(), abilities, paths, interpolation, guard, guardEdges, recipes: recipeBook, mixing, hearing, footings, matches,
 };

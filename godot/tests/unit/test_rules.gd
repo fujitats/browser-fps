@@ -12,7 +12,7 @@ func test_数値が同じ() -> void:
 		wanted[key.to_snake_case().to_upper()] = golden("body")[key]
 	for key: String in golden("scan"): # 届く距離は記録に入っていない。Godot 版のサーチに距離の限りはない
 		wanted["SCAN_" + key.to_snake_case().to_upper()] = golden("scan")[key]
-	wanted["BODY_SHOT_MAX"] = golden("bodyShotMax") # Godot 版だけの数値
+	wanted["SCOPED_BODY_DAMAGE"] = golden("scopedBodyDamage") # Godot 版だけの数値
 	for key: String in wanted:
 		assert_eq(float(constants.get(key, NAN)), float(wanted[key]), key)
 	assert_eq(constants.size(), wanted.size(), "数値の数")
@@ -39,19 +39,19 @@ func test_マップが同じ() -> void:
 
 func test_距離で威力が下がる() -> void:
 	for row: Array in golden("damage"):
-		assert_eq(Rules.bullet_damage(false, row[0]), int(row[1]), "胴 %s m" % row[0])
-		assert_eq(Rules.bullet_damage(true, row[0]), int(row[2]), "頭 %s m" % row[0])
+		assert_eq(Rules.bullet_damage(false, row[0], false), int(row[1]), "胴 %s m" % row[0])
+		assert_eq(Rules.bullet_damage(true, row[0], false), int(row[2]), "頭 %s m" % row[0])
+		assert_eq(Rules.bullet_damage(false, row[0], true), int(row[3]), "スコープで胴 %s m" % row[0])
+		assert_eq(Rules.bullet_damage(true, row[0], true), int(row[2]), "スコープでも頭は同じ %s m" % row[0])
 
 
-## どの距離・弾の数でも、頭以外では満タンの相手が倒れず、2回当てれば倒せる威力は出せる。頭は弾の数だけ増える。
-func test_頭以外は一撃にならず_頭は今までどおり() -> void:
-	for row: Array in golden("damage"):
-		for bullets: int in range(1, Rules.MAGAZINE + 1):
-			var label: String = "%s m で %d 発" % [row[0], bullets]
-			assert_eq(Rules.shot_damage(false, row[0], bullets), mini(50, int(row[1]) * bullets), "胴 " + label)
-			assert_eq(Rules.shot_damage(true, row[0], bullets), int(row[2]) * bullets, "頭 " + label)
-	assert_lt(Rules.BODY_SHOT_MAX, Rules.MAX_HP, "一撃にならない")
-	assert_gte(Rules.BODY_SHOT_MAX * 2, Rules.MAX_HP, "2回で倒せる")
+## 記録を作り直すと一緒に変わってしまわないよう、決めた威力を数で確かめる。
+func test_威力の値() -> void:
+	for row: Array in [[0.0, 25, 5, 50], [15.0, 25, 5, 50], [27.5, 18, 4, 35], [40.0, 10, 2, 20], [100.0, 10, 2, 20]]:
+		for scoped: bool in [false, true]:
+			assert_eq(Rules.bullet_damage(false, row[0], scoped), row[2 if scoped else 1], "頭以外 %s m、スコープ %s" % [row[0], scoped])
+			assert_eq(Rules.bullet_damage(true, row[0], scoped), row[3], "頭 %s m、スコープ %s" % [row[0], scoped])
+	assert_lt(Rules.SCOPED_BODY_DAMAGE * Rules.MAGAZINE, Rules.MAX_HP, "全弾でも、頭以外は一撃にならない")
 
 
 func test_武器() -> void:
