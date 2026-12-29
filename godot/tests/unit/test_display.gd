@@ -89,11 +89,11 @@ func test_初めは16対9で上下75度に当たる視野と_自動() -> void:
 
 
 func test_視野角は両方の画面に映り_次に開いても残る() -> void:
-	_main.menu._fov_bars[0].value = 110.0
-	assert_eq(_main.menu._fov_bars[1].value, 110.0)
-	assert_eq(_main.menu._fov_numbers[1].text, "110°")
-	assert_almost_eq(_settle(), 110.0, 0.01, "タイトルの背景も変わる")
-	assert_eq(_open().arena.fov, 110.0)
+	_main.menu._fov_bars[0].value = 120.0
+	assert_eq(_main.menu._fov_bars[1].value, 120.0)
+	assert_eq(_main.menu._fov_numbers[1].text, "120°")
+	assert_almost_eq(_settle(), 120.0, 0.01, "タイトルの背景も変わる")
+	assert_eq(_open().arena.fov, 120.0)
 
 
 func test_視野角を保存する前の設定でも_初めの視野で開く() -> void:
@@ -116,7 +116,7 @@ func test_画面の縦横比が変わっても_横の角度は同じ() -> void:
 
 
 func test_前に保存した上下の角度は_横の角度に読み替える() -> void:
-	for pair: Array in [[75, 107.5], [60, 91.5], [50, 80.0], [90, 110.0], [110, 110.0], ["abc", 107.5], [200, 107.5]]:
+	for pair: Array in [[75, 107.5], [60, 91.5], [50, 80.0], [85, 117.0], [90, 120.0], [110, 120.0], ["abc", 107.5], [200, 107.5]]:
 		var file: ConfigFile = ConfigFile.new()
 		file.set_value("display", "fov", pair[0])
 		file.save(Settings.PATH)
@@ -140,7 +140,7 @@ func test_最大FPSは両方の画面に映り_次に開いても残る() -> voi
 
 
 func test_壊れた値は初めに戻る() -> void:
-	for bad: Variant in ["abc", 0, 79, 111, NAN, null, true]:
+	for bad: Variant in ["abc", 0, 79, 121, NAN, null, true]:
 		assert_eq(Settings._fov(bad), Settings.DEFAULT_FOV, str(bad))
 	for bad: Variant in ["60", 1, -30, 61, 60.5, null, true]:
 		assert_eq(Settings._max_fps(bad), Settings.AUTO_FPS, str(bad))
@@ -154,7 +154,7 @@ func _vertical(across: float) -> float:
 func test_スコープとブリンクは_設定した視野に対する倍率で効く() -> void:
 	var play: Play = _play()
 	var ratio: float = ArenaView.scope_sensitivity()
-	for fov: float in [107.5, 80.0, 90.0, 110.0]:
+	for fov: float in [107.5, 80.0, 90.0, 110.0, 120.0]:
 		_main.menu._fov_bars[1].value = fov
 		play.controls.scoping = false
 		play.body.blink_left = 0.0
@@ -167,7 +167,7 @@ func test_スコープとブリンクは_設定した視野に対する倍率で
 		play.body.blink_left = 0.1
 		var blink: float = _settle()
 		assert_gt(blink, fov)
-		assert_lt(blink, 125.0, "いちばん広い視野でも、広がりすぎない")
+		assert_lt(blink, 135.0, "いちばん広い視野でも、広がりすぎない")
 		if fov == Settings.DEFAULT_FOV:
 			assert_almost_eq(_vertical(scoped), 25.0, 0.01, "初めの視野では、上下の角度が今までと同じ")
 			assert_almost_eq(_vertical(blink), 87.0, 0.02, "初めの視野では、上下の角度が今までと同じ")

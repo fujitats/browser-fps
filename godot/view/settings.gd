@@ -9,7 +9,7 @@ const DEFAULT_VOLUME: int = 80
 const DISPLAY_SECTION: String = "display"
 ## 横の視野の角度(度)。初めの値は、16:9 の画面で上下75度に当たる
 const MIN_FOV: float = 80.0
-const MAX_FOV: float = 110.0
+const MAX_FOV: float = 120.0
 const DEFAULT_FOV: float = 107.5
 const FOV_STEP: float = 0.5
 ## 最大FPS の選択肢。0 は自動で、ディスプレイの速さまで出す
