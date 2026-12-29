@@ -4,15 +4,12 @@
 
 | 版 | 公開先 | 遊べるもの |
 | --- | --- | --- |
-| Godot 版（入り口） | https://fujitats.github.io/browser-fps/ | 1人用のボット戦 |
+| Godot 版（入り口） | https://fujitats.github.io/browser-fps/ | 1人用のボット戦とオンライン対戦 |
 | JS 版 | https://fujitats.github.io/browser-fps/js/ | 1人用のボット戦とオンライン対戦 |
 
-いま [Godot](https://godotengine.org/) 版への移し替えを進めています。操作とルールは同じですが、次のものは、まだ JS 版だけにあります。
+いま [Godot](https://godotengine.org/) 版への移し替えを進めています。操作とルールは同じで、Godot 版と JS 版の人が同じ部屋で対戦できます。音量の設定と、相手の足音・ジャンプ・着地・銃声が鳴った場所から聞こえる効果音は、まだ JS 版だけにあります。
 
-- オンライン対戦
-- 音量の設定と、相手の足音・ジャンプ・着地・銃声が鳴った場所から聞こえる効果音
-
-前の Godot 版のアドレス（`/browser-fps/godot/`）は入り口へ、前の招待URL（`/browser-fps/?room=…`）は JS 版へ転送します。
+前の Godot 版のアドレス（`/browser-fps/godot/`）は、招待コードも引き継いで入り口へ転送します。
 
 ## 遊び方
 
@@ -76,10 +73,10 @@ Ctrl + W は、ブラウザのタブを閉じる操作と重なります。**前
 
 ### オンライン対戦
 
-オンライン対戦は [JS 版](https://fujitats.github.io/browser-fps/js/) で遊びます。
-
 1. 1人が「部屋を作る」を押し、出てきた招待URLか6文字の招待コードを相手に送ります。
 2. 相手は招待URLを開くか、招待コードを入れて「部屋に入る」を押します。
+
+招待URLは、部屋を作った人と同じ版（JS 版か Godot 版）を開きます。招待コードは、どちらの版でも使えます。入り口が JS 版だったころの招待URL（`/browser-fps/?room=…`）は Godot 版で開き、そのまま同じ部屋に入れます。
 
 部屋は、作った人（ホスト）のブラウザの中で動いています。ホストが退出すると対戦は終わります。
 
@@ -110,7 +107,9 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 | 場所 | 役割 |
 | --- | --- |
 | `godot/core/` | ルール、マップ、動き方、当たり判定、ボットとその道案内(表示を知らない) |
-| `godot/game/` | 1試合の進行と、操作・表示・音のつなぎ |
+| `godot/game/` | 1試合の進行(1人用・部屋の親・参加者)と、操作・表示・音のつなぎ |
+| `godot/net/` | 送り合う知らせの形と、通信の口 |
+| `godot/web/` | 書き出したページで動く JavaScript(JS 版の `js/net/peer.js` とのつなぎと、裏のタブで試合を止めない時計) |
 | `godot/view/` | 3D表示、画面の文字、効果音、設定の保存 |
 | `godot/tests/` | 自動テスト([GUT](https://github.com/bitwes/Gut) 9.7.1) |
 | `tools/golden.mjs` | JS 版を動かして、テストが突き合わせる正解の記録を作る |
@@ -120,6 +119,8 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 - GDScript の変数・引数・戻り値には、すべて型を書きます。書き忘れるとスクリプトが読み込まれず、テストが失敗します(`project.godot` の `untyped_declaration`)。
 - 計算には `float`(64ビット)を使います。`Vector3` は32ビットで JS 版と結果がずれるので、表示だけで使います。
 - JS 版の数値と動きを正とします。`js/core/` を変えたら `godot/core/` も合わせます。`js/view/hud.js` の倒した記録(文・行数・残る秒数)、`js/view/hurtfrom.js` の撃たれた向き、`js/view/ability.js` の能力のアイコンの状態も同じです。食い違うと GitHub Actions のテストが失敗します。
+- オンラインの知らせの形(`godot/net/wire.gd`)は、JS 版の `js/core/protocol.js` と `js/session.js` に合わせます。通信の形か地形を変えて JS 版の `VERSION` が変わったら、`Wire.VERSION` も同じ値にします。
+- 接続の部品は `js/net/peer.js` の1つだけです。`tools/ci/build-site.sh` が Godot 版の隣にも置くので、オンライン対戦を試すときは、このスクリプトで作った `_site/` を配信します。Godot のエディターから動かすと、1人用だけ遊べます。
 
 ### テスト
 
@@ -173,7 +174,7 @@ main に入ると、GitHub Actions(`.github/workflows/pages.yml`)がテストと
 - [Three.js](https://threejs.org/) 0.188.0（MIT ライセンス）
 - [PeerJS](https://peerjs.com/) 1.5.5（MIT ライセンス）
 
-Godot 版:
+Godot 版(オンライン対戦には、上の PeerJS も使います):
 
 - [Godot Engine](https://godotengine.org/) 4.7.2(MIT ライセンス)
 - [M PLUS 1p](https://fonts.google.com/specimen/M+PLUS+1p)(SIL Open Font License 1.1)。Web では PC のフォントを使えないので、日本語の文字を同梱しています。

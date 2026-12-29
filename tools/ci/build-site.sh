@@ -12,14 +12,13 @@ mkdir -p _site/js _site/godot godot/build/web
 "$godot" --headless --path godot --export-release Web build/web/index.html
 cp -r godot/build/web/. _site/
 cp godot/licenses.txt _site/
+cp godot/web/*.js js/net/peer.js _site/ # 接続の部品は JS 版と同じものを使う
 cp -r index.html style.css js _site/js/
 cp tools/ci/moved.html _site/godot/index.html
 
-for file in index.html index.js index.wasm index.pck licenses.txt; do
+for file in index.html index.js index.wasm index.pck licenses.txt net.js peer.js background.js; do
   [ -s "_site/$file" ] || fail "Godot 版の $file がありません。上の書き出しのエラーを見てください。"
 done
-# 入り口が JS 版だったころに配られた招待URL(/?room=…)は、オンライン対戦のある JS 版へ送る
-grep -qF "location.replace('js/' + location.search" _site/index.html || fail "入り口に招待URLの転送がありません。export_presets.cfg の html/head_include を見てください。"
 # GitHub Pages は COOP/COEP のヘッダーを付けられないので、スレッドを使う書き出しだと起動しない
 grep -q 'GODOT_THREADS_ENABLED = false' _site/index.html || fail "スレッドを使う書き出しになっています。export_presets.cfg の variant/thread_support を false にしてください。"
 # 書き出した中身だけで起動し、タイトル画面が動くか(画面は開かない)

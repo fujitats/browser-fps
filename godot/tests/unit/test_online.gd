@@ -1,0 +1,383 @@
+extends GutTest
+## 部屋を作る・入る・同期・退出を、通信を偽物に差し替えて確かめる。本物の接続(ブラウザ)は使わない。
+
+const DT: float = 1.0 / 60.0
+## 本人の番号しかない、試合のようす
+const ONLY_ID: Dictionary = {"time": 99, "players": [{"id": 2}]}
+
+var _rooms: Dictionary
+var _time: float
+
+
+## 部屋にいる1人。試合への参加と、その画面。
+class Seat extends RefCounted:
+	var network: FakeNetwork
+	var session: Session
+	var play: Play = null
+	var failure: String = ""
+	var reason: String = ""
+	var status: String = ""
+	var events: Array[GameEvent] = []
+
+	func _init(p_session: Session, p_network: FakeNetwork) -> void:
+		session = p_session
+		network = p_network
+		session.entered.connect(_enter)
+		session.failed.connect(_note.bind("failure"))
+		session.ended.connect(_note.bind("reason"))
+		session.status_changed.connect(_note.bind("status"))
+		session.event_happened.connect(events.append)
+		session.open()
+
+	func _note(text: String, where: StringName) -> void:
+		set(where, text)
+
+	func _enter() -> void:
+		play = Play.new(session)
+
+	func step(time: float) -> void:
+		if play != null:
+			play.tick(DT, time)
+		else:
+			session.wait(DT)
+
+	func kinds(kind: GameEvent.Kind) -> Array[GameEvent]:
+		return events.filter(func(e: GameEvent) -> bool: return e.kind == kind)
+
+
+func after_each() -> void:
+	_forget_rooms()
+
+
+func _forget_rooms() -> void:
+	for network: FakeNetwork in _rooms.values():
+		network._links.clear() # 互いに持ち合っているので、放すと消える
+	_rooms.clear()
+
+
+func before_each() -> void:
+	_forget_rooms()
+	_rooms = {}
+	_time = 0.0
+
+
+func _host(bots: int = 0) -> Seat:
+	var network: FakeNetwork = FakeNetwork.new(_rooms)
+	return Seat.new(HostSession.new("親", bots, network, SeededRandom.new(1)), network)
+
+
+func _guest(name: String = "参加者", code: String = FakeNetwork.CODE) -> Seat:
+	var network: FakeNetwork = FakeNetwork.new(_rooms)
+	return Seat.new(GuestSession.new(name, code, network), network)
+
+
+func _run(seats: Array[Seat], frames: int) -> void:
+	for i: int in frames:
+		_time += DT
+		for seat: Seat in seats:
+			seat.step(_time)
+
+
+## 部屋を作り、1人が入ったところまで。
+func _pair() -> Array[Seat]:
+	var host: Seat = _host()
+	_run([host], 2)
+	var seats: Array[Seat] = [host, _guest()]
+	_run(seats, 10)
+	return seats
+
+
+func _names(seat: Seat) -> Array:
+	return seat.play.buffer.latest().players.map(func(p: Snapshot.PlayerView) -> String: return p.name)
+
+
+## who を x の側に立たせ、向かいの相手の胴を狙わせる。
+func _face(who: Seat, x: float) -> void:
+	who.play.body = PlayerBody.at(x, 0.0, -18.0)
+	who.play.yaw = -PI / 2.0 if x < 0.0 else PI / 2.0
+	who.play.pitch = atan2(-0.7, 10.0)
+
+
+func test_部屋に入ると_お互いが見える() -> void:
+	var seats: Array[Seat] = _pair()
+	assert_eq(seats[0].session.code, FakeNetwork.CODE)
+	assert_ne(seats[0].session.my_id, seats[1].session.my_id)
+	for seat: Seat in seats:
+		assert_eq(_names(seat), ["親", "参加者"])
+	assert_eq(seats[0].play.kill_log.texts(), PackedStringArray(["参加者 が参加しました"]))
+	assert_true(seats[1].play.alive)
+
+
+func test_動きが相手の画面に届く() -> void:
+	var seats: Array[Seat] = _pair()
+	for pair: Array in [[seats[0], seats[1]], [seats[1], seats[0]]]:
+		pair[0].play.controls.forward = true
+		_run(seats, 30)
+		pair[0].play.controls.forward = false
+		_run(seats, 10)
+		var shown: Snapshot.PlayerView = pair[1].play.buffer.latest().find(pair[0].session.my_id)
+		assert_almost_eq(shown.x, pair[0].play.body.x, 0.01)
+		assert_almost_eq(shown.z, pair[0].play.body.z, 0.01)
+
+
+func test_撃つ_倒す_復活するが_両方の画面で同じ() -> void:
+	var seats: Array[Seat] = _pair()
+	for attack: Array in [[seats[1], seats[0]], [seats[0], seats[1]]]:
+		var shooter: Seat = attack[0]
+		var victim: Seat = attack[1]
+		_face(shooter, -5.0)
+		_face(victim, 5.0)
+		_run(seats, 30) # 過去の位置に戻して判定するので、置いた場所が映るまで待つ
+		shooter.play.controls.scoping = true
+		shooter.play.controls.firing = true
+		_run(seats, 5)
+		shooter.play.controls.scoping = false
+		assert_false(victim.play.alive)
+		for seat: Seat in seats:
+			var kill: GameEvent = seat.kinds(GameEvent.Kind.KILL)[-1]
+			assert_eq([kill.by, kill.target], [shooter.session.my_id, victim.session.my_id])
+			assert_eq(seat.play.buffer.latest().find(shooter.session.my_id).kills, 1)
+		var hit: GameEvent = victim.kinds(GameEvent.Kind.HIT)[-1]
+		assert_almost_eq(hit.from[0], -5.0, 0.01, "撃たれた向きを出すための、撃った人の位置")
+		_run(seats, 190)
+		assert_true(victim.play.alive)
+		assert_true(victim.play.guarded)
+		victim.play.click()
+		_run(seats, 5)
+		assert_false(victim.play.guarded, "クリックで無敵が終わる")
+
+
+func test_サーチの結果は使った人だけに届く() -> void:
+	var seats: Array[Seat] = _pair()
+	_face(seats[0], 5.0)
+	_face(seats[1], -5.0)
+	_run(seats, 5)
+	seats[1].play.scan()
+	_run(seats, 5)
+	assert_eq(seats[1].kinds(GameEvent.Kind.SCAN).size(), 1)
+	assert_eq(seats[1].play.shown_marks().size(), 1)
+	assert_eq(seats[0].kinds(GameEvent.Kind.SCAN).size(), 0)
+	assert_eq(seats[1].kinds(GameEvent.Kind.SCANNED).size(), 0)
+	assert_eq(seats[0].kinds(GameEvent.Kind.SCANNED).size(), 1)
+
+
+func test_自分が受けたダメージは_混んでいても捨てさせない() -> void:
+	var seats: Array[Seat] = _pair()
+	var world: GameWorld = seats[0].session._world
+	world._damage(world.players[1], world.players[2], false, 25)
+	_run(seats, 1)
+	assert_true(seats[0].network.sent_to(1, "snapshot")[-1][2])
+	_run(seats, 3)
+	assert_false(seats[0].network.sent_to(1, "snapshot")[-1][2])
+
+
+func test_参加者が抜けると_いなくなる() -> void:
+	var seats: Array[Seat] = _pair()
+	seats[1].session.leave()
+	_run([seats[0]], 5)
+	assert_eq(_names(seats[0]), ["親"])
+	assert_eq(seats[0].play.kill_log.texts()[-1], "参加者 との接続が切れました(退出)")
+
+
+func test_親が退出すると_参加者に知らせて終わる() -> void:
+	var seats: Array[Seat] = _pair()
+	seats[0].session.leave()
+	_run([seats[1]], 3)
+	assert_eq(seats[1].reason, "部屋を作った人が退出しました。")
+
+
+func test_親の返事が途絶えると_知らせてから終わる() -> void:
+	var seats: Array[Seat] = _pair()
+	_run([seats[1]], 130)
+	assert_eq(seats[1].status, "通信が不安定です…")
+	_run(seats, 5)
+	assert_eq(seats[1].status, "", "戻れば消える")
+	_run([seats[1]], 500)
+	assert_eq(seats[1].reason, "部屋を作った人からの応答がなくなりました。")
+
+
+func test_参加者の返事が途絶えると_外す() -> void:
+	var seats: Array[Seat] = _pair()
+	_run([seats[0]], 470)
+	assert_eq(_names(seats[0]).size(), 2)
+	_run([seats[0]], 20)
+	assert_eq(_names(seats[0]), ["親"])
+
+
+func test_満員なら断る() -> void:
+	var seats: Array[Seat] = [_host(2)] # ボットは人数に数えない
+	_run(seats, 2)
+	for i: int in Rules.MAX_HUMANS:
+		seats.append(_guest("参加者%d" % (i + 1)))
+	_run(seats, 10)
+	var last: Seat = seats.pop_back()
+	assert_eq(last.failure, "この部屋は満員です(最大6人)。")
+	assert_true(seats.all(func(s: Seat) -> bool: return s.play != null))
+	assert_eq(_names(seats[0]).size(), Rules.MAX_HUMANS + 2)
+
+
+func test_版が違えば断る() -> void:
+	var host: Seat = _host()
+	_run([host], 2)
+	var network: FakeNetwork = FakeNetwork.new(_rooms)
+	watch_signals(network)
+	network.join(FakeNetwork.CODE)
+	network.send(1, {"type": "hello", "version": "古い版", "name": "参加者"})
+	_run([host], 2)
+	network.poll()
+	assert_signal_emitted_with_parameters(network, "received", [1, Wire.WRONG_VERSION])
+	assert_eq(_names(host), ["親"])
+
+
+func test_返事がなければ_入るのをやめる() -> void:
+	_run([_host()], 2)
+	var guest: Seat = _guest()
+	_run([guest], 590)
+	assert_eq(guest.failure, "")
+	_run([guest], 20)
+	assert_eq(guest.failure, "部屋から応答がありません。もう一度やり直してください。")
+
+
+## 本人のいる正しい返事が来るまで入らない。壊れた返事だけなら、理由を出してやめる。
+func test_壊れた入室の返事では入らない() -> void:
+	var host: FakeNetwork = FakeNetwork.new(_rooms)
+	host.host(Wire.BYE)
+	var guest: Seat = _guest()
+	_run([guest], 2)
+	var good: Dictionary = _snapshot_with([1, 2])
+	for bad: Dictionary in [{}, {"id": 2}, {"id": 2, "snapshot": {"time": 0, "players": []}}, {"id": 2, "snapshot": _snapshot_with([1])},
+			{"id": 2, "snapshot": ONLY_ID}, {"id": 2, "snapshot": _with_id(2.5)},
+			{"id": 0, "snapshot": good}, {"id": -2, "snapshot": good}, {"id": 1.5, "snapshot": good}, {"id": "2", "snapshot": good}, {"id": 2, "snapshot": "x"}]:
+		host.send(1, {"type": "welcome"}.merged(bad))
+		_run([guest], 1)
+		assert_null(guest.play, JSON.stringify(bad))
+	host.send(1, {"type": "welcome", "id": 2, "snapshot": good})
+	_run([guest], 1)
+	assert_not_null(guest.play, "正しい返事が来れば入る")
+	var other: Seat = _guest()
+	for i: int in 610:
+		host.send(2, {"type": "welcome", "id": 2, "snapshot": {"time": 0, "players": []}})
+		_run([other], 1)
+	assert_eq(other.failure, "部屋から応答がありません。もう一度やり直してください。")
+
+
+## 入った後に壊れた知らせだけが届き続けても、画面が止まったままにならない。
+func test_正しい試合のようすが途絶えると_ほかの知らせが届いていても終わる() -> void:
+	for bad: Dictionary in [{"type": "new"}, {}, {"type": "event", "event": {"type": "new"}}, {"type": "snapshot"},
+			{"type": "snapshot", "snapshot": {"time": 99, "players": []}, "events": []}, {"type": "snapshot", "snapshot": _snapshot_with([1]), "events": []},
+			{"type": "snapshot", "snapshot": ONLY_ID, "events": []}, {"type": "snapshot", "snapshot": _with_id(2.5), "events": []},
+			{"type": "snapshot", "snapshot": _snapshot_with([1, 2])}, {"type": "snapshot", "snapshot": _snapshot_with([1, 2]), "events": null}]:
+		before_each()
+		var seats: Array[Seat] = _pair()
+		var guest: Seat = seats[1]
+		var latest: Snapshot = guest.play.buffer.latest()
+		_send_only(seats[0].network, guest, bad, 130)
+		assert_eq(guest.play.buffer.latest(), latest, "最後の正しいようすを残す")
+		assert_eq(guest.status, "通信が不安定です…", JSON.stringify(bad))
+		_run(seats, 5)
+		assert_eq(guest.status, "", "正しい更新が戻れば消える")
+		assert_eq(guest.reason, "")
+		_send_only(seats[0].network, guest, bad, 490)
+		assert_eq(guest.reason, "部屋を作った人からの応答がなくなりました。")
+
+
+func _send_only(host: FakeNetwork, guest: Seat, message: Dictionary, frames: int) -> void:
+	for i: int in frames:
+		host.send(1, message)
+		_run([guest], 1)
+
+
+## 本人の行の番号だけを id に替えた、ほかは正しいもの。
+func _with_id(id: float) -> Dictionary:
+	var snapshot: Dictionary = _snapshot_with([1, 2])
+	snapshot.players[1].id = id
+	return snapshot
+
+
+func _snapshot_with(ids: Array[int]) -> Dictionary:
+	var world: GameWorld = GameWorld.new(SeededRandom.new(1))
+	for i: int in ids.max():
+		world.add("人%d" % (i + 1))
+	for id: int in world.players.keys():
+		if id not in ids:
+			world.remove(id)
+	return Wire.from_snapshot(world.snapshot())
+
+
+func test_名乗る前の操作と_壊れた知らせは無視する() -> void:
+	var host: Seat = _host()
+	_run([host], 2)
+	var network: FakeNetwork = FakeNetwork.new(_rooms)
+	network.join(FakeNetwork.CODE)
+	network.send(1, Wire.with_life("reload", 1))
+	network.send(1, {"type": "state", "x": "こわれた"})
+	_run([host], 3)
+	assert_eq(_names(host), ["親"])
+	assert_eq(host.network.sent_to(1, "snapshot").size(), 0, "名乗っていない人には配らない")
+
+
+# ---- 画面 ----
+
+func _main() -> Main:
+	var main: Main = (load("res://main.tscn") as PackedScene).instantiate()
+	main.make_network = func() -> Network: return FakeNetwork.new(_rooms)
+	add_child_autofree(main)
+	main.set_physics_process(false) # 時間はテストが進める
+	return main
+
+
+func test_部屋を作ると_招待の画面が出る() -> void:
+	var main: Main = _main()
+	main.menu._with_bots.button_pressed = true
+	main.create_room()
+	assert_eq(main.menu._status.text, "部屋を作っています…")
+	assert_true(main.menu._create.disabled)
+	await wait_process_frames(4)
+	main._physics_process(DT)
+	assert_true(main.paused, "まず招待URLを見せる")
+	assert_true(main.menu._invite.visible)
+	assert_eq(main.menu._invite_code.text, "招待コード ABC234")
+	assert_eq(main.hud._room.text, "招待コード ABC234")
+	main._physics_process(DT)
+	assert_eq(main.play.buffer.latest().players.size(), 1 + Rules.ROOM_BOTS)
+	main.leave()
+	main.start()
+	await wait_process_frames(4)
+	assert_false(main.menu._invite.visible, "1人遊びでは出さない")
+	assert_eq(main.hud._room.text, "")
+	main.leave()
+
+
+func test_招待コードで入り_親が退出するとタイトルに戻る() -> void:
+	var host: Seat = _host()
+	_run([host], 2)
+	var main: Main = _main()
+	main.menu.code = "abc234"
+	main.join_room()
+	await wait_process_frames(4)
+	for i: int in 5:
+		main._physics_process(DT)
+		_run([host], 1)
+	assert_false(main.paused)
+	assert_false(main.menu.visible)
+	main._process(DT)
+	assert_eq(main.arena._avatars.size(), 1)
+	host.session.leave()
+	main._physics_process(DT)
+	assert_null(main.play)
+	assert_true(main.menu.visible)
+	assert_eq(main.menu._status.text, "部屋を作った人が退出しました。")
+
+
+func test_入れないときは理由を出し_やり直せる() -> void:
+	var main: Main = _main()
+	main.menu.code = "ABC"
+	main.join_room()
+	assert_eq(main.menu._status.text, "招待コードは6文字です。")
+	main.menu.code = "ZZZZZZ"
+	main.join_room()
+	await wait_process_frames(4)
+	main._physics_process(DT)
+	assert_eq(main.menu._status.text, "部屋が見つかりません。")
+	assert_false(main.menu._join.disabled)
+	assert_null(main.play)

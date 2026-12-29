@@ -37,6 +37,17 @@ func add(name: String, bot: bool = false) -> Fighter:
 	return player
 
 
+func remove(id: int) -> void:
+	players.erase(id)
+
+
+func human_count() -> int:
+	var count: int = 0
+	for p: Fighter in players.values():
+		count += int(not p.bot)
+	return count
+
+
 func _free_color(id: int) -> int:
 	for color: int in COLORS:
 		var used: bool = false

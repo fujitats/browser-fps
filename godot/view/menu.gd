@@ -3,6 +3,9 @@ extends Control
 ## タイトルと一時停止の画面。どちらも、暗くした背景の中央に1枚の板を出す。
 
 signal start_pressed
+signal create_pressed
+signal join_pressed
+signal copy_pressed
 signal resume_pressed
 signal leave_pressed
 signal reticle_pressed
@@ -17,8 +20,10 @@ Ctrl + W はブラウザのタブを閉じる操作と重なります。前に�
 階段から屋上に上がれます。低い通路は、しゃがむかスライディングで通れます。
 撃ち続けると弾が散り、照準の輪や十字が広がります。止めると戻り、しゃがむと散りにくくなります。
 復活した直後は5秒間無敵です。左右どちらかのクリックをすると、その時点で終わります。
-パソコンのキーボードとマウスで遊びます。
-オンライン対戦は、まだ JS 版だけです(アドレスの末尾に js/ を付けると開きます)。"""
+パソコンのキーボードとマウスで遊びます。"""
+const COPY: String = "招待URLをコピー"
+## 板の高さの上限。窓の高さに対する割合
+const PANEL_HEIGHT: float = 0.96
 const PAUSE_HELP: String = """E: サーチ(壁の向こうの相手の位置を見る)
 Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)
 撃ち続けると弾が散ります。短く区切るか、しゃがんで撃つと当てやすくなります。"""
@@ -27,6 +32,14 @@ var _title: Control
 var _pause: Control
 var _name: LineEdit = LineEdit.new()
 var _start: Button
+var _create: Button
+var _join: Button
+var _with_bots: CheckBox = CheckBox.new()
+var _code: LineEdit = LineEdit.new()
+var _invite: VBoxContainer = VBoxContainer.new()
+var _invite_code: Label = Label.new()
+var _invite_url: LineEdit = LineEdit.new()
+var _copy: Button
 var _status: Label = Label.new()
 var _reticle_buttons: Array[Button] = []
 
@@ -35,6 +48,17 @@ var player_name: String:
 		return _name.text
 	set(value):
 		_name.text = value
+
+var with_bots: bool:
+	get:
+		return _with_bots.button_pressed
+
+## 相手から受け取った招待コード
+var code: String:
+	get:
+		return _code.text
+	set(value):
+		_code.text = value
 
 
 func _init() -> void:
@@ -47,10 +71,11 @@ func _init() -> void:
 	_start = _button("1人で遊ぶ(ボット戦)", start_pressed)
 	var name_label: Label = Label.new()
 	name_label.text = "名前"
-	_title = _panel("ブロックアリーナ", [_row([name_label, _name]), _start, _status, _options(), _help(TITLE_HELP)])
+	_title = _panel("ブロックアリーナ", [_row([name_label, _name]), _start, _online(), _status, _options(), _help(TITLE_HELP)])
 	var note: Label = Label.new()
-	note.text = "対戦は止まりません(ブラウザのタブを裏に回している間は止まります)。"
-	_pause = _panel("一時停止", [note, _button("ゲームに戻る", resume_pressed), _options(), _help(PAUSE_HELP), _button("退出してタイトルへ", leave_pressed)])
+	note.text = "対戦は止まりません。"
+	_fill_invite()
+	_pause = _panel("一時停止", [note, _button("ゲームに戻る", resume_pressed), _invite, _options(), _help(PAUSE_HELP), _button("退出してタイトルへ", leave_pressed)])
 	show_title()
 
 
@@ -68,9 +93,66 @@ func show_pause() -> void:
 
 
 ## 始める準備をしている間は、もう一度押せないようにする。
-func set_busy(busy: bool) -> void:
-	_start.disabled = busy
-	_status.text = "準備しています…" if busy else ""
+func set_busy(busy: bool, message: String = "") -> void:
+	for button: Button in [_start, _create, _join]:
+		button.disabled = busy
+	_status.text = message
+
+
+func show_status(message: String) -> void:
+	_status.text = message
+
+
+## 一時停止の画面に、相手に送るものを出す。code が空なら、1人遊びなので出さない。
+func show_invite(room_code: String, url: String) -> void:
+	_invite.visible = not room_code.is_empty()
+	_invite_code.text = "招待コード " + room_code
+	_invite_url.text = url
+
+
+## コピーできなければ、自分でコピーできるように選んでおく。
+func show_copied(ok: bool) -> void:
+	_copy.text = "コピーしました" if ok else "選択しました。Ctrl+C でコピーしてください"
+	if not ok:
+		_invite_url.grab_focus()
+		_invite_url.select_all()
+	await get_tree().create_timer(2.5).timeout
+	_copy.text = COPY
+
+
+func _online() -> Control:
+	_create = _button("部屋を作る", create_pressed)
+	_join = _button("部屋に入る", join_pressed)
+	_with_bots.text = "部屋にボットも入れる"
+	_with_bots.focus_mode = Control.FOCUS_NONE
+	_code.placeholder_text = "招待コード"
+	_code.max_length = Network.CODE_LENGTH
+	_code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_code.text_changed.connect(_raise_code)
+	_code.text_submitted.connect(func(_text: String) -> void:
+		if not _join.disabled:
+			join_pressed.emit())
+	var heading: Label = Label.new()
+	heading.text = "オンライン対戦"
+	var column: VBoxContainer = VBoxContainer.new()
+	for item: Control in [heading, _row([_create, _with_bots]), _row([_code, _join])]:
+		column.add_child(item)
+	return column
+
+
+## 招待コードは大文字で見せる。
+func _raise_code(text: String) -> void:
+	var caret: int = _code.caret_column
+	_code.text = text.to_upper()
+	_code.caret_column = caret
+
+
+func _fill_invite() -> void:
+	_copy = _button(COPY, copy_pressed)
+	_invite_url.editable = false
+	for item: Control in [_invite_code, _invite_url, _copy]:
+		_invite.add_child(item)
+	_invite.visible = false
 
 
 func show_reticle(cross: bool) -> void:
@@ -129,7 +211,15 @@ func _panel(title: String, items: Array[Control]) -> Control:
 	center.add_child(panel)
 	var column: VBoxContainer = VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
-	panel.add_child(column)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var scroll: ScrollContainer = ScrollContainer.new() # 低い窓でも、全部の項目に届くようにする
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.add_child(column)
+	panel.add_child(scroll)
+	var fit: Callable = func() -> void:
+		scroll.custom_minimum_size.y = minf(column.get_combined_minimum_size().y, shade.size.y * PANEL_HEIGHT - style.get_minimum_size().y)
+	shade.resized.connect(fit)
+	column.minimum_size_changed.connect(fit)
 	var heading: Label = Label.new()
 	heading.text = title
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

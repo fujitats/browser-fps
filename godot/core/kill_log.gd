@@ -1,6 +1,6 @@
 class_name KillLog
 extends RefCounted
-## 左上に出す、誰が誰を倒したかの記録。新しいものを下に足す。JS 版 js/view/hud.js の feed と同じ行が同じ時間だけ残る。
+## 左上に出す、誰が誰を倒したかと、部屋の出入りの記録。新しいものを下に足す。JS 版 js/view/hud.js の feed と同じ行が同じ時間だけ残る。
 
 const MOST_LINES: int = 5
 const SECONDS: float = 6.0
@@ -16,8 +16,12 @@ var _lines: Array[Line] = []
 
 
 func add(by_name: String, target_name: String) -> void:
+	add_text("%s が %s を倒しました" % [by_name, target_name])
+
+
+func add_text(text: String) -> void:
 	var line: Line = Line.new()
-	line.text = "%s が %s を倒しました" % [by_name, target_name]
+	line.text = text
 	line.left = SECONDS
 	_lines.append(line)
 	if _lines.size() > MOST_LINES:
