@@ -161,6 +161,68 @@ func test_倒されると名前が出て復活する() -> void:
 	assert_true(_main.play.hp > 0)
 
 
+## 自分が倒されて復活したところまで進める。
+func _revive() -> void:
+	var world: GameWorld = _main.play.session._world
+	world._damage(world.players[2], world.players[1], false, Rules.MAX_HP)
+	_run(2)
+	assert_false(_main.play.alive)
+	_run(184)
+	assert_true(_main.play.alive)
+	_main._process(DT)
+
+
+func _guard_shown() -> bool:
+	return _main.play.guarded and _main.hud._guard.visible and _main.hud.aim.guarded
+
+
+func test_復活後の無敵は_左右どちらのクリックでも終わる() -> void:
+	assert_false(_guard_shown(), "最初の出現では無敵にならない")
+	for button: MouseButton in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		_button(button) # 押したまま倒される
+		_revive()
+		assert_true(_guard_shown())
+		assert_eq(_main.hud._guard.text, "無敵 5")
+		assert_false(_main.play.controls.firing or _main.play.controls.scoping, "押し続けていたボタンは数えない")
+		_button(button, false)
+		_main.play.weapon.ammo = 1 # 弾が減っていないと、R で装填が始まらない
+		for key: Key in [KEY_W, KEY_SPACE, KEY_E, KEY_R]:
+			_key(key)
+		_run(10)
+		assert_true(_main.play.weapon.reloading)
+		for key: Key in [KEY_W, KEY_SPACE, KEY_E, KEY_R]:
+			_key(key, false)
+		assert_true(_main.play.guarded, "ほかの操作では終わらない")
+		_button(button)
+		_button(button, false)
+		_run(3)
+		_main._process(DT)
+		assert_false(_main.play.guarded or _main.hud._guard.visible or _main.hud.aim.guarded, "ボタン %d で終わる" % button)
+
+
+func test_復活後の無敵は_5秒で終わる() -> void:
+	_revive()
+	_run(280)
+	assert_true(_main.play.guarded)
+	_run(25)
+	_main._process(DT)
+	assert_false(_main.play.guarded or _main.hud._guard.visible)
+
+
+func test_無敵の相手は体が半透明に光り_終わると戻る() -> void:
+	var p: Snapshot.PlayerView = _main.play.buffer.latest().find(2).copy()
+	var avatar: Avatar = Avatar.new(p)
+	add_child_autofree(avatar)
+	assert_eq(avatar._materials.size(), 6, "体のすべての部品")
+	for guard: float in [0.0, 3.0, 0.0]:
+		p.guard = guard
+		avatar.show_state(p.copy()) # 画面は、位置を補った写しを描く
+		for material: StandardMaterial3D in avatar._materials:
+			assert_eq(material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED, guard > 0.0)
+			assert_eq(material.albedo_color.a < 1.0, guard > 0.0)
+			assert_eq(material.emission_enabled, guard > 0.0)
+
+
 ## 左上の記録・スコープの残弾・倒した相手の3行が、低い画面でも重ならず画面に収まるか。
 func test_低い画面でも撃破の表示とスコープの文字が重ならない() -> void:
 	var screen: Control = Control.new()

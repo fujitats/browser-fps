@@ -34,6 +34,84 @@ func test_画面に出す位置の補間() -> void:
 		assert_true(same([p.x, p.y, p.z, p.yaw, p.pitch, p.crouch], row.shown, "%s 秒の表示" % row.time))
 
 
+## 1手ごとの、2人の無敵の残り・撃たれた人の体力と生死。
+func test_復活後の無敵() -> void:
+	for steps: Array in golden("guard"):
+		var world: GameWorld = GameWorld.new(SeededRandom.new(21))
+		var a: Fighter = world.add("a")
+		var b: Fighter = world.add("b")
+		for i: int in steps.size():
+			var step: Array = steps[i]
+			_guard_action(world, a, b, step[0], int(step[1]))
+			assert_true(same([world.guard_left(a), world.guard_left(b), b.hp, int(b.alive)], step.slice(2), "%d 手目の %s" % [i, step[0]]))
+
+
+## いつ倒されても、復活までの残りはちょうど3秒から、無敵の残りはちょうど5秒から始まり、復活から299回目の更新までは防ぎ、300回目では当たる。
+## 時刻は足し算でずれるので、倒す時を1更新ずつずらして試す。
+func test_復活後の無敵は_いつ復活してもちょうど5秒() -> void:
+	for want: Array in golden("guardEdges"):
+		var world: GameWorld = GameWorld.new(SeededRandom.new(22))
+		var a: Fighter = world.add("a")
+		var b: Fighter = world.add("b")
+		_updates(world, int(want[0]))
+		world._damage(a, b, false, Rules.MAX_HP)
+		var got: Array = [want[0], world.snapshot().players[1].respawn_in]
+		while not b.alive:
+			world.update(1.0 / 60.0)
+		got.append(world.guard_left(b))
+		_updates(world, 299)
+		world._damage(a, b, false, 25)
+		got.append(b.hp)
+		_updates(world, 1)
+		world._damage(a, b, false, 25)
+		got.append(b.hp)
+		assert_true(same(got, want, "%d 回目に倒したとき" % int(want[0])))
+		assert_true(same(got, [want[0], Rules.RESPAWN_DELAY, Rules.GUARD_TIME, 100, 75], "%d 回目に倒したときの決まり" % int(want[0])))
+		assert_eq(ceili(got[1]), 3, "復活までの秒数の表示の始まり")
+		assert_eq(ceili(got[2]), 5, "無敵の表示の始まり")
+
+
+func _updates(world: GameWorld, count: int) -> void:
+	for i: int in count:
+		world.update(1.0 / 60.0)
+
+
+func _guard_action(world: GameWorld, a: Fighter, b: Fighter, action: String, value: int) -> void:
+	match action:
+		"wait":
+			for i: int in value:
+				world.update(1.0 / 60.0)
+		"place":
+			world.move(a.id, _facing(-5.0, a.life))
+			world.move(b.id, _facing(5.0, b.life))
+			world.update(1.0 / 60.0)
+		"hit":
+			world.shoot_from(a.id, _facing(-5.0, a.life), world.time, value == 1)
+			if value == 1: # 弾を使い切るので装填する
+				world.reload(a.id, a.life)
+		"click":
+			world.drop_guard(b.id, b.life - value)
+		"shoot":
+			world.shoot_from(b.id, _facing(5.0, b.life - value), world.time, false)
+		"empty":
+			b.weapon.ammo = 0
+		"others":
+			b.weapon.ammo = 1
+			world.move(b.id, _facing(5.0, b.life))
+			world.reload(b.id, b.life)
+			world.scan_from(b.id, _facing(5.0, b.life))
+		_:
+			fail_test("知らない手です: " + action)
+
+
+## 向かい合って、10m先の胴を狙う姿勢。
+func _facing(x: float, life: int) -> Pose:
+	var body: Body = Body.new()
+	body.x = x
+	body.z = -18.0
+	return Pose.of(body, -PI / 2.0 if x < 0.0 else PI / 2.0, atan2(-0.7, 10.0), life)
+
+
 func test_試合まるごと() -> void:
 	for scene: Dictionary in golden("matches"):
 		assert_true(_replay(scene), "種 %d の試合" % int(scene.seed))
@@ -94,7 +172,7 @@ func _replay(scene: Dictionary) -> bool:
 			var row: Array = scene.samples[floori(i / 30.0)]
 			var n: int = 0
 			for p: Fighter in world.players.values():
-				if not same([p.x, p.y, p.z, p.yaw, p.pitch, p.hp, p.kills, p.deaths, p.weapon.ammo], row[n], "%s の %d フレーム目の %s" % [label, i, p.name]):
+				if not same([p.x, p.y, p.z, p.yaw, p.pitch, p.hp, p.kills, p.deaths, p.weapon.ammo, world.guard_left(p)], row[n], "%s の %d フレーム目の %s" % [label, i, p.name]):
 					return false
 				n += 1
 	assert_eq(next_event, scene.events.size(), label + " の出来事の数")
