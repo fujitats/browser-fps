@@ -48,7 +48,7 @@ func test_距離で威力が下がる() -> void:
 
 ## 記録を作り直すと一緒に変わってしまわないよう、決めた威力を数で確かめる。
 func test_威力の値() -> void:
-	for row: Array in [[0.0, 25, 50, 10, 20], [10.0, 23, 45, 9, 18], [15.0, 20, 41, 8, 16], [20.0, 18, 35, 7, 14], [30.0, 12, 25, 5, 10], [40.0, 10, 20, 4, 8], [100.0, 10, 20, 4, 8]]:
+	for row: Array in [[0.0, 25, 50, 5, 10], [10.0, 23, 45, 5, 9], [15.0, 20, 41, 4, 8], [20.0, 18, 35, 4, 7], [30.0, 12, 25, 2, 5], [40.0, 10, 20, 2, 4], [100.0, 10, 20, 2, 4]]:
 		for scoped: bool in [false, true]:
 			assert_eq(Rules.bullet_damage(false, row[0], scoped), row[3 if scoped else 1], "頭以外 %s m、スコープ %s" % [row[0], scoped])
 			assert_eq(Rules.bullet_damage(true, row[0], scoped), row[4 if scoped else 2], "頭 %s m、スコープ %s" % [row[0], scoped])
