@@ -675,7 +675,7 @@ try {
   const { BOXES } = await import('./js/core/map.js');
   const higher = BOXES.map((b, i) => (i === 5 ? { ...b, max: [b.max[0], b.max[1] + 0.45, b.max[2]] } : b));
   const versions = [VERSION, versionOf(PROTOCOL, ['scan'], higher), versionOf(PROTOCOL + 1, ['scan'], BOXES), versionOf(PROTOCOL, [], BOXES), 3, 4, 5, 6];
-  out.version = new Set(versions).size === versions.length && VERSION === versionOf(PROTOCOL, ['scan'], BOXES.map((b) => ({ ...b })));
+  out.version = new Set(versions).size === versions.length && VERSION === versionOf(PROTOCOL, ['scan', 'hitfrom'], BOXES.map((b) => ({ ...b })));
   // 壁の向こうの影が、実際に描いた画素に出る。消すと元の絵に戻る。マップに左右されないよう、上空に壁を1枚置いて試す
   const { Scene } = await import('./js/view/scene.js');
   const screen = { min: [-5, 95, -5], max: [5, 110, -4], color: 0x46536e };
@@ -701,6 +701,58 @@ try {
     moved = '動いた直後でも、使った位置から25mで決める(境目を内へも外へも)'; version = '番号が同じでも、地形か機能が違えば違う版になる'
     dead = '倒れている間・復活前・おかしな知らせのサーチは捨てる'; through = '影が壁の向こうでも描かれ、時間が過ぎると消える' }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $scan.$k }
+
+  Write-Host '--- 撃たれた向き ---'
+  $hurt = Invoke-Js $a @'
+(async () => {
+  const { World } = await import('./js/core/world.js');
+  const { HurtFrom } = await import('./js/view/hurtfrom.js');
+  const out = {}, near = (a, b, by = 0.01) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < by;
+  // 知らせに載る位置: 親が知る位置が古くても撃った位置になり、撃った後に動いても変わらない。ボットの弾も同じ
+  {
+    const w = new World({ random: () => 0.5 }), a = w.add('a'), b = w.add('b');
+    Object.assign(a, { x: -15, y: 0, z: 0 }); Object.assign(b, { x: 5, y: 0, z: -18 }); w.update(0.2); w.takeEvents();
+    w.shootFrom(a.id, { x: -5, y: 0, z: -18, yaw: -Math.PI / 2, pitch: Math.atan2(-0.4, 10), crouch: 1, sliding: false, life: a.life, viewTime: w.time });
+    a.x = 12;
+    const hit = w.takeEvents().find((e) => e.type === 'hit');
+    out.fired = hit?.target === b.id && hit.from.join() === '-5,1.1,-18';
+    let seed = 7; const v = new World({ random: () => (seed = (seed * 16807) % 2147483647) / 2147483647 }), p = v.add('p'), bot = v.add('bot', { bot: true }), events = [];
+    Object.assign(p, { x: 5, y: 0, z: -18 }); Object.assign(bot, { x: -5, y: 0, z: -18 });
+    for (let i = 0; i < 1200 && p.alive; i++) { v.update(1 / 60); events.push(...v.takeEvents()); }
+    const hits = events.filter((e) => e.type === 'hit');
+    out.bot = hits.length > 1 && hits.every((h) => events[events.indexOf(h) - 1].type === 'shot' && events[events.indexOf(h) - 1].from.join() === h.from.join());
+  }
+  // 画面に出た弧の向き。0 = 上、時計回り
+  const hud = document.querySelector('#hud'), root = document.querySelector('#hurtFrom'), marks = new HurtFrom(root);
+  hud.hidden = false;
+  const look = (i = 0) => { const r = root.querySelectorAll('.main')[i].getBoundingClientRect(); return Math.atan2(r.x + r.width / 2 - innerWidth / 2, innerHeight / 2 - r.y - r.height / 2); };
+  const eye = [3, 1.6, -4], ways = [[[3, 1.6, -14], 0], [[13, 1.6, -4], Math.PI / 2], [[3, 1.6, 6], Math.PI], [[-7, 1.6, -4], -Math.PI / 2]]; // yaw 0 は -z を向く
+  out.ways = ways.every(([from, angle]) => { marks.clear(); marks.add(1, from, 25); marks.update(eye, 0, 0); return near(look(), angle); });
+  // 左へ90度向くと、正面にあった弧は右へ回る。自分が動いても、撃たれた場所を指し続ける
+  marks.clear(); marks.add(1, ways[0][0], 25);
+  out.follow = [0, 0.5, Math.PI / 2, Math.PI, -Math.PI / 2, 20].every((yaw) => { marks.update(eye, yaw, 0); return near(look(), yaw); });
+  marks.update([13, 1.6, -14], 0, 0); out.follow &&= near(look(), -Math.PI / 2);
+  // 4人から同時に撃たれたら4つ。同じ人に続けて撃たれたら1つのまま、新しい位置へ移る
+  marks.clear(); ways.forEach(([from], i) => marks.add(i, from, 25)); marks.update(eye, 0, 0);
+  out.many = root.children.length === 4 && ways.every(([, angle], i) => near(look(i), angle));
+  const css = (i) => { const el = root.children[i]; return [Number(el.style.opacity), parseFloat(getComputedStyle(el.querySelector('.main')).strokeWidth)]; };
+  const one = css(0); marks.add(0, ways[2][0], 25); marks.update(eye, 0, 0); const two = css(0);
+  out.many &&= root.children.length === 4 && near(look(0), Math.PI) && two[0] > one[0] && two[1] > one[1];
+  // 強いほど濃く・太く・長い
+  const lasts = (amount) => { marks.clear(); marks.add(1, ways[0][0], amount); marks.update(eye, 0, 0); const [opacity, width] = css(0); let time = 0; while (root.children.length && time < 10) { marks.update(eye, 0, 0.05); time += 0.05; } return [opacity, width, time]; };
+  const power = [10, 25, 50, 300].map(lasts);
+  out.power = power.every((p, i) => i === 0 || p.every((v, k) => v > power[i - 1][k])) && power[0][0] >= 0.5 && power[0][2] >= 1 && power[3][2] < 2.2;
+  // 上下の差は、足した細い弧の内外で分かる
+  const side = (y) => { marks.clear(); marks.add(1, [3, y, -14], 25); marks.update(eye, 0, 0); return ['above', 'below'].filter((k) => getComputedStyle(root.querySelector('.' + k)).visibility === 'visible').join(); };
+  out.height = side(4.9) === 'above' && side(1.6) === '' && side(-1.7) === 'below';
+  marks.clear(); hud.hidden = true;
+  return out;
+})()
+'@
+  $labels = [ordered]@{ fired = 'ダメージの知らせに、撃った時点の位置が載る'; bot = 'ボットの弾のダメージにも、撃った位置が載る'; ways = '前・右・後ろ・左から撃たれると、弧がその向きに出る'
+    follow = '自分が向きや場所を変えると、弧が撃たれた場所を指し続ける'; many = '複数の相手から撃たれるとそれぞれの向きに出て、同じ相手の分は1つにまとまる'
+    power = 'ダメージが大きいほど、濃く・太く・長く出る'; height = '高い所と低い所から撃たれたことが、弧の形で分かる' }
+  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $hurt.$k }
 
   }
   if ($Part -eq 'height') {
@@ -1312,6 +1364,31 @@ try {
   $hpA = (Get-State $a).hp
   $hpAonB = ((Get-State $b).latest.players | Where-Object id -eq $idA).hp
   Assert-That '体力が両画面で一致' ($hpA -eq $hpAonB) "親=$hpA 参加者の画面=$hpAonB"
+  # 撃たれた向き。参加者が4つの向きを向き直しながら、親のいる方を弧が指し続けるかを見る
+  $shooter = (Get-State $a).body
+  Invoke-Js $b @"
+(() => {
+  const frame = () => new Promise((r) => requestAnimationFrame(r)), arc = () => document.querySelector('#hurtFrom .main');
+  window.__from = window.__debug.events.length;
+  window.__hurt = (async () => {
+    for (const end = performance.now() + 5000; !arc() && performance.now() < end;) await frame();
+    const { body } = window.__debug.state(), toward = Math.atan2(body.x - $($shooter.x), body.z - $($shooter.z)), seen = [];
+    for (const turn of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) { // 左へ turn だけ向くと、相手は右へ turn の向きになる
+      window.__debug.aim(toward + turn, 0); await frame(); await frame();
+      const r = arc()?.getBoundingClientRect(); if (!r) return { worst: 9, seen };
+      const angle = Math.atan2(r.x + r.width / 2 - innerWidth / 2, innerHeight / 2 - r.y - r.height / 2), off = angle - turn;
+      seen.push(Math.round(angle * 180 / Math.PI)); window.__worst = Math.max(seen.length > 1 ? window.__worst : 0, Math.abs(Math.atan2(Math.sin(off), Math.cos(off))));
+    }
+    return { worst: window.__worst, seen, from: window.__debug.events.slice(window.__from).find((e) => e.type === 'hit' && e.target === $idB)?.from };
+  })();
+  return 1;
+})()
+"@ | Out-Null
+  Set-AimAt $a $idB; Invoke-Click $a
+  $hurt = Invoke-Js $b 'window.__hurt'
+  Assert-That '親が撃った位置が、ダメージと一緒に参加者へ届く' ($hurt.from -and [Math]::Abs($hurt.from[0] - $shooter.x) + [Math]::Abs($hurt.from[2] - $shooter.z) -lt 0.01) "届いた位置=($($hurt.from -join ', '))"
+  Assert-That '参加者がどちらを向いても、弧が親のいる方を指す' ($hurt.seen.Count -eq 4 -and $hurt.worst -lt 0.02) "弧の角度=$($hurt.seen -join ', ')"
+  Start-Sleep -Milliseconds 300
   # 親 -> 参加者(倒すまで)
   Watch-Kills $a; Watch-Kills $b
   for ($i = 0; $i -lt 8 -and (Get-State $b).alive; $i++) { Set-AimAt $a $idB; Invoke-Click $a; Start-Sleep -Milliseconds 300 }
@@ -1412,6 +1489,7 @@ try {
   Set-AimAt $b $idA; Invoke-Click $b
   $shot = "window.__debug.events.slice($from)"
   Assert-That '混雑中でも撃った位置から判定して当たる' (Wait-Js $a "$shot.some(e => e.type === 'shot' && e.by === $idB && Math.abs(e.from[0] - $($real.x)) < 0.1) && $shot.some(e => e.type === 'hit' && e.by === $idB && e.target === $idA)" 5)
+  Assert-That '混雑中でも、親に届くダメージに参加者が撃った位置が載る' (Invoke-Js $a "(() => { const h = $shot.find(e => e.type === 'hit' && e.by === $idB && e.target === $idA); return !!h && Math.abs(h.from[0] - $($real.x)) < 0.1 && !!document.querySelector('#hurtFrom .main'); })()")
   # サーチも、使った位置が一緒に届く
   Move-ToFrontSide $b 6
   if (-not (Wait-Js $b 'window.__debug.scan().wait === 0' 13)) { throw 'サーチの待ち時間が終わりません' }
@@ -1432,7 +1510,7 @@ try {
     const s = await createGuestSession({ name, code: '$code' });
     const pose = { x, y: 0, z: -18, yaw, pitch: Math.atan2(-0.7, 4), crouch: 0, sliding: false, life: 1 };
     s.sendState(pose); setInterval(() => s.sendState(pose), 500); // 黙っていると切断と見なされる
-    return { id: s.myId, shoot: () => s.fire({ ...pose, viewTime: 1e8, scoped: true }), leave: () => s.leave() };
+    return { id: s.myId, shoot: () => s.fire({ ...pose, viewTime: 1e8, scoped: true }), poke: () => s.fire({ ...pose, viewTime: 1e8, scoped: false }), leave: () => s.leave() };
   };
   window.__first = await __join('一人目', 10, -Math.PI / 2);
   window.__second = await __join('二人目', 18, Math.PI / 2);
@@ -1452,6 +1530,11 @@ try {
   Move-ToFrontSide $b 14
   Start-Sleep -Milliseconds 300
   Invoke-Js $a $slow | Out-Null
+  Start-Sleep -Milliseconds 300
+  # 倒されないダメージも、混雑で捨てられずに向きが出る
+  $from = Invoke-Js $b 'window.__debug.events.length'
+  Invoke-Js $c '__second.poke(); 1' | Out-Null
+  Assert-That '親の送信が混んでいても、撃たれた向きが参加者に届く' (Wait-Js $b "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.target === $idB && Math.abs(e.from[0] - 18) < 0.01) && document.querySelectorAll('#hurtFrom .main').length === 1 && window.__debug.state().alive" 1)
   Start-Sleep -Milliseconds 300
   Invoke-Js $c '__second.shoot(); 1' | Out-Null
   $named = Wait-Js $b "document.querySelector('#dead').innerText.startsWith('二人目 に倒されました。')" 2

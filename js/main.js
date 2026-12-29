@@ -9,6 +9,7 @@ import { createHostSession, createGuestSession } from './session.js';
 import { NetError, normalizeCode } from './net/peer.js';
 import { Scene, SCOPE_SENSITIVITY } from './view/scene.js';
 import { Hud } from './view/hud.js';
+import { HurtFrom } from './view/hurtfrom.js';
 import './view/reticle.js';
 import { sounds, unlockAudio } from './view/audio.js';
 
@@ -23,6 +24,7 @@ try {
   throw e;
 }
 const hud = new Hud();
+const hurtFrom = new HurtFrom($('hurtFrom'));
 const keys = new Set();
 
 let game = null; // 参加中の試合
@@ -62,6 +64,7 @@ function onSnapshot(g, snapshot) {
     g.yaw = me.yaw; g.pitch = 0; g.life = me.life;
     g.weapon.refill();
     g.scan.left = 0;
+    hurtFrom.clear();
   } else if (me.hp < g.hp) {
     hud.flashHurt();
     sounds.hurt();
@@ -81,6 +84,7 @@ function nearest(g, marks) {
 function onEvent(g, e) {
   window.__debug?.events.push(e);
   const mine = e.by === g.session.myId;
+  if (e.type === 'hit' && e.target === g.session.myId) hurtFrom.add(e.by, e.from, e.amount);
   if (e.type === 'shot' && !mine) {
     scene.tracer(e.from, e.to, false, e.scoped);
     const d = Math.hypot(e.from[0] - g.body.x, e.from[2] - g.body.z);
@@ -132,6 +136,7 @@ async function start(makeSession, waiting) {
   saveName($('name').value);
   const g = game = newGame(session);
   hud.reset();
+  hurtFrom.clear();
   session.onSnapshot = (s) => onSnapshot(g, s);
   session.onEvent = (e) => onEvent(g, e);
   session.onStatus = (text) => hud.notice(text);
@@ -341,6 +346,7 @@ function frame() {
   hud.scan(g.scan.wait, dt);
   const scoped = g.alive && scoping;
   hud.update(me, g.weapon, latest.players, dt, { scoped, blinkWait: g.body.blinkWait });
+  hurtFrom.update([g.body.x, eyeHeight(g.body), g.body.z], g.yaw, dt);
   scene.render([g.body.x, g.alive ? eyeHeight(g.body) : g.body.y + 0.4, g.body.z], g.yaw, g.pitch, dt,
     { reloading: g.weapon.reloading, showGun: g.alive, scoped, blinking: g.body.blinkLeft > 0 });
   // render が視野の角度を変えるので、輪の大きさはその後に決める
