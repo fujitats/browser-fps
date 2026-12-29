@@ -22,6 +22,7 @@ var only: int = 0
 var by: int = 0
 ## 当たった人・倒された人
 var target: int = 0
+## 撃った時点の、撃った人の目の位置(SHOT と HIT)
 var from: PackedFloat64Array = PackedFloat64Array()
 var to: PackedFloat64Array = PackedFloat64Array()
 var scoped: bool = false

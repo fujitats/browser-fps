@@ -200,6 +200,8 @@ func _on_event(e: GameEvent) -> void:
 	match e.kind:
 		GameEvent.Kind.SHOT:
 			arena.add_tracer(e.from, e.to, mine, e.scoped)
+		GameEvent.Kind.HIT when e.target == play.session.my_id:
+			hud.hurt_from.add(e.by, e.from, e.amount)
 		GameEvent.Kind.HIT when mine:
 			hud.flash_hit(e.head, e.amount)
 		GameEvent.Kind.KILL:
