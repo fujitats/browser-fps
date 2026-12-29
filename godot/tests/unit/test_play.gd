@@ -1,0 +1,151 @@
+extends GutTest
+## 画面を開かずに本物の入口(main.tscn)を動かし、キーとマウスの入力で一通り遊べるかを確かめる。見た目は確かめない。
+
+const DT: float = 1.0 / 60.0
+
+var _main: Main
+
+
+func before_each() -> void:
+	_main = (load("res://main.tscn") as PackedScene).instantiate()
+	add_child_autofree(_main)
+	_main.start()
+	await wait_process_frames(4)
+	_main.set_physics_process(false) # 時間はテストが進める
+	# ボットに邪魔されないよう、相手を1人だけにした試合に差し替える
+	_use(SoloSession.new("テスト", 1, SeededRandom.new(1)))
+
+
+func _use(session: SoloSession) -> void:
+	var play: Play = Play.new(session)
+	play.event_happened.connect(_main._on_event)
+	play.shot.connect(_main._on_shot)
+	play.hurt.connect(_main._on_hurt)
+	_main.play = play
+	_run(2)
+
+
+var _time: float = 0.0
+
+
+func _run(frames: int) -> void:
+	for i: int in frames:
+		_time += DT
+		_main.play.tick(DT, _time)
+
+
+func _key(code: Key, pressed: bool = true) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = pressed
+	_main._input(event)
+
+
+func _button(index: MouseButton, pressed: bool = true) -> void:
+	var event: InputEventMouseButton = InputEventMouseButton.new()
+	event.button_index = index
+	event.pressed = pressed
+	_main._input(event)
+
+
+func test_歩く_走る_滑る() -> void:
+	var body: PlayerBody = _main.play.body
+	var x: float = body.x
+	var z: float = body.z
+	_key(KEY_W)
+	_run(10)
+	assert_almost_eq(sqrt((body.x - x) ** 2 + (body.z - z) ** 2), 1.0, 0.01, "10フレームで1m歩く")
+	_key(KEY_SHIFT)
+	_run(5)
+	assert_true(body.sprinting)
+	_key(KEY_C)
+	_run(2)
+	assert_true(body.sliding)
+
+
+func test_跳んでブリンク() -> void:
+	_key(KEY_SPACE)
+	_run(2)
+	assert_false(_main.play.body.on_ground)
+	_key(KEY_SPACE, false)
+	_run(10)
+	_key(KEY_SPACE)
+	_run(1)
+	assert_gt(_main.play.body.blink_left, 0.0)
+
+
+func test_連射すると散り_リロードできる() -> void:
+	_button(MOUSE_BUTTON_LEFT)
+	_run(60)
+	assert_between(_main.play.weapon.ammo, 5, 8, "1秒で5発前後")
+	assert_gt(_main.play.weapon.heat, 0.3)
+	_button(MOUSE_BUTTON_LEFT, false)
+	_key(KEY_R)
+	assert_true(_main.play.weapon.reloading)
+	_run(90)
+	assert_eq(_main.play.weapon.ammo, Rules.MAGAZINE)
+
+
+func test_スコープは全弾を使う() -> void:
+	watch_signals(_main.play)
+	_button(MOUSE_BUTTON_RIGHT)
+	_button(MOUSE_BUTTON_LEFT)
+	_run(1)
+	assert_signal_emitted_with_parameters(_main.play, "shot", [true])
+	assert_true(_main.play.weapon.reloading, "撃った後は自動でリロードする")
+	assert_false(_main.play.controls.firing)
+
+
+func test_サーチは12秒に1回() -> void:
+	watch_signals(_main.play)
+	_key(KEY_E)
+	_run(1)
+	assert_signal_emit_count(_main.play, "event_happened", 1)
+	assert_almost_eq(_main.play.scan_wait, 12.0, 0.1)
+	_key(KEY_E)
+	_run(1)
+	assert_signal_emit_count(_main.play, "event_happened", 1)
+
+
+func test_サーチの結果の言い方() -> void:
+	var mark: GameEvent.Mark = GameEvent.Mark.new()
+	mark.x = _main.play.body.x + 10.0
+	mark.y = _main.play.body.y
+	mark.z = _main.play.body.z
+	_main.play.yaw = 0.0
+	assert_eq(_main.play.scan_summary([mark]), "1人見つけました(近いのは右 10m)")
+	_main.play.yaw = PI / 2.0
+	assert_eq(_main.play.scan_summary([mark]), "1人見つけました(近いのは後ろ 10m)")
+	assert_eq(_main.play.scan_summary([]), "近くに相手はいません")
+
+
+func test_倒されると名前が出て復活する() -> void:
+	var texts: Array[String] = []
+	var died: bool = false
+	for i: int in 200: # 動かずにいれば、いつかボットに倒される
+		_run(30)
+		_main._process(DT)
+		if not _main.play.alive:
+			died = true
+			texts.append(_main.hud._dead.text)
+			break
+	assert_true(died, "100秒以内に倒される")
+	assert_string_starts_with(texts[0] if died else "", "ボット1 に倒されました。")
+	var life: int = _main.play.life
+	_run(200)
+	assert_eq(_main.play.life, life + 1)
+	assert_true(_main.play.hp > 0)
+
+
+func test_一時停止と退出() -> void:
+	_key(KEY_W)
+	_key(KEY_ESCAPE)
+	assert_true(_main.paused)
+	assert_true(_main.menu.visible)
+	assert_false(_main.play.controls.forward, "押しっぱなしにしない")
+	_main.resume()
+	assert_false(_main.menu.visible)
+	_main.leave()
+	assert_null(_main.play)
+	await wait_process_frames(2)
+	assert_true(_main.menu.visible)

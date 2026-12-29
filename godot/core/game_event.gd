@@ -1,0 +1,41 @@
+class_name GameEvent
+extends RefCounted
+## 試合で起きたこと。画面と音はこれを受け取って動く。使わない欄は初期値のまま。
+
+enum Kind { SHOT, HIT, KILL, SCAN, SCANNED }
+
+
+## サーチで見つけた相手の、押した瞬間の位置と姿勢。
+class Mark extends RefCounted:
+	var id: int
+	var life: int
+	var x: float
+	var y: float
+	var z: float
+	var crouch: float
+
+
+var kind: Kind
+## 0 でなければ、その人だけに届ける
+var only: int = 0
+## 撃った人・倒した人
+var by: int = 0
+## 当たった人・倒された人
+var target: int = 0
+var from: PackedFloat64Array = PackedFloat64Array()
+var to: PackedFloat64Array = PackedFloat64Array()
+var scoped: bool = false
+var bullets: int = 0
+var head: bool = false
+var amount: int = 0
+var by_name: String = ""
+var target_name: String = ""
+## サーチを次に使えるまでの秒
+var wait: float = 0.0
+## サーチが使えたか。false なら marks は空で、待ち時間だけを知らせる
+var accepted: bool = false
+var marks: Array[Mark] = []
+
+
+func _init(p_kind: Kind) -> void:
+	kind = p_kind
