@@ -1,8 +1,8 @@
 ﻿# 開発用の通し確認。Edge を画面なしで起動し、キーとマウスの入力を送って確かめる。
-# 何も付けないと、独立した7組(basic / height / move / solo / online / room / relay)を同時に走らせる。-Part で1組だけにできる。
+# 何も付けないと、独立した8組(basic / height / map / move / solo / online / room / relay)を同時に走らせる。-Part で1組だけにできる。
 # 使い方: powershell -ExecutionPolicy Bypass -File tools\check.ps1
 # オンラインの確認には、インターネットと PeerJS の公開サーバーが要る。
-param([ValidateSet('all', 'basic', 'height', 'move', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'))
+param([ValidateSet('all', 'basic', 'height', 'map', 'move', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'))
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -11,7 +11,7 @@ New-Item -ItemType Directory -Force $Shots | Out-Null
 
 if ($Part -eq 'all') {
   $n = 0
-  $jobs = foreach ($name in 'basic', 'height', 'move', 'solo', 'online', 'room', 'relay') {
+  $jobs = foreach ($name in 'basic', 'height', 'map', 'move', 'solo', 'online', 'room', 'relay') {
     $n++
     $log = Join-Path $Shots "$name.log"
     $p = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Part $name -Port $($Port + $n) -Shots `"$Shots`""
@@ -26,7 +26,7 @@ if ($Part -eq 'all') {
     Get-Content $job.log, "$($job.log).err" | ForEach-Object { Write-Host $_ }
   }
   if ($failed) { Write-Host "失敗した組: $($failed -join ', ')"; exit 1 }
-  Write-Host "7組すべて成功 / 画面の写し: $Shots"
+  Write-Host "8組すべて成功 / 画面の写し: $Shots"
   exit 0
 }
 
@@ -713,12 +713,10 @@ try {
   const { eyeHeight, fits, heights } = await import('./js/core/physics.js');
   const { parseGuestMessage } = await import('./js/core/protocol.js');
   const { stepPlayer, newMotion } = await import('./js/core/movement.js');
-  const { TRAVEL_SPEED, arrived, findPath, network, toward } = await import('./js/core/nav.js');
-  const { VERSION } = await import('./js/core/protocol.js');
-  const { rayMap, stepBody } = await import('./js/core/physics.js');
+  const { findPath } = await import('./js/core/nav.js');
   const out = { notes: {} }, note = (k, v) => { out.notes[k] = v; };
   const randomFrom = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const EAST = -Math.PI / 2, WEST = Math.PI / 2, NORTH = 0, SOUTH = Math.PI, ROOF = 3.3, TOP = 6.6; // ROOF は2階・橋・離れの上、TOP はいちばん高い屋上。 進む向き +x -x -z +z
+  const EAST = -Math.PI / 2, WEST = Math.PI / 2, NORTH = 0, SOUTH = Math.PI, ROOF = 3.3; // ROOF は2階・橋・離れの上。いちばん高い屋上はその倍。 進む向き +x -x -z +z
   const at = (x, y, z) => ({ x, y, z, ...newMotion() });
   const run = (m, seconds, keys, each) => {
     for (let i = 0; i < Math.round(seconds * 60); i++) {
@@ -777,90 +775,8 @@ try {
         });
       }
     }
-    out.fuzz = inside === 0 && leaps === 0 && highest > TOP && upstairs > 500; note('でたらめ', { steps, inside, leaps, highest, upstairs });
+    out.fuzz = inside === 0 && leaps === 0 && highest > ROOF * 2 && upstairs > 500; note('でたらめ', { steps, inside, leaps, highest, upstairs });
   }
-
-  // 建物の高さ。前のマップの屋上(3.3)と、いちばん高い物(4.2)の倍
-  out.taller = TOP === 3.3 * 2 && BOXES.some((b) => b.max[1] === TOP && b.max[0] - b.min[0] === 7) && near(Math.max(...BOXES.map((b) => b.max[1])), 4.2 * 2, 1e-9);
-  // 新しい階段と橋。[始まり, 進む向き, 秒, 着く高さ]。跳ばずに歩くだけで着く
-  {
-    const walks = { 踊り場から屋上: [[-15.75, ROOF, 3.6], NORTH, 1.3, TOP], 地上から離れの上: [[-5, 0, -15.2], WEST, 1.3, ROOF], 離れの上から屋上: [[-13.2, ROOF, -11.8], SOUTH, 1.4, TOP],
-      通路の上から離れ: [[0, 1.7, -10.7], WEST, 1.1, ROOF], 通路の上から見張り台: [[0, 1.7, -10.7], EAST, 1.9, ROOF], 地上から橋: [[-4.75, 0, 8], NORTH, 1.3, ROOF],
-      建物と離れの橋: [[-10.25, ROOF, -2.5], NORTH, 1.4, ROOF], 建物と見張り台の橋: [[-12.75, ROOF, 3], SOUTH, 1.1, ROOF], 上の橋: [[-9, TOP, 3.4], EAST, 1.5, TOP] };
-    const failed = Object.entries(walks).filter(([, [[x, y, z], yaw, seconds, goal]]) => [1, -1].some((s) => { // 回した側でも同じ
-      const m = at(x * s, y, z * s), far = seconds * 6 - 0.3; let feet = true; run(m, seconds, { yaw: s > 0 ? yaw : yaw + Math.PI }, (m) => { feet &&= m.onGround; });
-      return !feet || !near(m.y, goal, 0.01) || Math.hypot(m.x - x * s, m.z - z * s) < far;
-    })).map(([k]) => k);
-    out.routes = failed.length === 0; note('歩けない階段と橋', failed);
-  }
-  // ブリンク。地上からは2階の高さまで、2階の橋からは屋上の高さまで。地上から一度で屋上には届かない
-  {
-    const best = (x, y, z, yaw) => { let top = 0; for (const wait of [0.2, 0.28, 0.35, 0.42]) for (const pitch of [0.8, 1.1, 1.3, 1.5]) {
-      const m = at(x, y, z); run(m, wait, { forward: 0, yaw, jump: true }); run(m, 1 / 60, { forward: 0, yaw }); run(m, 0.15, { forward: 0, yaw, pitch, jump: true }); run(m, 1.2, { yaw, pitch }, (m) => { if (m.onGround) top = Math.max(top, m.y); });
-    } return top; };
-    const low = [[-6.5, 0, 2.2, NORTH], [-7.4, 0, -4.4, WEST], [-10, 0, -8, NORTH], [-12.7, 0, 6, SOUTH], [0, 0, 5, NORTH], [-17.2, 0, -4.2, EAST]].map((p) => best(...p)), high = best(-7, ROOF, 0, SOUTH);
-    out.blinkFloors = Math.max(...low) >= ROOF && Math.max(...low) < TOP && near(high, TOP, 0.7) && high >= TOP; note('ブリンクで乗れた高さ', { 地上から: low.map((v) => +v.toFixed(1)), 橋から: +high.toFixed(1) });
-  }
-
-  // はまる場所。体の入るすべての床(しゃがんでしか入れない所も)から、歩く・跳ぶだけで、出現地点へ戻れる道に乗れる
-  const nodes = network(), home = nodes.filter((n) => n.y === 0 && Math.abs(n.x) === 17.5 && Math.abs(n.z) === 17.5);
-  {
-    const into = new Map(nodes.map((n) => [n, []])); for (const n of nodes) for (const { to } of n.links) into.get(to).push(n);
-    const back = new Set(home), queue = [...home]; while (queue.length) for (const n of into.get(queue.pop())) if (!back.has(n)) { back.add(n); queue.push(n); }
-    const goals = new Map(); for (const n of back) { const k = `${n.x},${n.z}`; goals.set(k, [...(goals.get(k) ?? []), n]); }
-    const safe = (m) => m.onGround && fits(m, 0) && (goals.get(`${Math.floor(m.x) + 0.5},${Math.floor(m.z) + 0.5}`) ?? []).some((n) => Math.abs(n.y - m.y) < 0.02 && Math.hypot(n.x - m.x, n.z - m.z) < 0.45);
-    const trapped = (x, z, boxes = BOXES) => { // 1つの場所の、すべての床を調べる
-      const near = boxes.filter((b) => x + 0.4 > b.min[0] && x - 0.4 < b.max[0] && z + 0.4 > b.min[2] && z - 0.4 < b.max[2]), bad = [];
-      for (const y of new Set([0, ...near.map((b) => b.max[1])])) {
-        const crouch = fits({ x, y, z }, 0, near) ? 0 : 1; if (crouch && !fits({ x, y, z }, 1, near)) continue;
-        spots++; let free = false;
-        for (let k = 0; k < 20 && !free; k++) { // 8方向へ歩き、だめなら跳びながら向きを変えて探す
-          const m = { ...at(x, y, z), crouch }; let yaw = k * Math.PI / 4;
-          for (let i = 0; i < 180 && !free; i++) { if (k >= 8 && i % 20 === 0) yaw = random() * 7; stepPlayer(m, { forward: 1, side: 0, yaw, pitch: 0, jump: k >= 8 && i % 20 < 2, sprint: false, crouch: crouch === 1 }, 1 / 60); free = safe(m); }
-        }
-        if (!free) bad.push([x, y, z].map((v) => +v.toFixed(2)));
-      }
-      return bad;
-    };
-    const random = randomFrom(21); let spots = 0; const stuck = [];
-    for (let x = -21.6; x <= 21.6; x += 0.3) for (let z = -21.6; z <= 0; z += 0.3) stuck.push(...trapped(x, z)); // 反対側は同じ形
-    const all = spots, pit = [[-1, -0.5, -1, 1], [0.5, 1, -1, 1], [-0.5, 0.5, -1, -0.5], [-0.5, 0.5, 0.5, 1]].map(([x0, x1, z0, z1]) => ({ min: [x0, 0, z0 - 18], max: [x1, 3, z1 - 18] }));
-    BOXES.push(...pit); const caught = trapped(0, -18).length === 1; BOXES.splice(BOXES.length - pit.length, pit.length); // わざと作った穴は見つかる
-    out.noTraps = back.size === nodes.length && stuck.length === 0 && all > 10000 && caught; note('はまる場所', { 調べた床: all, はまった所: stuck.slice(0, 5), 戻れない地点: nodes.length - back.size, わざと作った穴を見つけた: caught });
-  }
-  // ボットの道は、少しずれた所から歩き出しても、箱の角に引っかからない。斜めに段へ乗る所は、follow があきらめて引き直すので除く
-  {
-    const snags = (list) => { const bad = []; for (const a of list) {
-      const boxes = BOXES.filter(({ min, max }) => min[0] < a.x + 2.2 && max[0] > a.x - 2.2 && min[2] < a.z + 2.2 && max[2] > a.z - 2.2);
-      for (const { to, jump } of a.links) for (const [dx, dz] of [[0.13, 0.13], [-0.13, 0.13], [0.13, -0.13], [-0.13, -0.13]]) {
-        if (a.x !== to.x && a.z !== to.z && a.y !== to.y) continue;
-        const m = { ...at(a.x + dx, a.y, a.z + dz) }; if (!fits(m, 0, boxes)) continue; let done = false;
-        for (let i = 0; i < 90 && !done; i++) { stepBody(m, toward(m, to, TRAVEL_SPEED, 1 / 60), jump && to.y - m.y > 0.45, 1 / 60, boxes); done = arrived(m, to); }
-        if (!done && Math.abs(m.y - a.y) < 0.1) bad.push([a.x, a.y, a.z, to.x, to.y, to.z]);
-      }
-    } return bad; };
-    const found = snags(nodes), corner = { min: [0.1, 0, -20], max: [0.9, 3, -17.9] }; BOXES.push(corner); // 線にちょうど接する角
-    const caught = snags(nodes.filter((n) => n.y === 0 && Math.abs(n.x) < 3 && n.z === -17.5)).length > 0; BOXES.splice(BOXES.indexOf(corner), 1);
-    out.noSnags = found.length === 0 && caught; note('ボットが引っかかる道', { found: found.slice(0, 5), わざと置いた角を見つけた: caught });
-  }
-  // 高い所が強すぎない。前のマップの屋上からは地面の39%が見えた。上り口は、どの高い床にも2つ以上ある
-  {
-    const random = randomFrom(3), stand = (y) => nodes.filter((n) => Math.abs(n.y - y) < 0.01), ground = stand(0), seen = {};
-    for (const [name, y] of [['2階', ROOF], ['屋上', TOP]]) { const list = stand(y); let n = 0; for (let i = 0; i < 4000; i++) {
-      const a = list[Math.floor(random() * list.length)], b = ground[Math.floor(random() * ground.length)], v = [b.x - a.x, b.y + 1.1 - a.y - 1.6, b.z - a.z], d = Math.hypot(...v);
-      if (rayMap([a.x, a.y + 1.6, a.z], v.map((c) => c / d)) >= d) n++;
-    } seen[name] = Math.round(n / 40); }
-    // 歩き(段差)だけの入り口を1つずつふさいでも、ほかから建物の屋上・離れの上・見張り台に着ける
-    const reach = (block) => { const done = new Set(home), queue = [...home]; while (queue.length) for (const { to, jump } of queue.pop().links) if (!jump && !done.has(to) && !block(to)) { done.add(to); queue.push(to); } return done; };
-    const within = (x0, x1, z0, z1, y0, y1) => (n) => n.x > x0 && n.x < x1 && n.z > z0 && n.z < z1 && n.y > y0 && n.y < y1;
-    const roof = nodes.find((n) => n.x === -9.5 && n.z === 1.5 && n.y === TOP), annex = nodes.find((n) => n.x === -10.5 && n.z === -11.5 && n.y === ROOF), lookout = nodes.find((n) => n.x === -12.5 && n.z === 9.5 && n.y === ROOF);
-    const ways = [['屋上', roof, [within(-17, -15, -3, 2.5, 3.4, 6.5), within(-14.2, -12.4, -11, -5, 3.4, 6.5), within(-8, -1.5, 2.4, 4.4, 6, 7)]],
-      ['離れの上', annex, [within(-12, -6, -16, -14.3, 0.1, 3.2), within(-11.2, -9.2, -9, -5, 3, 4), within(-7, -4, -11.5, -9.9, 3, 4)]],
-      ['見張り台', lookout, [within(-13.7, -11.8, 5, 8, 3, 4), within(-11, -4, 10.2, 11.8, 3, 4)]]];
-    const alone = ways.flatMap(([name, goal, doors]) => doors.filter((door) => !goal || !reach(door).has(goal)).map(() => name));
-    out.fairHeights = seen['2階'] < 39 && seen['屋上'] < 39 && alone.length === 0 && !reach((n) => ways[0][2].some((d) => d(n))).has(roof); // 全部ふさぐと着けない(数え落としがない) note('高い所', { 地面が見える割合: seen, 上り口が足りない: alone });
-  }
-  out.oldVersion = VERSION !== '4+scan+map8xvw92' && VERSION.includes('+map'); note('版', VERSION); // 右は、建物が1階建てだったときの版
 
   // 射撃。屋上と地面の間で当たり、床はさえぎる。高さも、撃った人に見えていた時点で判定する
   const duel = (from, to) => {
@@ -987,9 +903,6 @@ try {
 '@
   Write-Host "  実測: $($rules.notes | ConvertTo-Json -Depth 6 -Compress)"
   $labels = [ordered]@{
-    taller = '建物の屋上も、いちばん高い物も、前のマップの倍の高さになっている'; routes = '増やした階段と橋を、どちらの側でも跳ばずに歩いて渡れる'
-    blinkFloors = 'ブリンクで地上から2階、2階から屋上へは上がれ、地上から屋上へは一度で届かない'; noTraps = 'どの床からも、歩く・跳ぶだけで出現地点へ戻れる(はまる場所がない)'
-    noSnags = 'ボットの道に、箱の角へ引っかかる所がない'; fairHeights = '高い所から見える地面が前より狭く、どの上り口をふさいでもほかから上がれる'; oldVersion = '通信の版が、前のマップの版と違う'
     stairs = '階段を歩き・ダッシュ・しゃがみで、足を離さず同じ速さで上り下りできる'; stairSlide = '階段の上りでも下りでも滑れる'; stairJump = '階段の途中で跳んで着地する'
     stairSide = '階段の横は壁になり、上からは横へ飛び降りられる'; stairRoof = '階段の途中で頭がつかえたら、その場で止まる'; tunnel = '低い通路は、しゃがみか滑りでだけ通れる'
     crates = '木箱から通路の上へ跳び継げる'; bridge = '橋を渡れ、下もくぐれる'; fuzz = 'でたらめに動いてもめり込まず、瞬間移動しない'
@@ -1001,6 +914,126 @@ try {
     patrol = 'ボットが止まり続けずに巡回し、2階・いちばん高い屋上・屋内にも行く'; combatHop = 'ボットが撃ち合いの最中にも跳ぶ'
   }
   foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
+
+  }
+  if ($Part -eq 'map') {
+  Write-Host '--- マップの形(高さ・階段と橋・はまる場所・上り口) ---'
+  Open-Game $a
+  $map = Invoke-Js $a @'
+(async () => {
+  const { BOXES } = await import('./js/core/map.js');
+  const { fits, rayMap, stepBody } = await import('./js/core/physics.js');
+  const { VERSION } = await import('./js/core/protocol.js');
+  const { stepPlayer, newMotion } = await import('./js/core/movement.js');
+  const { TRAVEL_SPEED, arrived, network, toward } = await import('./js/core/nav.js');
+  const out = { notes: {} }, note = (k, v) => { out.notes[k] = v; }, begun = performance.now();
+  const randomFrom = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const EAST = -Math.PI / 2, WEST = Math.PI / 2, NORTH = 0, SOUTH = Math.PI; // 進む向き +x -x -z +z
+  const ROOF = 3.3, TOP = 6.6; // ROOF は2階・橋・離れの上、TOP はいちばん高い屋上
+  const at = (x, y, z) => ({ x, y, z, ...newMotion() });
+  const run = (m, seconds, keys, each) => {
+    for (let i = 0; i < Math.round(seconds * 60); i++) {
+      stepPlayer(m, { forward: 1, side: 0, yaw: 0, jump: false, sprint: false, crouch: false, ...keys }, 1 / 60);
+      each?.(m, i);
+    }
+    return m;
+  };
+  const near = (a, b, e = 0.05) => Math.abs(a - b) < e;
+
+  // 建物の高さ。前のマップの屋上(3.3)と、いちばん高い物(4.2)の倍
+  out.taller = TOP === 3.3 * 2 && BOXES.some((b) => b.max[1] === TOP && b.max[0] - b.min[0] === 7) && near(Math.max(...BOXES.map((b) => b.max[1])), 4.2 * 2, 1e-9);
+  // 新しい階段と橋。[始まり, 進む向き, 秒, 着く高さ]。跳ばずに歩くだけで着く
+  {
+    const walks = { 踊り場から屋上: [[-15.75, ROOF, 3.6], NORTH, 1.3, TOP], 地上から離れの上: [[-5, 0, -15.2], WEST, 1.3, ROOF], 離れの上から屋上: [[-13.2, ROOF, -11.8], SOUTH, 1.4, TOP],
+      通路の上から離れ: [[0, 1.7, -10.7], WEST, 1.1, ROOF], 通路の上から見張り台: [[0, 1.7, -10.7], EAST, 1.9, ROOF], 地上から橋: [[-4.75, 0, 8], NORTH, 1.3, ROOF],
+      建物と離れの橋: [[-10.25, ROOF, -2.5], NORTH, 1.4, ROOF], 建物と見張り台の橋: [[-12.75, ROOF, 3], SOUTH, 1.1, ROOF], 上の橋: [[-9, TOP, 3.4], EAST, 1.5, TOP] };
+    const failed = Object.entries(walks).filter(([, [[x, y, z], yaw, seconds, goal]]) => [1, -1].some((s) => { // 回した側でも同じ
+      const m = at(x * s, y, z * s), far = seconds * 6 - 0.3; let feet = true; run(m, seconds, { yaw: s > 0 ? yaw : yaw + Math.PI }, (m) => { feet &&= m.onGround; });
+      return !feet || !near(m.y, goal, 0.01) || Math.hypot(m.x - x * s, m.z - z * s) < far;
+    })).map(([k]) => k);
+    out.routes = failed.length === 0; note('歩けない階段と橋', failed);
+  }
+  // ブリンク。地上からは2階の高さまで、2階の橋からは屋上の高さまで。地上から一度で屋上には届かない
+  {
+    const best = (x, y, z, yaw) => { let top = 0; for (const wait of [0.2, 0.28, 0.35, 0.42]) for (const pitch of [0.8, 1.1, 1.3, 1.5]) {
+      const m = at(x, y, z); run(m, wait, { forward: 0, yaw, jump: true }); run(m, 1 / 60, { forward: 0, yaw }); run(m, 0.15, { forward: 0, yaw, pitch, jump: true }); run(m, 1.2, { yaw, pitch }, (m) => { if (m.onGround) top = Math.max(top, m.y); });
+    } return top; };
+    const low = [[-6.5, 0, 2.2, NORTH], [-7.4, 0, -4.4, WEST], [-10, 0, -8, NORTH], [-12.7, 0, 6, SOUTH], [0, 0, 5, NORTH], [-17.2, 0, -4.2, EAST]].map((p) => best(...p)), high = best(-7, ROOF, 0, SOUTH);
+    out.blinkFloors = Math.max(...low) >= ROOF && Math.max(...low) < TOP && near(high, TOP, 0.7) && high >= TOP; note('ブリンクで乗れた高さ', { 地上から: low.map((v) => +v.toFixed(1)), 橋から: +high.toFixed(1) });
+  }
+
+  // はまる場所。体の入るすべての床(しゃがんでしか入れない所も)から、歩く・跳ぶだけで、出現地点へ戻れる道に乗れる
+  const nodes = network(), home = nodes.filter((n) => n.y === 0 && Math.abs(n.x) === 17.5 && Math.abs(n.z) === 17.5);
+  {
+    const into = new Map(nodes.map((n) => [n, []])); for (const n of nodes) for (const { to } of n.links) into.get(to).push(n);
+    const back = new Set(home), queue = [...home]; while (queue.length) for (const n of into.get(queue.pop())) if (!back.has(n)) { back.add(n); queue.push(n); }
+    const goals = new Map(); for (const n of back) { const k = `${n.x},${n.z}`; goals.set(k, [...(goals.get(k) ?? []), n]); }
+    const safe = (m, boxes) => m.onGround && fits(m, 0, boxes) && (goals.get(`${Math.floor(m.x) + 0.5},${Math.floor(m.z) + 0.5}`) ?? []).some((n) => Math.abs(n.y - m.y) < 0.02 && Math.hypot(n.x - m.x, n.z - m.z) < 0.45);
+    const trapped = (x, z) => { // 1つの場所の、すべての床を調べる。6m 離れるまでは、まわり7mの箱だけで足りる
+      const boxes = BOXES.filter(({ min, max }) => min[0] < x + 7 && max[0] > x - 7 && min[2] < z + 7 && max[2] > z - 7);
+      const near = boxes.filter((b) => x + 0.4 > b.min[0] && x - 0.4 < b.max[0] && z + 0.4 > b.min[2] && z - 0.4 < b.max[2]), bad = [];
+      for (const y of new Set([0, ...near.map((b) => b.max[1])])) {
+        const crouch = fits({ x, y, z }, 0, near) ? 0 : 1; if (crouch && !fits({ x, y, z }, 1, near)) continue;
+        spots++; let free = false;
+        for (let k = 0; k < 20 && !free; k++) { // 8方向へ歩き、だめなら跳びながら向きを変えて探す
+          const m = { ...at(x, y, z), crouch }; let yaw = k * Math.PI / 4;
+          for (let i = 0; i < 180 && !free && Math.hypot(m.x - x, m.z - z) < 6; i++) { if (k >= 8 && i % 20 === 0) yaw = random() * 7; const speed = crouch ? 3 : 6; stepBody(m, { x: -Math.sin(yaw) * speed, z: -Math.cos(yaw) * speed }, k >= 8 && i % 20 < 2, 1 / 60, boxes); free = safe(m, boxes); }
+        }
+        if (!free) bad.push([x, y, z].map((v) => +v.toFixed(2)));
+      }
+      return bad;
+    };
+    const random = randomFrom(21); let spots = 0; const stuck = [];
+    for (let x = -21.6; x <= 21.6; x += 0.3) for (let z = -21.6; z <= 0; z += 0.3) stuck.push(...trapped(x, z)); // 反対側は同じ形
+    const all = spots, pit = [[-1, -0.5, -1, 1], [0.5, 1, -1, 1], [-0.5, 0.5, -1, -0.5], [-0.5, 0.5, 0.5, 1]].map(([x0, x1, z0, z1]) => ({ min: [x0, 0, z0 - 18], max: [x1, 3, z1 - 18] }));
+    BOXES.push(...pit); const caught = trapped(0, -18).length === 1; BOXES.splice(BOXES.length - pit.length, pit.length); // わざと作った穴は見つかる
+    out.noTraps = back.size === nodes.length && stuck.length === 0 && all > 10000 && caught; note('はまる場所', { 調べた床: all, はまった所: stuck.slice(0, 5), 戻れない地点: nodes.length - back.size, わざと作った穴を見つけた: caught });
+  }
+  // ボットの道は、少しずれた所から歩き出しても、箱の角に引っかからない。斜めに段へ乗る所は、follow があきらめて引き直すので除く
+  {
+    const snags = (list) => { const bad = []; for (const a of list) {
+      const boxes = BOXES.filter(({ min, max }) => min[0] < a.x + 2.2 && max[0] > a.x - 2.2 && min[2] < a.z + 2.2 && max[2] > a.z - 2.2);
+      for (const { to, jump } of a.links) for (const [dx, dz] of [[0.13, 0.13], [-0.13, 0.13], [0.13, -0.13], [-0.13, -0.13]]) {
+        if (a.x !== to.x && a.z !== to.z && a.y !== to.y) continue;
+        const m = { ...at(a.x + dx, a.y, a.z + dz) }; if (!fits(m, 0, boxes)) continue; let done = false;
+        for (let i = 0; i < 90 && !done; i++) { stepBody(m, toward(m, to, TRAVEL_SPEED, 1 / 60), jump && to.y - m.y > 0.45, 1 / 60, boxes); done = arrived(m, to); }
+        if (!done && Math.abs(m.y - a.y) < 0.1) bad.push([a.x, a.y, a.z, to.x, to.y, to.z]);
+      }
+    } return bad; };
+    const found = snags(nodes), corner = { min: [0.1, 0, -20], max: [0.9, 3, -17.9] }; BOXES.push(corner); // 線にちょうど接する角
+    const caught = snags(nodes.filter((n) => n.y === 0 && Math.abs(n.x) < 3 && n.z === -17.5)).length > 0; BOXES.splice(BOXES.indexOf(corner), 1);
+    out.noSnags = found.length === 0 && caught; note('ボットが引っかかる道', { found: found.slice(0, 5), わざと置いた角を見つけた: caught });
+  }
+  // 高い所が強すぎない。前のマップの屋上からは地面の39%が見えた。上り口は、どの高い床にも2つ以上ある
+  {
+    const random = randomFrom(3), stand = (y) => nodes.filter((n) => Math.abs(n.y - y) < 0.01), ground = stand(0), seen = {};
+    for (const [name, y] of [['2階', ROOF], ['屋上', TOP]]) { const list = stand(y); let n = 0; for (let i = 0; i < 4000; i++) {
+      const a = list[Math.floor(random() * list.length)], b = ground[Math.floor(random() * ground.length)], v = [b.x - a.x, b.y + 1.1 - a.y - 1.6, b.z - a.z], d = Math.hypot(...v);
+      if (rayMap([a.x, a.y + 1.6, a.z], v.map((c) => c / d)) >= d) n++;
+    } seen[name] = Math.round(n / 40); }
+    // 歩き(段差)だけの入り口を1つずつふさいでも、ほかから建物の屋上・離れの上・見張り台に着ける
+    const reach = (block) => { const done = new Set(home), queue = [...home]; while (queue.length) for (const { to, jump } of queue.pop().links) if (!jump && !done.has(to) && !block(to)) { done.add(to); queue.push(to); } return done; };
+    const within = (x0, x1, z0, z1, y0, y1) => (n) => n.x > x0 && n.x < x1 && n.z > z0 && n.z < z1 && n.y > y0 && n.y < y1;
+    const roof = nodes.find((n) => n.x === -9.5 && n.z === 1.5 && n.y === TOP), annex = nodes.find((n) => n.x === -10.5 && n.z === -11.5 && n.y === ROOF), lookout = nodes.find((n) => n.x === -12.5 && n.z === 9.5 && n.y === ROOF);
+    const ways = [['屋上', roof, [within(-17, -15, -3, 2.5, 3.4, 6.5), within(-14.2, -12.4, -11, -5, 3.4, 6.5), within(-8, -1.5, 2.4, 4.4, 6, 7)]],
+      ['離れの上', annex, [within(-12, -6, -16, -14.3, 0.1, 3.2), within(-11.2, -9.2, -9, -5, 3, 4), within(-7, -4, -11.5, -9.9, 3, 4)]],
+      ['見張り台', lookout, [within(-13.7, -11.8, 5, 8, 3, 4), within(-11, -4, 10.2, 11.8, 3, 4)]]];
+    const alone = ways.flatMap(([name, goal, doors]) => doors.filter((door) => !goal || !reach(door).has(goal)).map(() => name));
+    out.fairHeights = seen['2階'] < 39 && seen['屋上'] < 39 && alone.length === 0 && !reach((n) => ways[0][2].some((d) => d(n))).has(roof); // 全部ふさぐと着けない(数え落としがない) note('高い所', { 地面が見える割合: seen, 上り口が足りない: alone });
+  }
+  out.oldVersion = VERSION !== '4+scan+map8xvw92' && VERSION.includes('+map'); note('版', VERSION); // 右は、建物が1階建てだったときの版
+
+  note('かかった秒', ((performance.now() - begun) / 1000).toFixed(1));
+  return out;
+})()
+'@
+  Write-Host "  実測: $($map.notes | ConvertTo-Json -Depth 6 -Compress)"
+  $labels = [ordered]@{
+    taller = '建物の屋上も、いちばん高い物も、前のマップの倍の高さになっている'; routes = '増やした階段と橋を、どちらの側でも跳ばずに歩いて渡れる'
+    blinkFloors = 'ブリンクで地上から2階、2階から屋上へは上がれ、地上から屋上へは一度で届かない'; noTraps = 'どの床からも、歩く・跳ぶだけで出現地点へ戻れる(はまる場所がない)'
+    noSnags = 'ボットの道に、箱の角へ引っかかる所がない'; fairHeights = '高い所から見える地面が前より狭く、どの上り口をふさいでもほかから上がれる'; oldVersion = '通信の版が、前のマップの版と違う'
+  }
+  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $map.$k }
 
   }
   if ($Part -eq 'move') {
