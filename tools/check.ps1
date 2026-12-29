@@ -1194,6 +1194,15 @@ try {
   const faded = open();
   for (const v of asked) v.stop();
   await new Promise((r) => setTimeout(r, 200));
+  // 上限を小さくしても、例外にならず、上限まで鳴らして入れ替える
+  out.small = [1, 2, 4, 5].map((maxVoices) => {
+    const few = new Mixer(new OfflineAudioContext(2, RATE, RATE), { maxVoices }), held = [];
+    let peak = 0;
+    try {
+      for (let i = 0; i < 20; i++) { held.push(recipes.shot(few)); peak = Math.max(peak, held.filter((v) => !v.done).length); }
+      return `${maxVoices}:${peak}${held.at(-1).stopping ? ' 新しい音が鳴らない' : ''}`;
+    } catch (e) { return `${maxVoices}:${e.name}`; }
+  }).join(' ');
   out.crowd = [most, faded < most, open(), crowd.voices.size].join(' ');
   return out;
 })()
@@ -1213,6 +1222,7 @@ try {
   Assert-That '同じ音でも、毎回少しずつ違う' ($made.vary -ge 3)
   Assert-That '同時に鳴る数は24までで、自分の音を優先する' (($made.cap -join ',') -eq '24,24,24' -and $made.refused) ($made.cap -join ',')
   Assert-That '300音を続けて求めても、消えかけの音を含めて24までで、止めれば全部片付く' ($made.crowd -eq '24 True 0 0') $made.crowd
+  Assert-That '上限を1〜5にしても、例外にならず上限を守る' ($made.small -eq '1:1 2:2 4:4 5:5') $made.small
   Assert-That '鳴り終わった音は片付く' (($made.left -join ',') -eq '0,0') ($made.left -join ',')
 
   Write-Host '--- 音のきっかけ ---'

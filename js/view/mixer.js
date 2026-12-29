@@ -168,7 +168,7 @@ export class Mixer {
   play({ at = null, volume = 1, priority = 1, near = 4, reach = Infinity, blocked = false, echo = 0.15 }, layers) {
     if (at && this.distance(at) >= reach) return null;
     const active = [...this.voices].filter((v) => !v.stopping); // 足した順に並ぶ
-    if (active.length >= this.maxVoices - FADE_ROOM) {
+    if (active.length >= Math.max(1, this.maxVoices - FADE_ROOM)) {
       const weakest = active.reduce((a, b) => (b.priority < a.priority ? b : a)); // 同じ priority なら古いもの
       if (weakest.priority > priority) return null;
       weakest.stop(STEAL_FADE);
