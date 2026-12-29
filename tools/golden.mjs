@@ -185,7 +185,7 @@ for (let i = 0; i < 90; i++) {
 
 // ---- 試合まるごと ----
 /** 人は決まった操作をし、ボットは同じ乱数の列で考える。全部の判断・命中・得点・復活が同じになるはず。 */
-function match(seed, bots, seconds, roof = false) { // roof: 人は屋上に立ったまま。ボットが階段を上って追ってくる
+function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y, z] に立ったまま。ボットが追ってくる
   const world = new World({ random: seeded(seed) }), script = seeded(seed + 1000);
   const me = world.add('自分');
   for (let i = 1; i <= bots; i++) world.add(`ボット${i}`, { bot: true });
@@ -199,9 +199,9 @@ function match(seed, bots, seconds, roof = false) { // roof: 人は屋上に立�
       shoot = Math.floor(script() * 4); // 0: 撃たない、1: 近くの敵を撃つ、2: スコープで撃つ、3: サーチ
       steps.push([i, left + 1, input.forward, input.side, input.yaw, input.pitch, input.jump, input.sprint, input.crouch, shoot]);
     }
-    if (me.life !== life) { life = me.life; body = { x: me.x, y: me.y, z: me.z, ...newMotion() }; if (roof) Object.assign(body, { x: -13, y: 3.3, z: -3 }); }
+    if (me.life !== life) { life = me.life; body = { x: me.x, y: me.y, z: me.z, ...newMotion() }; if (perch) Object.assign(body, { x: perch[0], y: perch[1], z: perch[2] }); }
     if (me.alive) {
-      stepPlayer(body, roof ? { ...input, forward: 0, side: 0, jump: false } : input, dt);
+      stepPlayer(body, perch ? { ...input, forward: 0, side: 0, jump: false } : input, dt);
       const pose = { x: body.x, y: body.y, z: body.z, yaw: input.yaw, pitch: input.pitch, crouch: body.crouch, sliding: body.sliding, stepOffset: body.stepOffset, life };
       world.move(me.id, pose);
       if (shoot === 3) { if (left === 5) world.scanFrom(me.id, pose); }
@@ -224,13 +224,16 @@ function match(seed, bots, seconds, roof = false) { // roof: 人は屋上に立�
     }
     if (i % 30 === 29) samples.push([...world.players.values()].map((p) => [p.x, p.y, p.z, p.yaw, p.pitch, p.hp, p.kills, p.deaths, p.weapon.ammo]));
   }
-  return { seed, bots, roof, steps, events, samples, frames: seconds * 60 };
+  return { seed, bots, perch, steps, events, samples, frames: seconds * 60 };
 }
-const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 60, true)];
+const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(12, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
 { // 記録が中身のあるものか。倒す・頭に当てる・サーチ・高い所が一度も出ないなら、突き合わせても意味がない
   const all = matches.flatMap((m) => m.events), count = (f) => all.filter(f).length;
+  // 高さごとの、姿の記録の数。屋上は、立ったままの人(先頭)と、そこまで上がったボットを分けて数える
+  const rows = matches.flatMap((m) => m.samples), standing = (list, y) => list.filter((p) => Math.abs(p[1] - y) < 0.01).length;
+  const me = rows.map((r) => r[0]), foes = rows.flatMap((r) => r.slice(1));
   const summary = { 射撃: count((e) => e[1] === 'shot'), 命中: count((e) => e[1] === 'hit'), 頭: count((e) => e[1] === 'hit' && e[4]), 撃破: count((e) => e[1] === 'kill'),
-    スコープ: count((e) => e[1] === 'shot' && e[4]), サーチ: count((e) => e[1] === 'scan'), 屋上: matches.flatMap((m) => m.samples).flat().filter((p) => p[1] > 3).length };
+    スコープ: count((e) => e[1] === 'shot' && e[4]), サーチ: count((e) => e[1] === 'scan'), '2階(3.3m)': standing([...me, ...foes], 3.3), '屋上(6.6m)の人': standing(me, 6.6), '屋上(6.6m)のボット': standing(foes, 6.6), 'いちばん高い所(8.4m)の人': standing(me, 8.4) };
   console.log(summary);
   for (const [name, n] of Object.entries(summary)) if (!n) throw new Error(`試合の記録に「${name}」が一度も出ていません。match() の種か長さを変えてください。`);
 }

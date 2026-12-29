@@ -1,8 +1,8 @@
 ﻿# 開発用の通し確認。Edge を画面なしで起動し、キーとマウスの入力を送って確かめる。
-# 何も付けないと、独立した8組(basic / height / map / move / solo / online / room / relay)を同時に走らせる。-Part で1組だけにできる。
+# 何も付けないと、独立した9組(basic / height / chase / map / move / solo / online / room / relay)を同時に走らせる。-Part で1組だけにできる。
 # 使い方: powershell -ExecutionPolicy Bypass -File tools\check.ps1
 # オンラインの確認には、インターネットと PeerJS の公開サーバーが要る。
-param([ValidateSet('all', 'basic', 'height', 'map', 'move', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'))
+param([ValidateSet('all', 'basic', 'height', 'chase', 'map', 'move', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'))
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -11,7 +11,7 @@ New-Item -ItemType Directory -Force $Shots | Out-Null
 
 if ($Part -eq 'all') {
   $n = 0
-  $jobs = foreach ($name in 'basic', 'height', 'map', 'move', 'solo', 'online', 'room', 'relay') {
+  $jobs = foreach ($name in 'basic', 'height', 'chase', 'map', 'move', 'solo', 'online', 'room', 'relay') {
     $n++
     $log = Join-Path $Shots "$name.log"
     $p = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Part $name -Port $($Port + $n) -Shots `"$Shots`""
@@ -26,7 +26,7 @@ if ($Part -eq 'all') {
     Get-Content $job.log, "$($job.log).err" | ForEach-Object { Write-Host $_ }
   }
   if ($failed) { Write-Host "失敗した組: $($failed -join ', ')"; exit 1 }
-  Write-Host "8組すべて成功 / 画面の写し: $Shots"
+  Write-Host "9組すべて成功 / 画面の写し: $Shots"
   exit 0
 }
 
@@ -590,6 +590,14 @@ try {
   const { Scene } = await import('./js/view/scene.js');
   const { rayPlayer } = await import('./js/core/physics.js');
   const view = new Scene(document.createElement('canvas'));
+  // マップは面と輪郭の1つずつにまとめて描く。箱が増えても、描く命令は増えない。まとめた面は、当たり判定の箱と同じ場所と色
+  {
+    const maps = await import('./js/core/map.js'), solid = view.scene.children.find((o) => o.isMesh && o.geometry.attributes.color), { position, color } = solid.geometry.attributes;
+    view.render([-18, 1.6, 18], -Math.PI / 4, 0, 1 / 60, { showGun: false }); out.drawCalls = view.renderer.info.render.calls;
+    out.mapDraw = out.drawCalls <= 10 && position.count === maps.BOXES.length * 24 && maps.BOXES.every((b, n) => { const want = new THREE.Color(b.color);
+      return [0, 1, 2].every((axis) => { const v = Array.from({ length: 24 }, (_, i) => position.getComponent(n * 24 + i, axis)); return Math.abs(Math.min(...v) - b.min[axis]) < 1e-5 && Math.abs(Math.max(...v) - b.max[axis]) < 1e-5; })
+        && [want.r, want.g, want.b].every((c, i) => Math.abs(color.getComponent(n * 24, i) - c) < 1e-6); });
+  }
   out.headMatches = true;
   for (const [crouch, sliding] of [[0, false], [1, false], [0.5, true], [1, true]]) {
     const p = { id: 1, name: 'a', color: 0, alive: true, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch, sliding };
@@ -611,6 +619,7 @@ try {
     shotPosition = '射撃に付いた位置から判定する'; oldLife = '復活前の射撃とリロードは捨てる'; newLife = '復活後の射撃とリロードは効く'; needLife = '命の番号や位置がおかしい射撃とリロードは捨てる'
     badStance = 'おかしな姿勢の知らせは捨てる'; crouchHit = 'しゃがむと当たり判定が下がる'; crouchRewind = '姿勢も撃った人に見えていた時点で判定する'; crouchShoot = 'しゃがむと低い位置から撃つ'
     botLow = 'ボットはしゃがんだ人を低く狙って当てる'; botPeek = 'ボットは木箱から出た頭を狙う'
+    mapDraw = 'マップの箱をまとめて描き、描く命令が10回以下で、場所と色が当たり判定の箱と同じ'
     spreadGrow = '1発目はまっすぐ飛び、撃ち続けると決まった範囲の中で散り方が増える'; spreadRecover = '撃つのをやめると、0.7秒ほどで元に戻る'
     spreadStance = 'しゃがみで狭く空中で広く散り、滑りと箱の上は立ちと同じ'; spreadSame = '散った弾の命中と、画面に知らせる着弾点が一致する'
     spreadJitter = '射撃の届く間隔が揺れても、撃つ人の画面と判定する側の広がりが同じ'; spreadScoped = 'スコープの一発も、連射の直後だけ散る'; spreadBot =  'ボットの弾も同じ決まりで散る'
@@ -704,7 +713,7 @@ try {
 
   }
   if ($Part -eq 'height') {
-  Write-Host '--- 高低差のあるマップとボットの上り下り ---'
+  Write-Host '--- 高低差のあるマップ ---'
   Open-Game $a
   $rules = Invoke-Js $a @'
 (async () => {
@@ -787,6 +796,10 @@ try {
   const hits = (from, to) => { const { w, a, b, aim } = duel(from, to); w.fire(a.id, aim(b.y + 0.9)); return b.hp < 100; };
   const roofEdge = { x: -9, y: ROOF, z: 3.5 }, yard = { x: -9, y: 0, z: 15 };
   out.shootFloors = hits(roofEdge, yard) && hits(yard, roofEdge) && !hits({ x: -10, y: ROOF, z: 0 }, { x: -11, y: 0, z: -2 }) && !hits({ x: -4, y: ROOF, z: 0 }, { x: -4, y: 0, z: 3 });
+  // いちばん高い屋上(6.6m)の縁と、その上の箱(8.4m)。低い壁に隠れない胸の高さを狙う
+  const TOP = ROOF * 2, roofTop = { x: -9, y: TOP, z: 4.3 }, summit = { x: -11.2, y: 8.4, z: 0 }, far = { x: -9, y: 0, z: 18 };
+  const chest = (from, to) => { const { w, a, b, aim } = duel(from, to); w.fire(a.id, aim(b.y + 1.3)); return b.hp < 100; };
+  out.shootRoof = [roofTop, summit].every((high) => fits({ ...high }, 0) && chest(high, far) && chest(far, high)) && !chest({ x: -10, y: TOP, z: 2.5 }, { x: -10.5, y: ROOF, z: 0 }) && !chest({ x: -10.5, y: ROOF, z: 0 }, { x: -10, y: TOP, z: 2.5 });
   const r = duel({ x: -5, y: 0, z: -18 }, { x: 5, y: 1, z: -18 }), then = r.w.time, high2 = r.aim(1.9);
   r.b.y = 0; r.w.update(0.2); r.w.fire(r.a.id, { ...high2, viewTime: then }); out.rewindHeight = r.b.hp < 100;
 
@@ -820,6 +833,45 @@ try {
   note('道を1本引く時間(ms)', ((performance.now() - t1) / n).toFixed(2));
   out.paths = broken.length === 0; note('道', { n, broken: broken.slice(0, 3) });
 
+  return out;
+})()
+'@
+  Write-Host "  実測: $($rules.notes | ConvertTo-Json -Depth 6 -Compress)"
+  $labels = [ordered]@{
+    stairs = '階段を歩き・ダッシュ・しゃがみで、足を離さず同じ速さで上り下りできる'
+    stairSlide = '階段の上りでも下りでも滑れる'
+    stairJump = '階段の途中で跳んで着地する'
+    stairSide = '階段の横は壁になり、上からは横へ飛び降りられる'
+    stairRoof = '階段の途中で頭がつかえたら、その場で止まる'
+    tunnel = '低い通路は、しゃがみか滑りでだけ通れる'
+    crates = '木箱から通路の上へ跳び継げる'
+    bridge = '橋を渡れ、下もくぐれる'
+    fuzz = 'でたらめに動いてもめり込まず、瞬間移動しない'
+    shootRoof = 'いちばん高い屋上(6.6m)とその箱の上(8.4m)から地面と撃ち合え、屋上の床はさえぎる'
+    shootFloors = '2階と地面の間で撃ち合え、床はさえぎる'
+    rewindHeight = '高さも撃った人に見えていた時点で判定する'
+    paths = 'ボットの道がすべての地点の間でつながる'
+    buildTime = 'ボットの道を2秒以内に作れる'
+    stairAim = '階段の途中のどの瞬間に撃っても、照準の中央の頭に当たる'
+  }
+  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
+
+  }
+  if ($Part -eq 'chase') {
+  Write-Host '--- ボットの追跡と巡回 ---'
+  Open-Game $a
+  $bots = Invoke-Js $a @'
+(async () => {
+  const begun = performance.now();
+  const { World } = await import('./js/core/world.js');
+  const { fits } = await import('./js/core/physics.js');
+  const { findPath } = await import('./js/core/nav.js');
+  const out = { notes: {} }, note = (k, v) => { out.notes[k] = v; };
+  const randomFrom = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const ROOF = 3.3, TOP = ROOF * 2; // ROOF は2階・橋・離れの上、TOP はいちばん高い屋上
+  const roofEdge = { x: -9, y: ROOF, z: 3.5 }, yard = { x: -9, y: 0, z: 15 };
+  const roofTop = { x: -9, y: TOP, z: 4.3 }, summit = { x: -11.2, y: 8.4, z: 0 }, far = { x: -9, y: 0, z: 18 };
+
   // 高さの違う相手を追う。相手は倒れないようにしておく
   const chase = (spot, start, seconds) => {
     const w = new World({ random: randomFrom(5) }), p = w.add('p'), bot = w.add('bot', { bot: true });
@@ -832,28 +884,35 @@ try {
     return null;
   };
   const chases = [[-9, 15], [-4, 14], [-16, 18], [0, 18]].map(([x, z]) => chase(roofEdge, { x, y: 0, z }, 20));
-  out.chaseUp = chases.every(Boolean); note('屋上まで', chases);
+  out.chaseUp = chases.every(Boolean); note('2階まで', chases);
+  const roofChases = [[-9, 15], [-4, 14], [-16, 18], [0, 18]].map(([x, z]) => chase(roofTop, { x, y: 0, z }, 90)); // 撃ち合いながら上がるので、長くかかることがある
+  out.chaseRoof = roofChases.every(Boolean); note('いちばん高い屋上まで', roofChases);
+  out.chaseRoofDown = Boolean(chase({ x: -9, y: 0, z: 14 }, { x: -9, y: TOP, z: 1 }, 20));
   const viaCrate = chase({ x: 3, y: 1.7, z: -9.3 }, { x: 0, y: 0, z: -4 }, 15); out.chaseCrates = viaCrate?.jumped >= 2; note('木箱の道', viaCrate);
   out.chaseDown = Boolean(chase({ x: -9, y: 0, z: 14 }, { x: -9, y: ROOF, z: 1 }, 15));
   {
     // 立っているときと、跳んでいる途中に見失ったときの両方
-    const lost = { ground: [0, 0], air: [0, 0] };
-    for (let s = 1; s <= 240; s++) {
+    const reached = (bot, spot) => bot.onGround && Math.abs(bot.y - spot.y) < 0.2 && Math.hypot(bot.x - spot.x, bot.z - spot.z) < 1.5; // 真上や真下の階は数えない
+    const chaseGone = (spot, from, seeds, seconds) => { const lost = { ground: [0, 0], air: [0, 0] };
+    for (let s = 1; s <= seeds; s++) {
       const w = new World({ random: randomFrom(s) }), p = w.add('p'), bot = w.add('bot', { bot: true });
-      Object.assign(p, roofEdge); Object.assign(bot, yard);
+      Object.assign(p, spot); Object.assign(bot, from);
       for (let i = 0; i < 30; i++) w.update(1 / 60);
       if (bot.brain.targetId !== p.id) continue;
       const tally = bot.onGround ? lost.ground : lost.air; w.remove(p.id); tally[1]++;
-      for (let i = 0; i < 900; i++) { w.update(1 / 60); if (Math.hypot(bot.x - roofEdge.x, bot.z - roofEdge.z) < 1.5 && bot.y > 3.2) { tally[0]++; break; } }
+      for (let i = 0; i < seconds * 60; i++) { w.update(1 / 60); if (reached(bot, spot)) { tally[0]++; break; } }
     }
+    return lost; };
+    const lost = chaseGone(roofEdge, yard, 240, 15), high = chaseGone(roofTop, far, 60, 25);
+    out.chaseLostRoof = high.ground[1] >= 5 && high.ground[0] === high.ground[1] && high.air[0] === high.air[1]; note('屋上で見失った後', high);
     out.chaseLost = lost.ground[1] >= 5 && lost.ground[0] === lost.ground[1]; out.chaseLostAir = lost.air[1] >= 5 && lost.air[0] === lost.air[1]; note('見失った後に着いた回数/試した回数', lost);
   }
-  // ボットには登れない所(高さ1.8の木箱の上)に見える相手がいても、棒立ちにならない
-  {
-    let worst = 0, fewest = Infinity; const spot = { x: -13, y: 1.8, z: 14.5 };
-    for (const [x, z] of [[-18, 18], [-18, 0], [0, 18], [-9, 18]]) for (let s = 1; s <= 60; s++) {
+  // ボットには登れない所(高さ1.8の木箱の上と、屋上の箱の上)に見える相手がいても、棒立ちにならない
+  for (const [name, spot, starts, seeds] of [['unreachable', { x: -13, y: 1.8, z: 14.5 }, [[-18, 0, 18], [-18, 0, 0], [0, 0, 18], [-9, 0, 18]], 60], ['unreachableTop', summit, [[-9, 0, 18], [-9, TOP, 3.5], [-13.5, TOP, -2]], 20]]) {
+    let worst = 0, fewest = Infinity;
+    for (const [x, y, z] of starts) for (let s = 1; s <= seeds; s++) {
       let shots = 0; const w = new World({ random: randomFrom(s) }), p = w.add('p'), bot = w.add('bot', { bot: true }); let from = { x, z }, idle = 0;
-      Object.assign(p, spot); Object.assign(bot, { x, y: 0, z });
+      Object.assign(p, spot); Object.assign(bot, { x, y, z });
       for (let i = 0; i < 1200; i++) {
         p.hp = 100; w.update(1 / 60); shots += w.takeEvents().filter((e) => e.type === 'shot').length;
         if (Math.hypot(bot.x - from.x, bot.z - from.z) > 0.5) { from = { x: bot.x, z: bot.z }; idle = 0; } else worst = Math.max(worst, ++idle / 60);
@@ -861,7 +920,7 @@ try {
       fewest = Math.min(fewest, shots);
     }
     const end = findPath({ x: 0, y: 0, z: 18 }, spot).at(-1);
-    out.unreachable = worst < 3 && fewest > 0 && end.y < 1 && Math.hypot(end.x - spot.x, end.z - spot.z) < 4; note('登れない相手の前(240回)', { 止まった最長秒: worst.toFixed(2), 最も少ない発砲: fewest });
+    out[name] = worst < 3 && fewest > 0 && spot.y - end.y > 1 && spot.y - end.y < 2 && Math.hypot(end.x - spot.x, end.z - spot.z) < 4; note(`登れない相手の前(${starts.length * seeds}回、高さ${spot.y})`, { 止まった最長秒: worst.toFixed(2), 最も少ない発砲: fewest });
   }
   // 建物や通路の中でじっとしている相手へ、角で見え隠れしても撃ち続ける
   {
@@ -896,24 +955,29 @@ try {
     const w = new World({ random: randomFrom(3) }), p = w.add('p'), bot = w.add('bot', { bot: true }); let hops = 0;
     Object.assign(p, { x: 5, y: 0, z: -18 }); Object.assign(bot, { x: -5, y: 0, z: -18 });
     for (let i = 0; i < 1200; i++) { p.hp = 100; const vy = bot.vy; w.update(1 / 60); if (bot.vy > 6 && vy < 1) hops++; }
+    note('かかった秒', ((performance.now() - begun) / 1000).toFixed(1));
     out.combatHop = hops >= 2 && hops < 20; note('撃ち合いで跳んだ回数(20秒)', hops);
   }
   return out;
 })()
 '@
-  Write-Host "  実測: $($rules.notes | ConvertTo-Json -Depth 6 -Compress)"
+  Write-Host "  実測: $($bots.notes | ConvertTo-Json -Depth 6 -Compress)"
   $labels = [ordered]@{
-    stairs = '階段を歩き・ダッシュ・しゃがみで、足を離さず同じ速さで上り下りできる'; stairSlide = '階段の上りでも下りでも滑れる'; stairJump = '階段の途中で跳んで着地する'
-    stairSide = '階段の横は壁になり、上からは横へ飛び降りられる'; stairRoof = '階段の途中で頭がつかえたら、その場で止まる'; tunnel = '低い通路は、しゃがみか滑りでだけ通れる'
-    crates = '木箱から通路の上へ跳び継げる'; bridge = '橋を渡れ、下もくぐれる'; fuzz = 'でたらめに動いてもめり込まず、瞬間移動しない'
-    shootFloors = '屋上と地面の間で撃ち合え、床はさえぎる'; rewindHeight = '高さも撃った人に見えていた時点で判定する'; paths = 'ボットの道がすべての地点の間でつながる'; buildTime = 'ボットの道を2秒以内に作れる'
-    chaseUp = 'ボットが階段で屋上の相手に追いつく'; chaseCrates = 'ボットが木箱を跳び継いで追う'; chaseDown = 'ボットが屋上から下りて追う'; chaseLost = 'ボットが見失った相手を最後に見た屋上まで追う'; chaseLostAir = 'ボットが跳んでいる途中に見失っても、最後に見た屋上まで追う'
-    stairAim = '階段の途中のどの瞬間に撃っても、照準の中央の頭に当たる'
+    chaseRoof = 'ボットが、いちばん高い屋上(6.6m)の相手に追いつく'
+    chaseRoofDown = 'ボットが、いちばん高い屋上から下りて追う'
+    chaseLostRoof = 'ボットが見失った相手を、最後に見たいちばん高い屋上まで追う'
+    unreachableTop = 'いちばん高い所(8.4m)の、登れない相手の前でも、ボットが棒立ちにならない'
+    chaseUp = 'ボットが階段で2階の相手に追いつく'
+    chaseCrates = 'ボットが木箱を跳び継いで追う'
+    chaseDown = 'ボットが2階から下りて追う'
+    chaseLost = 'ボットが見失った相手を最後に見た2階まで追う'
+    chaseLostAir = 'ボットが跳んでいる途中に見失っても、最後に見た2階まで追う'
     unreachable = '登れない所に相手がいても、ボットが棒立ちにならない'
     corner = '建物や通路の角で相手が見え隠れしても、ボットが震えずに撃つ'
-    patrol = 'ボットが止まり続けずに巡回し、2階・いちばん高い屋上・屋内にも行く'; combatHop = 'ボットが撃ち合いの最中にも跳ぶ'
+    patrol = 'ボットが止まり続けずに巡回し、2階・いちばん高い屋上・屋内にも行く'
+    combatHop = 'ボットが撃ち合いの最中にも跳ぶ'
   }
-  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $rules.$k }
+  foreach ($k in $labels.Keys) { Assert-That $labels[$k] $bots.$k }
 
   }
   if ($Part -eq 'map') {
@@ -1335,9 +1399,14 @@ try {
   Assert-That '倒したボットと、自分を倒したボットの名前が、撃破の記録どおりに出る' ($kills.ok -and $kills.killed -gt 0 -and $kills.by -gt 0) $kills.text
 
   # サーチ。ボットに撃たれながら待つので、倒れても困らない最後に試す。遠い角に出ると誰にも届かないことがあるので、近くにボットが来るまで待ってから使う
-  $near = Wait-Js $a "(() => { const s = window.__debug.state(); return s.alive && s.hp > 50 && s.latest.players.some(p => p.bot && p.alive && Math.hypot(p.x - s.body.x, p.y - s.body.y, p.z - s.body.z) < 22); })()" 30
-  Invoke-Hold $a 'KeyE' 60
-  $shown = Wait-Js $a "window.__debug.scan().shown > 0 && document.querySelector('#scan').classList.contains('waiting') && document.querySelector('#found').textContent.includes('見つけました')" 2
+  # 使った直後に自分か相手が倒れると影が消えるので、そのときは待ち時間が明けてから使い直す
+  for ($try = 0; $try -lt 3; $try++) {
+    $near = Wait-Js $a "(() => { const s = window.__debug.state(); return window.__debug.scan().wait === 0 && s.alive && s.hp > 25 && s.latest.players.some(p => p.bot && p.alive && Math.hypot(p.x - s.body.x, p.y - s.body.y, p.z - s.body.z) < 22); })()" 60
+    if (-not $near) { break }
+    Invoke-Hold $a 'KeyE' 60
+    $shown = Wait-Js $a "window.__debug.scan().shown > 0 && document.querySelector('#scan').classList.contains('waiting') && document.querySelector('#found').textContent.includes('見つけました')" 2
+    if ($shown) { break }
+  }
   Save-Shot $a '13-scan'
   Assert-That 'Eで近くのボットの影が出て、待ち時間が画面に出る' ($near -and $shown) (Invoke-Js $a "document.querySelector('#scan').textContent")
   $from = Invoke-Js $a 'window.__debug.events.length'
@@ -1601,17 +1670,53 @@ try {
   if (-not (Wait-Js $a 'window.__debug.state().latest.players.length === 2' 15)) { throw '確認用の参加者が退出しません' }
   Send-Cdp $a 'Page.bringToFront' | Out-Null # c を開いて後ろに回った親の画面を戻す。描画が止まると、この後の狙いを合わせられない
 
-  # 高さの同期: 参加者がキー操作で階段から屋上へ上がり、地面の親と撃ち合う
+  # 高さの同期: 参加者がキー操作で階段から2階へ上がり、地面の親と撃ち合う
   Move-To $b 9 -18; Move-To $b 9 -3.5
   $roof = (Get-State $b).body.y
-  Assert-That '参加者が階段で屋上に上がり、親の画面にも届く' ([Math]::Abs($roof - 3.3) -lt 0.01 -and (Wait-Js $a "Math.abs(window.__debug.state().shown.find(p => p.id === $idB).y - 3.3) < 0.01" 3)) "高さ=$roof"
+  Assert-That '参加者が階段で2階に上がり、親の画面にも届く' ([Math]::Abs($roof - 3.3) -lt 0.01 -and (Wait-Js $a "Math.abs(window.__debug.state().shown.find(p => p.id === $idB).y - 3.3) < 0.01" 3)) "高さ=$roof"
   Move-ToFrontSide $a 9; Move-To $a 9 -14 # 2階の出入り口が見える、階段の正面へ
   Set-AimAt $a $idB; Wait-Frame $a; Save-Shot $a '11-guest-on-roof'
   $from = Invoke-Js $a 'window.__debug.events.length'
   Invoke-Click $a
-  Assert-That '地面の親の弾が屋上の参加者に当たる' (Wait-Js $a "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.by === $idA && e.target === $idB)" 3)
+  Assert-That '地面の親の弾が2階の参加者に当たる' (Wait-Js $a "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.by === $idA && e.target === $idB)" 3)
   Set-AimAt $b $idA; Wait-Frame $b; Save-Shot $b '12-view-from-roof'; Invoke-Click $b
-  Assert-That '屋上の参加者の弾が地面の親に当たる' (Wait-Js $a "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.by === $idB && e.target === $idA)" 3)
+  Assert-That '2階の参加者の弾が地面の親に当たる' (Wait-Js $a "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.by === $idB && e.target === $idA)" 3)
+  # いちばん高い屋上へ、2階の東の踊り場から階段で上がる。親は通りから撃ち合う
+  $level = { param([double]$y) Wait-Js $a "(() => { const p = window.__debug.state().shown.find(p => p.id === $idB); return Math.abs(p.y - $y) < 0.01; })()" 3 }
+  Move-To $b 13 -3.6; Move-To $b 15.75 -3.6; Move-To $b 15.75 4.2; Move-To $b 13.5 4.2
+  $roof = (Get-State $b).body.y
+  Assert-That '参加者が階段でいちばん高い屋上(6.6m)に上がり、親の画面にも届く' ([Math]::Abs($roof - 6.6) -lt 0.01 -and (& $level 6.6)) "高さ=$roof"
+  # 屋上の箱の前で跳び、上へブリンクして乗る。W は箱の上にいる間だけ押す。描画とゲームの更新は別の時計なので、ゲームが受け取ったのを見て次へ進む
+  Move-To $b 13.2 0
+  Invoke-Js $b @'
+(() => {
+  const key = (type, code) => document.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true })), begun = performance.now();
+  window.__debug.aim(Math.PI / 2, 1.5);
+  let phase = 0, held = false;
+  const step = () => {
+    const { body } = window.__debug.state(), over = body.y > 8.4 && body.x > 11.4;
+    if (phase === 0) { key('keydown', 'Space'); phase = 1; }
+    else if (phase === 1 && body.y > 7.2) { key('keyup', 'Space'); phase = 2; }
+    else if (phase === 2 && !body.jumpHeld) { key('keydown', 'Space'); phase = 3; }
+    else if (phase === 3 && body.blinkWait > 0) { key('keyup', 'Space'); phase = 4; }
+    if (over !== held) { held = over; key(over ? 'keydown' : 'keyup', 'KeyW'); }
+    if (performance.now() - begun < 2500) requestAnimationFrame(step); else for (const code of ['Space', 'KeyW']) key('keyup', code);
+  };
+  step(); return 1;
+})()
+'@ | Out-Null
+  $summit = Wait-Js $b '(() => { const { body } = window.__debug.state(); return body.onGround && Math.abs(body.y - 8.4) < 0.01; })()' 4
+  Assert-That '参加者がブリンクでいちばん高い所(8.4m)に乗り、親の画面にも届く' ($summit -and (& $level 8.4)) "高さ=$((Get-State $b).body.y)"
+  Start-Sleep -Milliseconds 2500 # 上の操作が終わるのを待つ
+  Move-To $b 9 -2; Move-To $b 8.8 -4.2; Move-ToFrontSide $a 9
+  foreach ($p in $a, $b) { if (-not (Wait-Js $p 'window.__debug.state().alive && window.__debug.state().ammo > 0' 8)) { throw '撃てる状態になりません' } }
+  $from = Invoke-Js $a 'window.__debug.events.length'
+  Set-AimAt $a $idB 1.3; Invoke-Click $a
+  Assert-That '地面の親の弾が、いちばん高い屋上の参加者に当たる' (Wait-Js $a "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.by === $idA && e.target === $idB)" 3) "高さ=$((Get-State $b).body.y)"
+  Set-AimAt $b $idA 1.3; Invoke-Click $b
+  Assert-That 'いちばん高い屋上の参加者の弾が、地面の親に当たる' (Wait-Js $a "window.__debug.events.slice($from).some(e => e.type === 'hit' && e.by === $idB && e.target === $idA)" 3)
+  # 屋上の橋の口から、真下の中央の橋の高さへ戻る。階段を逆にたどる
+  Move-To $b 13.5 4.2; Move-To $b 15.75 4.2; Move-To $b 15.75 -3.6; Move-To $b 13 -3.6; Move-To $b 9.5 -3
   Move-To $b 9.5 0; Move-To $b 0 0; $bridge = (Get-State $b).body.y; Save-Shot $b '13-bridge'
   Move-To $b -9.5 0; Move-To $b -9 3.5; Move-To $b -9 13; $ground = (Get-State $b).body.y
   Invoke-Js $b 'window.__debug.aim(0.35, 0.05)' | Out-Null; Wait-Frame $b; Save-Shot $b '14-house'

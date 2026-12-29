@@ -52,23 +52,24 @@ func _replay(scene: Dictionary) -> bool:
 	var left: int = 0
 	var next_step: int = 0
 	var next_event: int = 0
+	var perch: Array = [] if scene.perch == null else scene.perch # 人が立ったままの場所 [x, y, z]。空なら動き回る
 	for i: int in int(scene.frames):
 		left -= 1
 		if next_step < scene.steps.size() and int(scene.steps[next_step][0]) == i:
 			var s: Array = scene.steps[next_step]
 			next_step += 1
 			left = int(s[1]) - 1
-			input.forward = 0.0 if scene.roof else float(s[2])
-			input.side = 0.0 if scene.roof else float(s[3])
+			input.forward = float(s[2]) if perch.is_empty() else 0.0
+			input.side = float(s[3]) if perch.is_empty() else 0.0
 			input.yaw = s[4]
 			input.pitch = s[5]
-			input.jump = s[6] and not scene.roof
+			input.jump = s[6] and perch.is_empty()
 			input.sprint = s[7]
 			input.crouch = s[8]
 			shoot = int(s[9])
 		if me.life != life:
 			life = me.life
-			body = PlayerBody.at(-13.0, 3.3, -3.0) if scene.roof else PlayerBody.at(me.x, me.y, me.z)
+			body = PlayerBody.at(me.x, me.y, me.z) if perch.is_empty() else PlayerBody.at(perch[0], perch[1], perch[2])
 		if me.alive:
 			body.step(input, 1.0 / 60.0)
 			world.move(me.id, Pose.of(body, input.yaw, input.pitch, life))
