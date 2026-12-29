@@ -996,10 +996,58 @@ try {
   foreach ($stack in $stacks) {
     Assert-That "続けて倒すと、名前が中央の下に3人まで積まれ、ほかの表示に重ならない($($stack.size))" ($stack.text -eq '<i>2</i> を撃破,ながいなまえのプレイヤー を撃破,4人目 を撃破' -and $stack.apart -and $stack.center -and $stack.line) "スコープの文字との間=$($stack.gap)px 1人のときの下の空き=$($stack.bottom)%"
   }
-  # 次の new Hud() も表示を消すので、自動で消えることは先に確かめる
-  Assert-That '倒した相手の名前は、しばらくで消える' (Wait-Js $a "document.querySelector('#kills').children.length === 0" 5)
+  # new Hud() と reset() は表示を消すので、ほかの確認より先に、3行ある状態から自然に0行になるのを見る
+  $gone = Invoke-Js $a "new Promise((done) => { const rows = document.querySelector('#kills').children, from = rows.length, start = performance.now(); (function look() { const time = performance.now() - start; if (rows.length === 0 || time > 5000) done({ from, left: rows.length, ms: Math.round(time) }); else requestAnimationFrame(look); })(); })"
+  Assert-That '倒した相手の名前は、3人分が出ている状態から、しばらくで自然に消える' ($gone.from -eq 3 -and $gone.left -eq 0 -and $gone.ms -gt 500) "$($gone.from)行 -> $($gone.left)行 $($gone.ms)ms"
   $unknown = Invoke-Js $a "(async () => { const { Hud } = await import('./js/view/hud.js'), dead = document.querySelector('#dead'); new Hud(); dead.hidden = false; const text = dead.innerText; dead.hidden = true; return text; })()"
   Assert-That '相手の名前がまだ分からないときは「倒されました。」だけを出す' ($unknown -like '倒されました。*') $unknown
+  # 能力のアイコン: 状態の計算、光る瞬間、ほかの表示と重ならないこと。ゲームの描画が上書きしないよう、待たずに読み切る
+  $abilityJs = @'
+(async () => {
+  const { Hud } = await import('./js/view/hud.js'), { scanAbility, blinkAbility } = await import('./js/view/ability.js');
+  const { SCAN } = await import('./js/core/scan.js'), { RULES } = await import('./js/core/rules.js');
+  const hud = new Hud(), $ = (s) => document.querySelector(s), out = {}, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const scan = (wait, effect = 0, alive = true) => scanAbility({ alive, wait, effect }), blink = (wait, alive = true) => blinkAbility({ alive, wait });
+  out.calc = same(scan(0), { state: 'ready', fill: 1, seconds: 0 }) && same(scan(SCAN.interval), { state: 'cooling', fill: 0, seconds: 12 })
+    && same(scan(SCAN.interval / 4), { state: 'cooling', fill: 0.75, seconds: 3 }) && same(scan(10.5, SCAN.showTime / 2), { state: 'active', fill: 0.5, seconds: 0 })
+    && same(scan(6, 1, false), { state: 'off', fill: 0.5, seconds: 6 }) && same(blink(0), { state: 'ready', fill: 1, seconds: 0, uses: 1 })
+    && same(blink(RULES.blinkInterval / 2), { state: 'cooling', fill: 0.5, seconds: 1, uses: 0 }) && same(blink(1, false), { state: 'off', fill: 1, seconds: 0, uses: 0 });
+  const box = $('#blink'), show = (s) => { hud.ability('blink', s); return box.classList.contains('flash'); };
+  const look = () => { const css = (s) => getComputedStyle(box.querySelector(s)); return { art: +css('.art').opacity, dash: parseFloat(css('.rim').strokeDasharray), text: box.querySelector('.seconds').textContent, spent: !!box.querySelector('.use.spent') }; };
+  const first = show(blink(0)), ready = look(), waiting = show(blink(0.5)), cooling = look();
+  out.look = same(ready, { art: 1, dash: 1, text: '', spent: false }) && same(cooling, { art: 0.25, dash: 0.75, text: '1', spent: true });
+  const flashed = show(blink(0)), moving = getComputedStyle(box.querySelector('svg')).animationName;
+  out.flash = !first && !waiting && flashed && moving === 'ability-ready' && !show(blink(2)); // 光っている途中で使ったら、すぐ止める
+  // いちばん場所を取る形で比べる: 見出しと8人分の得点(人6とボット2)、名前3つ、リロード中、倒された表示、スコープ
+  hud.ability('scan', scan(12));
+  for (let i = 0; i < 3; i++) hud.killed('ながいなまえのプレイヤー');
+  for (let i = 0; i < 5; i++) hud.feed('ながいなまえのプレイヤー が ながいなまえのプレイヤー を倒しました');
+  const players = Array.from({ length: RULES.maxHumans + RULES.roomBots }, (_, id) => ({ id, name: 'ながいなまえのプレイヤー', kills: 10, deaths: 10 }));
+  hud.update({ id: 0, hp: 100, alive: false, respawnIn: 3 }, { ammo: 12, reloading: true }, players, 0, { scoped: true });
+  hud.killedBy('ながいなまえのプレイヤー'); hud.alert('found', '3人見つけました(近いのは後ろ 25m)'); $('#found').hidden = $('#crosshair').hidden = false;
+  const rect = (e) => { const r = document.createRange(); r.selectNodeContents(e); return (e.id === 'scopeText' ? r : e).getBoundingClientRect(); }; // #scopeText の箱は画面の幅いっぱいなので、文字で測る
+  const icons = [...document.querySelectorAll('#abilities, .ability, .ability kbd')].map(rect);
+  const others = ['#crosshair', '#scope i', '#scopeText', '#health', '#ammo', '#kills', '#feed', '#scores', '#dead', '#alerts'];
+  const hits = (s) => { const r = rect($(s)); return icons.some((k) => r.width > 0 && r.right > k.left && r.left < k.right && r.bottom > k.top && r.top < k.bottom); };
+  out.empty = others.filter((s) => rect($(s)).height === 0).join(); out.over = others.filter(hits).join();
+  out.inside = icons.every((k) => k.left > innerWidth / 2 && k.right <= innerWidth && k.top > innerHeight / 2 && k.bottom <= innerHeight);
+  out.rows = document.querySelectorAll('#scores tr').length; out.scoreGap = Math.round(rect($('#abilities')).top - rect($('#scores')).bottom);
+  out.gap = Math.round(rect($('#ammo')).left - rect($('#abilities')).right); out.size = `${innerWidth}x${innerHeight}`;
+  hud.reset(); $('#found').hidden = $('#dead').hidden = true;
+  return out;
+})()
+'@
+  $icons = foreach ($size in @(@(800, 240), @(800, 320), @(800, 450), @(1280, 400), @(1280, 720))) {
+    Send-Cdp $a 'Emulation.setDeviceMetricsOverride' @{ width = $size[0]; height = $size[1]; deviceScaleFactor = 1; mobile = $false } | Out-Null
+    Wait-Frame $a
+    Invoke-Js $a $abilityJs
+  }
+  Assert-That '能力の残り時間の割合・秒数・使える回数を、状態ごとに計算する' $icons[0].calc
+  Assert-That '待ち時間中は暗くなり、縁が戻った分だけ塗られ、残り秒数が出る' $icons[0].look
+  Assert-That '使えるようになった瞬間だけアイコンが光る' $icons[0].flash
+  foreach ($icon in $icons) {
+    Assert-That "能力のアイコンが右下に収まり、ほかの表示に重ならない($($icon.size))" ($icon.inside -and -not $icon.over -and -not $icon.empty -and $icon.rows -eq 9) "得点表=$($icon.rows)行 その下の空き=$($icon.scoreGap)px 弾数との間=$($icon.gap)px 重なり=[$($icon.over)] 測れない=[$($icon.empty)]"
+  }
   Assert-That '右クリックを離すと戻る' (Wait-Js $a "window.__debug.state().fov > 74 && document.querySelector('#scope').hidden" 2)
   # 連射の直後に覗いて戻す。視野が変わる途中のどのコマでも、輪の幅がそのコマの視野に合う
   if (-not (Wait-Js $a 'window.__debug.state().ammo === 12' 4)) { throw 'リロードが終わりません' }
@@ -1071,6 +1119,8 @@ try {
   Invoke-Hold $a 'Space' 80; Start-Sleep -Milliseconds 80; Invoke-Hold $a 'Space' 80; Start-Sleep -Milliseconds 200
   $s = Get-State $a
   Assert-That '空中のスペースでブリンクする' ($s.body.x - $x0 -gt 3 -and (Invoke-Js $a "window.__heard.includes('blink')")) "移動=$([Math]::Round($s.body.x - $x0, 1))m"
+  Assert-That 'ブリンクの後、アイコンが待ち時間になり、使えるようになった瞬間に光る' ((Invoke-Js $a "document.querySelector('#blink').classList.contains('cooling') && document.querySelector('#blink .seconds').textContent !== ''") -and
+    (Invoke-Js $a "new Promise((done) => { const end = performance.now() + 4000, box = document.querySelector('#blink'); (function look() { if (box.classList.contains('flash')) done(box.classList.contains('ready')); else if (performance.now() > end) done(false); else requestAnimationFrame(look); })(); })"))
   # 見上げて(上)・S(後ろ)・A(左)。進んだ向きと、画面に残った最高の高さを見る
   Invoke-Js $a "(() => { const top = () => { const s = window.__debug.state(); if (s) window.__top = Math.max(window.__top ?? 0, s.body.y); setTimeout(top, 5); }; top(); return 1; })()" | Out-Null
   $tries = @{}
@@ -1215,12 +1265,15 @@ try {
   # サーチ。ボットに撃たれながら待つので、倒れても困らない最後に試す。遠い角に出ると誰にも届かないことがあるので、近くにボットが来るまで待ってから使う
   $near = Wait-Js $a "(() => { const s = window.__debug.state(); return s.alive && s.hp > 50 && s.latest.players.some(p => p.bot && p.alive && Math.hypot(p.x - s.body.x, p.y - s.body.y, p.z - s.body.z) < 22); })()" 30
   Invoke-Hold $a 'KeyE' 60
-  $shown = Wait-Js $a "window.__debug.scan().shown > 0 && document.querySelector('#scan').classList.contains('waiting') && document.querySelector('#found').textContent.includes('見つけました')" 2
+  $shown = Wait-Js $a "window.__debug.scan().shown > 0 && document.querySelector('#scan').classList.contains('active') && document.querySelector('#found').textContent.includes('見つけました')" 2
   Save-Shot $a '13-scan'
-  Assert-That 'Eで近くのボットの影が出て、待ち時間が画面に出る' ($near -and $shown) (Invoke-Js $a "document.querySelector('#scan').textContent")
+  Assert-That 'Eで近くのボットの影が出て、アイコンが効果中になる' ($near -and $shown) "近くにボット=$near 表示=$shown $(Invoke-Js $a "(() => { const s = window.__debug.state(), v = window.__debug.scan(); return [document.querySelector('#scan').className, document.querySelector('#found').textContent, '影=' + v.shown, '見つけた数=' + v.marks.length, '体力=' + s.hp, '最寄り=' + Math.min(...s.latest.players.filter(p => p.bot && p.alive).map(p => Math.hypot(p.x - s.body.x, p.y - s.body.y, p.z - s.body.z))).toFixed(1)].join(' '); })()")"
   $from = Invoke-Js $a 'window.__debug.events.length'
   Invoke-Hold $a 'KeyE' 60
   Assert-That '影は3秒ほどで消え、待っている間のEは効かない' ((Wait-Js $a 'window.__debug.scan().shown === 0' 4) -and (Invoke-Js $a "window.__debug.scan().wait > 5 && !window.__debug.events.slice($from).some(e => e.type === 'scan')"))
+  Wait-Frame $a
+  $icon = Invoke-Js $a "(() => { const e = document.querySelector('#scan'), left = +e.querySelector('.seconds').textContent; return { state: e.className, left, near: Math.abs(left - window.__debug.scan().wait) <= 1.1 }; })()"
+  Assert-That '影が消えた後は、透視のアイコンに残り秒数が出る' ($icon.state -match 'cooling|off' -and $icon.left -gt 0 -and $icon.near) "$($icon.state) 残り=$($icon.left)"
   Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'
   if (Invoke-Js $a "document.querySelector('#pause').hidden") { Invoke-Js $a 'document.exitPointerLock()' | Out-Null }
   Assert-That 'Escでメニューが出る' (Wait-Js $a "!document.querySelector('#pause').hidden" 3)
