@@ -191,6 +191,8 @@ func _on_key(event: InputEventKey) -> void:
 	if not event.pressed or event.echo:
 		return
 	match event.physical_keycode:
+		KEY_SPACE:
+			play.respawn()
 		KEY_R:
 			play.reload()
 		KEY_E:

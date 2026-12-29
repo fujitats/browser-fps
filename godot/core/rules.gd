@@ -16,6 +16,7 @@ const FALLOFF_MIN: float = 0.4
 const MAGAZINE: int = 12
 const FIRE_INTERVAL: float = 0.18
 const RELOAD_TIME: float = 1.4
+## 倒されてから、何もしなくても復活するまでの秒。Godot 版の人は、待たずに Space で復活できる
 const RESPAWN_DELAY: float = 3.0
 ## 復活してから無敵でいられる秒。左右どちらかのクリックか、撃った時点で先に終わる
 const GUARD_TIME: float = 5.0

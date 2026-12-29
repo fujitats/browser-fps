@@ -135,7 +135,7 @@ static func alert_row(screen_height: float) -> float:
 	return minf(24.0, screen_height * 0.05)
 
 
-## 低い画面でも、スコープの文字と撃破の行、知らせと撃たれた向き、得点表と能力のアイコンが重ならないようにする。
+## 低い画面でも、スコープの文字と撃破の行、知らせと撃たれた向き、得点表・倒された表示と能力のアイコンが重ならないようにする。
 func _fit_height() -> void:
 	var row: float = alert_row(size.y)
 	for i: int in 2:
@@ -145,6 +145,8 @@ func _fit_height() -> void:
 		line.offset_bottom = line.offset_top
 	_fit_scores()
 	_scope_text.add_theme_font_size_override("font_size", _scaled(16, SCOPE_TEXT_SIZE))
+	_dead.add_theme_font_size_override("font_size", _scaled(26, 0.06))
+	_dead.offset_bottom = 0.0
 	_scope_text.offset_bottom = 0.0 # 前の大きさが残らないよう、文字の高さまで縮める
 	_kills.offset_bottom = -minf(20.0, size.y * KILL_BOTTOM)
 	_kills.offset_top = _kills.offset_bottom
@@ -264,6 +266,7 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	_reloading.visible = play.weapon.reloading
 	if not _reloading.visible:
 		_ammo_box.offset_top = _ammo_box.offset_bottom # 広げた高さを戻す
+	aim.alive = me.alive
 	aim.scoped = play.alive and play.controls.scoping
 	aim.spread = spread
 	aim.hurt = maxf(0.0, aim.hurt - dt * 2.0)
@@ -277,7 +280,8 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	if me.alive:
 		_killer = "" # 次に倒されたとき、前の相手の名前を出さない
 	else:
-		_dead.text = "%s倒されました。%d秒後に復活します。" % ["" if _killer.is_empty() else _killer + " に", ceili(me.respawn_in)]
+		var way: String = "スペースでリスポーン(%d秒後に自動)" if play.session.can_respawn else "%d秒後にリスポーンします"
+		_dead.text = "%s倒されました\n%s" % ["" if _killer.is_empty() else _killer + " に", way % ceili(me.respawn_in)]
 	_show_scores(latest.players, me.id)
 
 

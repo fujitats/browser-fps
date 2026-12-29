@@ -155,7 +155,7 @@ func test_倒されると名前が出て復活する() -> void:
 			texts.append(_main.hud._dead.text)
 			break
 	assert_true(died, "100秒以内に倒される")
-	assert_string_starts_with(texts[0] if died else "", "ボット1 に倒されました。")
+	assert_string_starts_with(texts[0] if died else "", "ボット1 に倒されました\nスペースでリスポーン(")
 	var life: int = _main.play.life
 	_run(200)
 	assert_eq(_main.play.life, life + 1)
@@ -171,6 +171,48 @@ func _revive() -> void:
 	_run(184)
 	assert_true(_main.play.alive)
 	_main._process(DT)
+
+
+func _fall() -> void:
+	var world: GameWorld = _main.play.session._world
+	world._damage(world.players[2], world.players[1], false, Rules.MAX_HP)
+	_run(2)
+	assert_false(_main.play.alive)
+
+
+func test_倒された後に_Space_ですぐ復活し_押したままでは跳ばない() -> void:
+	_fall()
+	var life: int = _main.play.life
+	_key(KEY_SPACE)
+	_run(3)
+	assert_true(_main.play.alive, "待たずに復活する")
+	assert_eq(_main.play.life, life + 1)
+	assert_true(_main.play.guarded, "復活後の無敵は同じように付く")
+	_key(KEY_W) # ほかのキーを押しても、押したままの Space は数えない
+	_run(20)
+	assert_true(_main.play.body.on_ground, "復活に使った Space で跳ばない")
+	assert_eq(_main.play.body.y, 0.0)
+	_key(KEY_SPACE, false)
+	_run(1)
+	_key(KEY_SPACE)
+	_run(2)
+	assert_false(_main.play.body.on_ground, "押し直せば跳ぶ")
+	assert_eq(_main.play.life, life + 1, "生きている間の Space では復活しない")
+
+
+func test_跳ぶために押していた_Space_では復活しない() -> void:
+	_key(KEY_SPACE)
+	_fall()
+	var echo: InputEventKey = InputEventKey.new()
+	echo.physical_keycode = KEY_SPACE
+	echo.pressed = true
+	echo.echo = true
+	_main._input(echo)
+	_run(10)
+	assert_false(_main.play.alive)
+	_run(180)
+	assert_true(_main.play.alive, "押し直さなければ3秒後")
+	assert_true(_main.play.body.on_ground, "復活しても、押したままの Space では跳ばない")
 
 
 func _guard_shown() -> bool:

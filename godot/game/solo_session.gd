@@ -58,5 +58,9 @@ func unguard(life: int) -> void:
 	_world.drop_guard(my_id, life)
 
 
+func respawn(life: int) -> void:
+	_world.respawn(my_id, life)
+
+
 func scan(pose: Pose) -> void:
 	_world.scan_from(my_id, pose)

@@ -10,6 +10,8 @@ var scoped: bool = false
 var spread: float = 0.0
 ## 攻撃を受けたときの赤さ。0〜1
 var hurt: float = 0.0
+## 倒されている間は、中央の文字に重ならないよう照準を出さない
+var alive: bool = true
 ## 復活後の無敵か
 var guarded: bool = false
 
@@ -26,6 +28,8 @@ func _draw() -> void:
 		_draw_edge(Color(0.87, 0.13, 0.07, hurt * 0.8), 140.0)
 	if scoped:
 		_draw_scope(center)
+	elif not alive:
+		return
 	elif cross:
 		_draw_cross(center)
 	else:

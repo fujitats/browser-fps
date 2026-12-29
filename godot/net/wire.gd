@@ -59,7 +59,7 @@ static func fire(pose: Pose, view_time: float, scoped: bool) -> Dictionary:
 	return with_pose("fire", pose).merged({"viewTime": view_time, "scoped": scoped})
 
 
-## type は reload か unguard。
+## type は reload か unguard か respawn。respawn は Godot 版だけのもので、JS 版の親は読まずに捨てる。
 static func with_life(type: String, life: int) -> Dictionary:
 	return {"type": type, "life": life}
 
@@ -85,7 +85,7 @@ static func parse_guest(m: Dictionary) -> GuestMessage:
 				parsed.view_time = m.viewTime
 				parsed.scoped = m.scoped
 			return parsed
-		"reload", "unguard":
+		"reload", "unguard", "respawn":
 			if not _whole(m.get("life")):
 				return null
 			parsed.life = int(m.life)
@@ -129,7 +129,12 @@ static func _whole(v: Variant) -> bool:
 # ---- 部屋の親から参加者へ ----
 
 static func welcome(id: int, snapshot: Snapshot) -> Dictionary:
-	return {"type": "welcome", "id": id, "snapshot": from_snapshot(snapshot)}
+	return {"type": "welcome", "id": id, "snapshot": from_snapshot(snapshot), "canRespawn": true}
+
+
+## 入室の返事をくれた親が、待たずに復活する知らせ(respawn)を受け取れるか。JS 版の親の返事には、この欄がない。
+static func can_respawn(m: Dictionary) -> bool:
+	return _flag(m, "canRespawn")
 
 
 static func state_of_match(snapshot: Snapshot, events: Array[GameEvent]) -> Dictionary:
