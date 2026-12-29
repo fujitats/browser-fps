@@ -2,9 +2,9 @@ class_name ArenaView
 extends Node3D
 ## 試合の3D表示。マップ・ほかの人・弾の線・サーチの影・自分の銃を描く。
 
-const FOV: float = 75.0
-const SCOPE_FOV: float = 25.0
-const BLINK_FOV: float = 87.0
+## 設定した視野に対する、画面の端の広がりの倍率。視野が75度なら、スコープは25度、ブリンクは87度になる
+const SCOPE_SPREAD: float = tan(deg_to_rad(25.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
+const BLINK_SPREAD: float = tan(deg_to_rad(87.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
 const SKY: int = 0x8fb6d8
 const MARK_COLOR: int = 0xff4d2e
 
@@ -16,6 +16,8 @@ class Tracer extends RefCounted:
 	var total: float
 
 
+## 設定した視野の角度(度)
+var fov: float = Settings.DEFAULT_FOV
 var _camera: Camera3D = Camera3D.new()
 var _gun: Node3D = Node3D.new()
 var _flash: MeshInstance3D
@@ -26,17 +28,25 @@ var _ghosts: Node3D = Node3D.new()
 var _ghost_fill: StandardMaterial3D = _ghost_material()
 var _ghost_edge: StandardMaterial3D = _ghost_material()
 var _kick: float = 0.0
+## 体を進めた前と後の目の位置。体は1秒に60回しか進まないので、描くときはこの間をなめらかにつなぐ
+var _eye_from: Vector3 = Vector3.ZERO
+var _eye_to: Vector3 = Vector3.ZERO
+var _eye_body: PlayerBody = null
 
 
 ## 覗いている間も、画面上で同じだけ視点が動いて見えるようにする倍率。
 static func scope_sensitivity() -> float:
-	return tan(deg_to_rad(SCOPE_FOV) / 2.0) / tan(deg_to_rad(FOV) / 2.0)
+	return SCOPE_SPREAD
+
+
+func _spread_fov(spread: float) -> float:
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(fov) / 2.0) * spread))
 
 
 func _ready() -> void:
 	_build_light()
 	_build_map()
-	_camera.fov = FOV
+	_camera.fov = fov
 	_camera.near = 0.05
 	_camera.far = 200.0
 	add_child(_camera)
@@ -182,15 +192,27 @@ func clear() -> void:
 
 ## タイトル画面の背景。マップのまわりをゆっくり回る。
 func show_title(time: float, dt: float) -> void:
-	_place_camera(Vector3(sin(time * 0.1) * 24.0, 12.0, cos(time * 0.1) * 24.0), time * 0.1, -0.45, FOV, dt)
+	_place_camera(Vector3(sin(time * 0.1) * 24.0, 12.0, cos(time * 0.1) * 24.0), time * 0.1, -0.45, fov, dt)
 	_gun.visible = false
 
 
-func show_play(play: Play, dt: float) -> void:
-	var scoped: bool = play.alive and play.controls.scoping
-	var fov: float = SCOPE_FOV if scoped else BLINK_FOV if play.body.blink_left > 0.0 else FOV
+## 体を1回進めるたびに呼ぶ。復活で別の場所に移ったときは、間をつながない。
+func follow(play: Play) -> void:
 	var eye: float = play.body.eye_height() if play.alive else play.body.y + 0.4
-	_place_camera(Vector3(play.body.x, eye, play.body.z), play.yaw, play.pitch, fov, dt)
+	_eye_from = _eye_to
+	_eye_to = Vector3(play.body.x, eye, play.body.z)
+	if play.body != _eye_body:
+		_eye_body = play.body
+		_eye_from = _eye_to
+
+
+func show_play(play: Play, dt: float) -> void:
+	if play.body != _eye_body:
+		follow(play)
+	var scoped: bool = play.alive and play.controls.scoping
+	var angle: float = _spread_fov(SCOPE_SPREAD) if scoped else _spread_fov(BLINK_SPREAD) if play.body.blink_left > 0.0 else fov
+	var eye: Vector3 = _eye_from.lerp(_eye_to, Engine.get_physics_interpolation_fraction())
+	_place_camera(eye, play.yaw, play.pitch, angle, dt)
 	_kick = maxf(0.0, _kick - dt * 9.0)
 	var reloading: bool = play.weapon.reloading
 	_gun.visible = play.alive and not scoped
@@ -206,10 +228,10 @@ func show_play(play: Play, dt: float) -> void:
 			_tracers.remove_at(i)
 
 
-func _place_camera(at: Vector3, yaw: float, pitch: float, fov: float, dt: float) -> void:
+func _place_camera(at: Vector3, yaw: float, pitch: float, angle: float, dt: float) -> void:
 	_camera.position = at
 	_camera.rotation = Vector3(pitch, yaw, 0.0)
-	_camera.fov = lerpf(_camera.fov, fov, 1.0 - exp(-dt * 25.0))
+	_camera.fov = lerpf(_camera.fov, angle, 1.0 - exp(-dt * 25.0))
 
 
 ## 視線からの角度(ラジアン)が、高さ height の画面の中心からどれだけ離れるか。

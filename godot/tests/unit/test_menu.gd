@@ -63,10 +63,10 @@ func _check(shade: Control) -> void:
 			assert_signal_emit_count(item, "pressed", 1, "%s が押せる" % (item as Button).text)
 		else:
 			var bar: HSlider = item
-			bar.set_value_no_signal(0.0)
+			bar.set_value_no_signal(bar.min_value)
 			_click(at, true)
 			_click(at, false)
-			assert_almost_eq(bar.value, 50.0, 5.0, "つまみが動く")
+			assert_almost_eq(bar.ratio, 0.5, 0.05, "つまみが動く")
 
 
 func test_低い窓でも_タイトルの全部の項目に届いて押せる() -> void:
@@ -91,6 +91,13 @@ func test_つまみの上でホイールを回すと_値は変わらず画面が
 	_wheel(at, MOUSE_BUTTON_WHEEL_DOWN)
 	assert_gt(scroll.scroll_vertical, before)
 	assert_eq(bar.value, 50.0)
+
+
+func test_普通の窓では_タイトルもスクロールしない() -> void:
+	_window.size = Vector2i(1280, 720)
+	_menu.show_title()
+	await wait_process_frames(3)
+	assert_false(_scroll(_menu._title).get_v_scroll_bar().visible)
 
 
 func test_窓を縮めても戻しても_板が窓に合う() -> void:

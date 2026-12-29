@@ -48,8 +48,12 @@ func _ready() -> void:
 	menu.fullscreen_pressed.connect(_toggle_fullscreen)
 	menu.volume_changed.connect(_on_volume_changed)
 	menu.volume_chosen.connect(sounds.play_name.bind(SoundCue.Name.SHOT)) # 決めた音量を聞かせる
+	menu.fov_changed.connect(_on_fov_changed)
+	menu.max_fps_changed.connect(_on_max_fps_changed)
 	_show_reticle()
 	_show_volume()
+	_show_fov()
+	_show_max_fps()
 	menu.code = Network.normalize_code(Browser.invited_code())
 	if not menu.code.is_empty():
 		menu.show_status("招待されています。名前を入れて「部屋に入る」を押してください。")
@@ -228,6 +232,7 @@ func _physics_process(delta: float) -> void:
 		elif _was_captured:
 			pause()
 	play.tick(delta, _now())
+	arena.follow(play)
 	soundscape.settle()
 	if not _ended.is_empty():
 		leave(_ended)
@@ -313,6 +318,29 @@ func _show_volume() -> void:
 	var volumes: Dictionary[Settings.Volume, int] = _settings.volumes
 	sounds.mixer.set_volume(volumes[Settings.Volume.MASTER] / 100.0, volumes[Settings.Volume.EFFECTS] / 100.0)
 	menu.show_volume(volumes)
+
+
+func _on_fov_changed(value: int) -> void:
+	_settings.fov = value
+	_settings.save()
+	_show_fov()
+
+
+func _show_fov() -> void:
+	arena.fov = _settings.fov
+	menu.show_fov(_settings.fov)
+
+
+func _on_max_fps_changed(value: int) -> void:
+	_settings.max_fps = value
+	_settings.save()
+	_show_max_fps()
+
+
+## 自動(0)では上限を付けない。描く回数はディスプレイの周期に合うので、その速さまで出る。
+func _show_max_fps() -> void:
+	Engine.max_fps = _settings.max_fps
+	menu.show_max_fps(_settings.max_fps)
 
 
 func _toggle_fullscreen() -> void:
