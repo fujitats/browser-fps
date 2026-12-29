@@ -63,10 +63,10 @@ func _check(shade: Control) -> void:
 			assert_signal_emit_count(item, "pressed", 1, "%s が押せる" % (item as Button).text)
 		else:
 			var bar: HSlider = item
-			bar.set_value_no_signal(0.0)
+			bar.set_value_no_signal(bar.min_value)
 			_click(at, true)
 			_click(at, false)
-			assert_almost_eq(bar.value, 50.0, 5.0, "つまみが動く")
+			assert_almost_eq(bar.ratio, 0.5, 0.05, "つまみが動く")
 
 
 func test_低い窓でも_タイトルの全部の項目に届いて押せる() -> void:
@@ -91,6 +91,55 @@ func test_つまみの上でホイールを回すと_値は変わらず画面が
 	_wheel(at, MOUSE_BUTTON_WHEEL_DOWN)
 	assert_gt(scroll.scroll_vertical, before)
 	assert_eq(bar.value, 50.0)
+
+
+func test_普通の窓では_タイトルもスクロールしない() -> void:
+	_window.size = Vector2i(1280, 720)
+	_menu.show_title()
+	await wait_process_frames(3)
+	assert_false(_scroll(_menu._title).get_v_scroll_bar().visible)
+
+
+## 横にはスクロールできないので、はみ出した所は見ることも押すこともできない。
+func _check_width(shade: Control, width: int) -> void:
+	_window.size = Vector2i(width, 720)
+	await wait_process_frames(3)
+	var scroll: ScrollContainer = _scroll(shade)
+	var frame: Rect2 = scroll.get_global_rect()
+	assert_true(Rect2(0.0, 0.0, width, 720.0).encloses(frame), "幅%dの窓に板が収まる" % width)
+	var right: float = frame.end.x
+	if scroll.get_v_scroll_bar().visible:
+		right = scroll.get_v_scroll_bar().get_global_rect().position.x
+	for item: Node in scroll.get_child(0).find_children("*", "Control", true, false):
+		var control: Control = item
+		if control.is_visible_in_tree():
+			assert_between(control.get_global_rect().end.x, frame.position.x, right + 0.5, "幅%dで右端まで見える: %s" % [width, control])
+
+
+func test_狭い窓でも_数値と操作部分が横にはみ出さない() -> void:
+	_menu.show_volume({Settings.Volume.MASTER: 100, Settings.Volume.EFFECTS: 100}) # いちばん長い数値
+	_menu.show_invite("ABC234", "https://example.com/?room=ABC234")
+	for fov: float in [Settings.DEFAULT_FOV, Settings.MAX_FOV]: # いちばん長い数値と、右端
+		_menu.show_fov(fov)
+		for width: int in [480, 560, 660, 1280]:
+			_menu.show_title()
+			await _check_width(_menu._title, width)
+			_menu.show_pause()
+			await _check_width(_menu._pause, width)
+	assert_eq(_scroll(_menu._pause).get_parent_control().size.x, Menu.PANEL_WIDTH, "広い窓では元の幅に戻る")
+
+
+func test_視野角の桁が増えても_つまみの長さは変わらない() -> void:
+	_menu.show_title()
+	_menu.show_fov(Settings.MIN_FOV)
+	await wait_process_frames(2)
+	assert_eq(_menu._fov_numbers[0].text, "80°")
+	var length: float = _menu._fov_bars[0].size.x
+	for fov: float in [Settings.DEFAULT_FOV, Settings.MAX_FOV]:
+		_menu.show_fov(fov)
+		await wait_process_frames(2)
+		assert_eq(_menu._fov_bars[0].size.x, length)
+	assert_eq(_menu._fov_numbers[0].text, "120°")
 
 
 func test_窓を縮めても戻しても_板が窓に合う() -> void:

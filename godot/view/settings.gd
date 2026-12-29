@@ -6,6 +6,15 @@ const PATH: String = "user://settings.cfg"
 const SECTION: String = "player"
 const VOLUME_SECTION: String = "volume"
 const DEFAULT_VOLUME: int = 80
+const DISPLAY_SECTION: String = "display"
+## 横の視野の角度(度)。初めの値は、16:9 の画面で上下75度に当たる
+const MIN_FOV: float = 80.0
+const MAX_FOV: float = 120.0
+const DEFAULT_FOV: float = 107.5
+const FOV_STEP: float = 0.5
+## 最大FPS の選択肢。0 は自動で、ディスプレイの速さまで出す
+const AUTO_FPS: int = 0
+const FPS_CHOICES: Array[int] = [AUTO_FPS, 30, 60, 120, 144, 240]
 
 enum Volume { MASTER, EFFECTS }
 
@@ -14,6 +23,8 @@ var player_name: String = ""
 var cross_reticle: bool = false
 ## 音量。0〜100
 var volumes: Dictionary[Volume, int] = {Volume.MASTER: DEFAULT_VOLUME, Volume.EFFECTS: DEFAULT_VOLUME}
+var fov: float = DEFAULT_FOV
+var max_fps: int = AUTO_FPS
 
 
 static func read() -> Settings:
@@ -24,6 +35,11 @@ static func read() -> Settings:
 		settings.cross_reticle = str(file.get_value(SECTION, "reticle", "dot")) == "cross"
 		for kind: Volume in settings.volumes:
 			settings.volumes[kind] = _volume(file.get_value(VOLUME_SECTION, _key(kind), DEFAULT_VOLUME))
+		if file.has_section_key(DISPLAY_SECTION, "horizontal_fov"):
+			settings.fov = _fov(file.get_value(DISPLAY_SECTION, "horizontal_fov"))
+		else:
+			settings.fov = _fov_from_vertical(file.get_value(DISPLAY_SECTION, "fov", 75))
+		settings.max_fps = _max_fps(file.get_value(DISPLAY_SECTION, "max_fps", AUTO_FPS))
 	return settings
 
 
@@ -33,6 +49,8 @@ func save() -> void:
 	file.set_value(SECTION, "reticle", "cross" if cross_reticle else "dot")
 	for kind: Volume in volumes:
 		file.set_value(VOLUME_SECTION, _key(kind), volumes[kind])
+	file.set_value(DISPLAY_SECTION, "horizontal_fov", fov)
+	file.set_value(DISPLAY_SECTION, "max_fps", max_fps)
 	file.save(PATH)
 
 
@@ -45,3 +63,21 @@ static func _volume(saved: Variant) -> int:
 	if (saved is int or saved is float) and saved >= 0 and saved <= 100:
 		return int(saved)
 	return DEFAULT_VOLUME
+
+
+static func _fov(saved: Variant) -> float:
+	if (saved is int or saved is float) and saved >= MIN_FOV and saved <= MAX_FOV:
+		return snappedf(saved, FOV_STEP)
+	return DEFAULT_FOV
+
+
+## 前は上下の角度(50〜110度)で保存していた。16:9 の画面での横の角度に読み替え、範囲の外なら端に寄せる。
+static func _fov_from_vertical(saved: Variant) -> float:
+	if (saved is int or saved is float) and saved >= 50 and saved <= 110:
+		var across: float = rad_to_deg(2.0 * atan(tan(deg_to_rad(saved) / 2.0) * 16.0 / 9.0))
+		return clampf(snappedf(across, FOV_STEP), MIN_FOV, MAX_FOV)
+	return DEFAULT_FOV
+
+
+static func _max_fps(saved: Variant) -> int:
+	return saved if saved is int and FPS_CHOICES.has(saved) else AUTO_FPS

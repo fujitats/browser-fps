@@ -13,6 +13,8 @@ signal fullscreen_pressed
 signal volume_changed(kind: Settings.Volume, value: int)
 ## つまみを離して、音量を決めたとき
 signal volume_chosen
+signal fov_changed(value: float)
+signal max_fps_changed(value: int)
 
 const TITLE_HELP: String = """WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / E: サーチ / Space: ジャンプ / Esc: メニュー
 E: 遠くや壁の向こうも含む相手全員の、押した瞬間の位置を3秒表示(使うと12秒待つ)
@@ -27,7 +29,9 @@ Ctrl + W はブラウザのタブを閉じる操作と重なります。前に�
 パソコンのキーボードとマウスで遊びます。"""
 const COPY: String = "招待URLをコピー"
 ## 板の高さの上限。窓の高さに対する割合
-const PANEL_HEIGHT: float = 0.96
+const PANEL_HEIGHT: float = 0.97
+## 板の幅。1280×720 の窓で、タイトルの説明がスクロールなしで収まる。狭い窓では、窓の幅まで縮める
+const PANEL_WIDTH: float = 660.0
 const PAUSE_HELP: String = """E: サーチ(壁の向こうも含む、相手全員の位置を見る。JS 版の人が作った部屋では25m以内)
 Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)
 撃ち続けると弾が散ります。短く区切るか、しゃがんで撃つと当てやすくなります。"""
@@ -36,8 +40,8 @@ Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中
 ## 音量のつまみ1本。タイトルと一時停止の両方にある。
 class VolumeSlider extends RefCounted:
 	var kind: Settings.Volume
-	var bar: HSlider = HSlider.new()
-	var number: Label = Label.new()
+	var bar: HSlider
+	var number: Label
 
 
 var _title: Control
@@ -55,6 +59,9 @@ var _copy: Button
 var _status: Label = Label.new()
 var _reticle_buttons: Array[Button] = []
 var _sliders: Array[VolumeSlider] = []
+var _fov_bars: Array[HSlider] = []
+var _fov_numbers: Array[Label] = []
+var _fps_buttons: Dictionary[Button, int] = {}
 
 var player_name: String:
 	get:
@@ -87,11 +94,11 @@ func _init() -> void:
 	_start = _button("1人で遊ぶ(ボット戦)", start_pressed)
 	var name_label: Label = Label.new()
 	name_label.text = "名前"
-	_title = _panel("ブロックアリーナ", [_row([name_label, _name]), _start, _online(), _status, _options(), _volumes(), _help(TITLE_HELP)])
+	_title = _panel("ブロックアリーナ", [_row([name_label, _name]), _start, _online(), _status, _options(), _display(), _volumes(), _help(TITLE_HELP)])
 	var note: Label = Label.new()
 	note.text = "対戦は止まりません。"
 	_fill_invite()
-	_pause = _panel("一時停止", [note, _button("ゲームに戻る", resume_pressed), _invite, _options(), _volumes(), _help(PAUSE_HELP), _button("退出してタイトルへ", leave_pressed)])
+	_pause = _panel("一時停止", [note, _button("ゲームに戻る", resume_pressed), _invite, _options(), _display(), _volumes(), _help(PAUSE_HELP), _button("退出してタイトルへ", leave_pressed)])
 	show_title()
 
 
@@ -182,6 +189,18 @@ func show_volume(volumes: Dictionary[Settings.Volume, int]) -> void:
 		slider.number.text = str(volumes[slider.kind])
 
 
+func show_fov(value: float) -> void:
+	for bar: HSlider in _fov_bars:
+		bar.set_value_no_signal(value)
+	for number: Label in _fov_numbers:
+		number.text = String.num(value, 1).trim_suffix(".0") + "°"
+
+
+func show_max_fps(value: int) -> void:
+	for button: Button in _fps_buttons:
+		button.set_pressed_no_signal(_fps_buttons[button] == value)
+
+
 func _button(text: String, pressed: Signal) -> Button:
 	var button: Button = Button.new()
 	button.text = text
@@ -197,6 +216,45 @@ func _options() -> HBoxContainer:
 	return _row([reticle, _button("全画面の切り替え", fullscreen_pressed)])
 
 
+func _display() -> VBoxContainer:
+	var bar: HSlider = _bar()
+	bar.min_value = Settings.MIN_FOV
+	bar.max_value = Settings.MAX_FOV
+	bar.step = Settings.FOV_STEP
+	bar.value_changed.connect(func(value: float) -> void: fov_changed.emit(value))
+	_fov_bars.append(bar)
+	var number: Label = _number()
+	_fov_numbers.append(number)
+	var choices: Array[Control] = [_caption("最大FPS")]
+	for fps: int in Settings.FPS_CHOICES:
+		choices.append(_fps_button(fps))
+	var column: VBoxContainer = VBoxContainer.new()
+	column.add_child(_row([_caption("視野角"), bar, number]))
+	column.add_child(_row(choices))
+	return column
+
+
+## どれが選ばれているかは show_max_fps が決める。選ばれているものを押しても、選ばれたままにする。
+func _fps_button(fps: int) -> Button:
+	var button: Button = Button.new()
+	button.text = "自動" if fps == Settings.AUTO_FPS else str(fps)
+	button.toggle_mode = true
+	button.focus_mode = Control.FOCUS_NONE # 試合中の Space で押されないようにする
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_font_size_override("font_size", 14)
+	var chosen: StyleBoxFlat = (button.get_theme_stylebox("pressed") as StyleBoxFlat).duplicate()
+	chosen.bg_color = Shapes.color(0xe0793d)
+	for state: String in ["pressed", "hover_pressed"]:
+		button.add_theme_stylebox_override(state, chosen)
+	for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(state, Shapes.color(0x1a2130))
+	button.pressed.connect(func() -> void:
+		show_max_fps(fps)
+		max_fps_changed.emit(fps))
+	_fps_buttons[button] = fps
+	return button
+
+
 func _volumes() -> VBoxContainer:
 	var column: VBoxContainer = VBoxContainer.new()
 	column.add_child(_volume("全体の音量", Settings.Volume.MASTER))
@@ -207,16 +265,35 @@ func _volumes() -> VBoxContainer:
 func _volume(text: String, kind: Settings.Volume) -> HBoxContainer:
 	var slider: VolumeSlider = VolumeSlider.new()
 	slider.kind = kind
+	slider.bar = _bar()
+	slider.number = _number()
 	_sliders.append(slider)
+	slider.bar.step = 5.0
+	slider.bar.value_changed.connect(func(value: float) -> void: volume_changed.emit(kind, int(value)))
+	slider.bar.drag_ended.connect(func(changed: bool) -> void:
+		if changed:
+			volume_chosen.emit())
+	return _row([_caption(text), slider.bar, slider.number])
+
+
+func _caption(text: String) -> Label:
 	var label: Label = Label.new()
 	label.text = text
 	label.custom_minimum_size.x = 84.0
-	slider.number.custom_minimum_size.x = 28.0
-	slider.number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	for words: Label in [label, slider.number]:
-		words.add_theme_font_size_override("font_size", 14)
-	var bar: HSlider = slider.bar
-	bar.step = 5.0
+	label.add_theme_font_size_override("font_size", 14)
+	return label
+
+
+func _number() -> Label:
+	var label: Label = Label.new()
+	label.custom_minimum_size.x = 48.0 # 「107.5°」まで、つまみの長さが変わらない幅
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.add_theme_font_size_override("font_size", 14)
+	return label
+
+
+func _bar() -> HSlider:
+	var bar: HSlider = HSlider.new()
 	bar.scrollable = false
 	bar.focus_mode = Control.FOCUS_NONE # 試合中の矢印キーで動かないようにする
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -228,11 +305,7 @@ func _volume(text: String, kind: Settings.Volume) -> HBoxContainer:
 		fill.content_margin_top = 3.0
 		fill.content_margin_bottom = 3.0
 		bar.add_theme_stylebox_override(part, fill)
-	bar.value_changed.connect(func(value: float) -> void: volume_changed.emit(kind, int(value)))
-	bar.drag_ended.connect(func(changed: bool) -> void:
-		if changed:
-			volume_chosen.emit())
-	return _row([label, bar, slider.number])
+	return bar
 
 
 func _row(items: Array[Control]) -> HBoxContainer:
@@ -266,7 +339,6 @@ func _panel(title: String, items: Array[Control]) -> Control:
 	style.set_corner_radius_all(10)
 	style.set_content_margin_all(20)
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size.x = 560.0
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var column: VBoxContainer = VBoxContainer.new()
@@ -277,6 +349,7 @@ func _panel(title: String, items: Array[Control]) -> Control:
 	scroll.add_child(column)
 	panel.add_child(scroll)
 	var fit: Callable = func() -> void:
+		panel.custom_minimum_size.x = minf(PANEL_WIDTH, shade.size.x)
 		scroll.custom_minimum_size.y = minf(column.get_combined_minimum_size().y, shade.size.y * PANEL_HEIGHT - style.get_minimum_size().y)
 	shade.resized.connect(fit)
 	column.minimum_size_changed.connect(fit)
