@@ -11,7 +11,9 @@ import { Scene, SCOPE_SENSITIVITY } from './view/scene.js';
 import { Hud } from './view/hud.js';
 import { scanAbility, blinkAbility } from './view/ability.js';
 import './view/reticle.js';
-import { sounds, unlockAudio } from './view/audio.js';
+import { audioState, listen, sounds, unlockAudio } from './view/audio.js';
+import { Soundscape } from './view/soundscape.js';
+import './view/volume.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -34,6 +36,7 @@ let scoping = false; // 右ボタンを押している間
 function newGame(session) {
   return {
     session,
+    sound: new Soundscape(),
     buffer: new SnapshotBuffer(),
     body: { x: 0, y: 0, z: 0, ...newMotion() },
     yaw: 0, pitch: 0, life: 0, hp: RULES.maxHp, alive: false,
@@ -65,7 +68,6 @@ function onSnapshot(g, snapshot) {
     g.scan.left = 0;
   } else if (me.hp < g.hp) {
     hud.flashHurt();
-    sounds.hurt();
   }
   g.hp = me.hp;
   g.alive = me.alive;
@@ -81,19 +83,17 @@ function nearest(g, marks) {
 
 function onEvent(g, e) {
   window.__debug?.events.push(e);
+  g.sound.event(e, g.session.myId);
   const mine = e.by === g.session.myId;
   if (e.type === 'shot' && !mine) {
     scene.tracer(e.from, e.to, false, e.scoped);
-    const d = Math.hypot(e.from[0] - g.body.x, e.from[2] - g.body.z);
-    (e.scoped ? sounds.heavyShot : sounds.shot)(Math.max(0.1, 1 - d / 40));
   } else if (e.type === 'shot') {
     scene.tracer(e.from, e.to, true, e.scoped);
   } else if (e.type === 'hit' && mine) {
     hud.flashHit(e.head, e.amount);
-    sounds.hit();
   } else if (e.type === 'kill') {
     hud.feed(`${e.byName} が ${e.targetName} を倒しました`);
-    if (mine) { hud.killed(e.targetName); sounds.kill(); }
+    if (mine) hud.killed(e.targetName);
     if (e.target === g.session.myId) hud.killedBy(e.byName);
   } else if (e.type === 'scan') {
     g.scan.wait = e.wait;
@@ -101,10 +101,8 @@ function onEvent(g, e) {
     g.scan.marks = e.marks;
     g.scan.left = SCAN.showTime;
     hud.alert('found', e.marks.length ? `${e.marks.length}人見つけました(近いのは${nearest(g, e.marks)})` : '近くに相手はいません');
-    sounds.scan();
   } else if (e.type === 'scanned') {
     hud.alert('seen', '位置を見られました');
-    sounds.scanned();
   } else if (e.type === 'joined') {
     hud.feed(`${e.name} が参加しました`);
   } else if (e.type === 'left') {
@@ -238,7 +236,7 @@ function shoot() {
   if (!g.weapon.tryFire(0, scoped)) return;
   g.session.fire({ ...state(g), viewTime: g.buffer.viewTime(now()), scoped });
   scene.muzzle(scoped);
-  if (!scoped) { sounds.shot(); return; }
+  if (!scoped) { sounds.shot({ heat: g.weapon.shotHeat }); return; }
   sounds.heavyShot();
   firing = false;
   reload(); // 必ず空になるので、続けてリロードする
@@ -300,15 +298,14 @@ function tick(dt) {
   if (g.alive) {
     const forward = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
     const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-    const blinkWait = g.body.blinkWait;
     stepPlayer(g.body, {
       forward, side, yaw: g.yaw, pitch: g.pitch, jump: held('Space'),
       sprint: held('ShiftLeft', 'ShiftRight') && !firing && !scoping, // 撃っている間と覗いている間は歩きに戻る
       crouch: held('ControlLeft', 'ControlRight', 'KeyC'),
     }, dt);
-    if (g.body.blinkWait > blinkWait) sounds.blink();
     if (firing) shoot();
   }
+  g.sound.own(g.body, { life: g.life, alive: g.alive, hp: g.hp, scoping, scanWait: g.scan.wait }, dt);
   g.sinceState += dt;
   if (g.sinceState >= 1 / 30) { g.sinceState = 0; g.session.sendState(state(g)); }
   g.session.tick(dt);
@@ -334,6 +331,8 @@ function frame() {
     return;
   }
   g.players = g.buffer.sample(t);
+  listen([g.body.x, eyeHeight(g.body), g.body.z], g.yaw);
+  g.sound.others(g.players, g.session.myId, t);
   const latest = g.buffer.latest;
   const me = latest?.players.find((p) => p.id === g.session.myId);
   if (!me) return;
@@ -360,6 +359,7 @@ if (invited) {
 if (params.has('debug')) { // 自動確認用。狙いを合わせるときと状態を読むときに使う
   window.__debug = {
     events: [],
+    audio: audioState,
     state: () => game && {
       myId: game.session.myId, code: game.session.code, body: { ...game.body }, yaw: game.yaw, pitch: game.pitch,
       ammo: game.weapon.ammo, reloading: game.weapon.reloading, scoping, fov: scene.camera.fov, camera: scene.camera.position.toArray(), alive: game.alive, hp: game.hp,
