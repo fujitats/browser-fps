@@ -212,10 +212,11 @@ func test_自分の分身が視点に重なる間は描かない() -> void:
 	var arena: ArenaView = ArenaView.new()
 	add_child_autofree(arena)
 	arena._camera.position = Vector3(_me.x, 0.4, _me.z)
-	for row: Array in [[_me.id, 0.0, false], [_me.id, 1.4, false], [_me.id, 1.6, true], [_foe.id, 0.0, true]]:
+	for row: Array in [[_me.id, 0.0, 0.0, false], [_me.id, 1.4, 0.0, false], [_me.id, 1.6, 0.0, true], [_foe.id, 0.0, 0.0, true], [_me.id, 0.0, 3.3, true], [_me.id, 0.0, -3.3, true]]:
 		clone.x = _me.x + row[1]
+		clone.y = row[2] # 上の階と下の階なら見える
 		arena.show_players(_world.snapshot().players, row[0])
-		assert_eq(arena._avatars[clone.id].visible, row[2], "%s の画面で %s m" % [row[0], row[1]])
+		assert_eq(arena._avatars[clone.id].visible, row[3], "%s の画面で横 %s m、高さ %s m" % [row[0], row[1], row[2]])
 	arena.clear()
 
 
