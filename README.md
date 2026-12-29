@@ -11,8 +11,6 @@
 
 - オンライン対戦
 - 音量の設定と、相手の足音・ジャンプ・着地・銃声が鳴った場所から聞こえる効果音
-- 撃ってきた方向を指す赤い弧（Godot 版は、画面の縁が赤くなるだけです）
-- サーチとブリンクのアイコン（Godot 版は、残り秒数を文字で出します）
 
 前の Godot 版のアドレス（`/browser-fps/godot/`）は入り口へ、前の招待URL（`/browser-fps/?room=…`）は JS 版へ転送します。
 
@@ -121,7 +119,7 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 
 - GDScript の変数・引数・戻り値には、すべて型を書きます。書き忘れるとスクリプトが読み込まれず、テストが失敗します(`project.godot` の `untyped_declaration`)。
 - 計算には `float`(64ビット)を使います。`Vector3` は32ビットで JS 版と結果がずれるので、表示だけで使います。
-- JS 版の数値と動きを正とします。`js/core/` を変えたら `godot/core/` も合わせます。`js/view/hud.js` の倒した記録(文・行数・残る秒数)も同じです。食い違うと GitHub Actions のテストが失敗します。
+- JS 版の数値と動きを正とします。`js/core/` を変えたら `godot/core/` も合わせます。`js/view/hud.js` の倒した記録(文・行数・残る秒数)、`js/view/hurtfrom.js` の撃たれた向き、`js/view/ability.js` の能力のアイコンの状態も同じです。食い違うと GitHub Actions のテストが失敗します。
 
 ### テスト
 

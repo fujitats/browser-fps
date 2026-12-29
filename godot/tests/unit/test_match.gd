@@ -205,7 +205,7 @@ func _numbers(e: GameEvent) -> Array:
 		GameEvent.Kind.SHOT:
 			return [e.by, e.bullets, int(e.scoped)] + Array(e.to)
 		GameEvent.Kind.HIT:
-			return [e.by, e.target, int(e.head), e.amount]
+			return [e.by, e.target, int(e.head), e.amount] + Array(e.from)
 		GameEvent.Kind.KILL:
 			return [e.by, e.target]
 		GameEvent.Kind.SCAN:
