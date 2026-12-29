@@ -1,0 +1,219 @@
+extends GutTest
+## 画面を開かずに本物の入口(main.tscn)を動かし、キーとマウスの入力で一通り遊べるかを確かめる。見た目は確かめない。
+
+const DT: float = 1.0 / 60.0
+
+var _main: Main
+
+
+func before_each() -> void:
+	_main = (load("res://main.tscn") as PackedScene).instantiate()
+	add_child_autofree(_main)
+	_main.start()
+	await wait_process_frames(4)
+	_main.set_physics_process(false) # 時間はテストが進める
+	# ボットに邪魔されないよう、相手を1人だけにした試合に差し替える
+	_use(SoloSession.new("テスト", 1, SeededRandom.new(1)))
+
+
+func _use(session: SoloSession) -> void:
+	var play: Play = Play.new(session)
+	play.event_happened.connect(_main._on_event)
+	play.shot.connect(_main._on_shot)
+	play.hurt.connect(_main._on_hurt)
+	_main.play = play
+	_run(2)
+
+
+var _time: float = 0.0
+
+
+func _run(frames: int) -> void:
+	for i: int in frames:
+		_time += DT
+		_main.play.tick(DT, _time)
+
+
+func _key(code: Key, pressed: bool = true, location: KeyLocation = KEY_LOCATION_UNSPECIFIED) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.physical_keycode = code
+	event.location = location
+	event.pressed = pressed
+	_main._input(event)
+
+
+func _button(index: MouseButton, pressed: bool = true) -> void:
+	var event: InputEventMouseButton = InputEventMouseButton.new()
+	event.button_index = index
+	event.pressed = pressed
+	_main._input(event)
+
+
+func test_歩く_走る_滑る() -> void:
+	var body: PlayerBody = _main.play.body
+	var x: float = body.x
+	var z: float = body.z
+	_key(KEY_W)
+	_run(10)
+	assert_almost_eq(sqrt((body.x - x) ** 2 + (body.z - z) ** 2), 1.0, 0.01, "10フレームで1m歩く")
+	_key(KEY_SHIFT)
+	_run(5)
+	assert_true(body.sprinting)
+	_key(KEY_C)
+	_run(2)
+	assert_true(body.sliding)
+
+
+func test_同じ操作のキーは_片方を離しても続く() -> void:
+	var controls: Controls = _main.play.controls
+	_key(KEY_C)
+	_key(KEY_CTRL)
+	_key(KEY_CTRL, false)
+	assert_true(controls.crouch)
+	_key(KEY_C, false)
+	assert_false(controls.crouch)
+	_key(KEY_SHIFT, true, KEY_LOCATION_LEFT)
+	_key(KEY_SHIFT, true, KEY_LOCATION_RIGHT)
+	_key(KEY_SHIFT, false, KEY_LOCATION_LEFT)
+	assert_true(controls.sprint)
+	_key(KEY_SHIFT, false, KEY_LOCATION_RIGHT)
+	assert_false(controls.sprint)
+
+
+func test_視点は真上と真下の手前で止まる() -> void:
+	_main.play.look(0.5, 9.0)
+	assert_eq(_main.play.pitch, Play.PITCH_LIMIT)
+	_main.play.look(0.0, -9.0)
+	assert_eq(_main.play.pitch, -Play.PITCH_LIMIT)
+
+
+func test_跳んでブリンク() -> void:
+	_key(KEY_SPACE)
+	_run(2)
+	assert_false(_main.play.body.on_ground)
+	_key(KEY_SPACE, false)
+	_run(10)
+	_key(KEY_SPACE)
+	_run(1)
+	assert_gt(_main.play.body.blink_left, 0.0)
+
+
+func test_連射すると散り_リロードできる() -> void:
+	_button(MOUSE_BUTTON_LEFT)
+	_run(60)
+	assert_between(_main.play.weapon.ammo, 5, 8, "1秒で5発前後")
+	assert_gt(_main.play.weapon.heat, 0.3)
+	_button(MOUSE_BUTTON_LEFT, false)
+	_key(KEY_R)
+	assert_true(_main.play.weapon.reloading)
+	_run(90)
+	assert_eq(_main.play.weapon.ammo, Rules.MAGAZINE)
+
+
+func test_スコープは全弾を使う() -> void:
+	watch_signals(_main.play)
+	_button(MOUSE_BUTTON_RIGHT)
+	_button(MOUSE_BUTTON_LEFT)
+	_run(1)
+	assert_signal_emitted_with_parameters(_main.play, "shot", [true])
+	assert_true(_main.play.weapon.reloading, "撃った後は自動でリロードする")
+	assert_false(_main.play.controls.firing)
+
+
+func test_サーチは12秒に1回() -> void:
+	watch_signals(_main.play)
+	_key(KEY_E)
+	_run(1)
+	assert_signal_emit_count(_main.play, "event_happened", 1)
+	assert_almost_eq(_main.play.scan_wait, 12.0, 0.1)
+	_key(KEY_E)
+	_run(1)
+	assert_signal_emit_count(_main.play, "event_happened", 1)
+
+
+func test_サーチの結果の言い方() -> void:
+	var mark: GameEvent.Mark = GameEvent.Mark.new()
+	mark.x = _main.play.body.x + 10.0
+	mark.y = _main.play.body.y
+	mark.z = _main.play.body.z
+	_main.play.yaw = 0.0
+	assert_eq(_main.play.scan_summary([mark]), "1人見つけました(近いのは右 10m)")
+	_main.play.yaw = PI / 2.0
+	assert_eq(_main.play.scan_summary([mark]), "1人見つけました(近いのは後ろ 10m)")
+	assert_eq(_main.play.scan_summary([]), "近くに相手はいません")
+
+
+func test_倒されると名前が出て復活する() -> void:
+	var texts: Array[String] = []
+	var died: bool = false
+	for i: int in 200: # 動かずにいれば、いつかボットに倒される
+		_run(30)
+		_main._process(DT)
+		if not _main.play.alive:
+			died = true
+			texts.append(_main.hud._dead.text)
+			break
+	assert_true(died, "100秒以内に倒される")
+	assert_string_starts_with(texts[0] if died else "", "ボット1 に倒されました。")
+	var life: int = _main.play.life
+	_run(200)
+	assert_eq(_main.play.life, life + 1)
+	assert_true(_main.play.hp > 0)
+
+
+## 左上の記録・スコープの残弾・倒した相手の3行が、低い画面でも重ならず画面に収まるか。
+func test_低い画面でも撃破の表示とスコープの文字が重ならない() -> void:
+	var screen: Control = Control.new()
+	add_child_autofree(screen)
+	screen.size = Vector2(960, 720)
+	var hud: Hud = Hud.new()
+	screen.add_child(hud)
+	_main.play.controls.scoping = true
+	for i: int in KillLog.MOST_LINES:
+		_main.play.kill_log.add("あいうえおかきくけこさし", "あいうえおかきくけこさし")
+	hud.show_play(_main.play, 0.0, DT)
+	for i: int in 3:
+		hud.add_kill("ボット%d" % (i + 1))
+	for height: int in [1080, 720, 480, 360, 240]: # 表示したまま窓の高さを変えても合う
+		screen.size = Vector2(960, height)
+		await wait_process_frames(2)
+		assert_true(hud._scope_text.visible)
+		assert_eq(hud._kills.get_child_count(), 3)
+		var above: Rect2 = hud._scope_text.get_global_rect()
+		assert_lte(hud._feed.get_global_rect().end.y, above.position.y, "高さ %d の左上の記録" % height)
+		for line: Label in hud._kills.get_children():
+			var rect: Rect2 = line.get_global_rect()
+			assert_gte(rect.position.y, above.end.y, "高さ %d の「%s」の上端" % [height, line.text])
+			above = rect
+		assert_lte(above.end.y, float(height), "高さ %d の下端" % height)
+
+
+func test_倒すと左上に記録が出る() -> void:
+	var kill: GameEvent = GameEvent.new(GameEvent.Kind.KILL)
+	kill.by_name = "ボット1"
+	kill.target_name = "テスト"
+	_main.play.session.event_happened.emit(kill)
+	_main._process(DT)
+	assert_eq(_main.hud._feed.text, "ボット1 が テスト を倒しました")
+	_main.hud.reset()
+	assert_eq(_main.hud._feed.text, "", "次の試合に残さない")
+
+
+func test_ほかの人の頭の上に名前を出さない() -> void:
+	_main._process(DT)
+	assert_eq(_main.arena._avatars.size(), 1)
+	assert_eq(_main.arena.find_children("*", "Label3D", true, false).size(), 0)
+
+
+func test_一時停止と退出() -> void:
+	_key(KEY_W)
+	_key(KEY_ESCAPE)
+	assert_true(_main.paused)
+	assert_true(_main.menu.visible)
+	assert_false(_main.play.controls.forward, "押しっぱなしにしない")
+	_main.resume()
+	assert_false(_main.menu.visible)
+	_main.leave()
+	assert_null(_main.play)
+	await wait_process_frames(2)
+	assert_true(_main.menu.visible)

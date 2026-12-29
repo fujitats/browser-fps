@@ -1,0 +1,282 @@
+class_name GameWorld
+extends RefCounted
+## 試合の正本。命中・体力・得点・復活・サーチを決めるのはここだけ。JS 版 js/core/world.js と js/core/scan.js と同じ判定をする。
+
+const COLORS: Array[int] = [0xe2574c, 0x4c8fe2, 0x58c46b, 0xe2b44c, 0xb06ce0, 0x4cd0d0, 0xe27ab0, 0x9aa7bd]
+const HISTORY_SECONDS: float = 1.0
+const MAX_REWIND: float = 0.4
+
+
+class PastFrame extends RefCounted:
+	var time: float
+	var poses: Dictionary[int, Pose] = {}
+
+
+var random: RandomSource
+var players: Dictionary[int, Fighter] = {}
+var time: float = 0.0
+var _events: Array[GameEvent] = []
+var _history: Array[PastFrame] = []
+var _next_id: int = 1
+
+
+func _init(p_random: RandomSource = null) -> void:
+	random = p_random if p_random != null else RandomSource.new()
+
+
+func add(name: String, bot: bool = false) -> Fighter:
+	var player: Fighter = Fighter.new()
+	player.id = _next_id
+	_next_id += 1
+	player.name = name
+	player.bot = bot
+	player.color = _free_color(player.id)
+	player.weapon = Weapon.new(1 if bot else 4)
+	players[player.id] = player
+	_spawn(player)
+	return player
+
+
+func _free_color(id: int) -> int:
+	for color: int in COLORS:
+		var used: bool = false
+		for p: Fighter in players.values():
+			used = used or p.color == color
+		if not used:
+			return color
+	return COLORS[id % COLORS.size()]
+
+
+## ほかの人から最も遠い出現地点に出す。
+func _spawn(player: Fighter) -> void:
+	var best: Vector2i = Arena.SPAWNS[0]
+	var best_score: float = -1.0
+	for s: Vector2i in Arena.SPAWNS:
+		var nearest: float = 1000.0
+		for p: Fighter in players.values():
+			if p != player and p.alive:
+				nearest = minf(nearest, sqrt((p.x - s.x) * (p.x - s.x) + (p.z - s.y) * (p.z - s.y)))
+		var score: float = nearest + random.next() * 4.0
+		if score > best_score:
+			best = s
+			best_score = score
+	player.x = best.x
+	player.y = 0.0
+	player.z = best.y
+	player.vy = 0.0
+	player.on_ground = true
+	player.yaw = atan2(best.x, best.y)
+	player.pitch = 0.0
+	player.crouch = 0.0
+	player.sliding = false
+	player.step_offset = 0.0
+	player.hp = Rules.MAX_HP
+	player.alive = true
+	player.life += 1
+	if player.bot: # 倒される前にたどっていた道は捨てる
+		player.brain = BotBrain.new()
+	player.weapon.refill()
+
+
+## 生きていて、知らせが今の命のものなら、その人を返す。復活前の古い知らせは null にして捨てる。
+func _current(id: int, life: int) -> Fighter:
+	var p: Fighter = players.get(id)
+	return p if p != null and p.alive and life == p.life else null
+
+
+## 人の位置・向き・姿勢を受け取る。
+func move(id: int, pose: Pose) -> void:
+	var p: Fighter = _current(id, pose.life)
+	if p == null:
+		return
+	p.x = pose.x
+	p.y = pose.y
+	p.z = pose.z
+	p.yaw = pose.yaw
+	p.pitch = pose.pitch
+	p.crouch = pose.crouch
+	p.sliding = pose.sliding
+	p.step_offset = pose.step_offset
+
+
+func reload(id: int, life: int) -> void:
+	var p: Fighter = _current(id, life)
+	if p != null:
+		p.weapon.start_reload()
+
+
+## 人が撃つ。撃った位置を射撃と一緒に受け取るので、位置の知らせが届いていなくても正しい場所から判定する。
+func shoot_from(id: int, pose: Pose, view_time: float, scoped: bool) -> bool:
+	var p: Fighter = _current(id, pose.life)
+	if p == null:
+		return false
+	move(id, pose)
+	return fire(p, pose.yaw, pose.pitch, view_time, scoped)
+
+
+## サーチ。結果は使った人だけに届く知らせにする。位置は押した瞬間のもので、その後の動きは渡さない。
+func scan_from(id: int, pose: Pose) -> void:
+	var user: Fighter = _current(id, pose.life)
+	if user == null:
+		return
+	move(id, pose)
+	var result: GameEvent = GameEvent.new(GameEvent.Kind.SCAN)
+	result.only = user.id
+	_events.append(result)
+	result.wait = user.scan_ready_at - time
+	if result.wait > 0.0: # まだ使えない。残りの待ち時間だけを返す
+		return
+	user.scan_ready_at = time + Rules.SCAN_INTERVAL
+	result.wait = Rules.SCAN_INTERVAL
+	result.accepted = true
+	for p: Fighter in players.values():
+		var dx: float = p.x - user.x
+		var dy: float = p.y - user.y
+		var dz: float = p.z - user.z
+		if p == user or not p.alive or sqrt(dx * dx + dy * dy + dz * dz) > Rules.SCAN_RANGE:
+			continue
+		var mark: GameEvent.Mark = GameEvent.Mark.new()
+		mark.id = p.id
+		mark.life = p.life
+		mark.x = p.x
+		mark.y = p.y
+		mark.z = p.z
+		mark.crouch = p.crouch
+		result.marks.append(mark)
+		if not p.bot: # 見られた人には、見られたことだけを知らせる。誰がどこから見たかは渡さない
+			var seen: GameEvent = GameEvent.new(GameEvent.Kind.SCANNED)
+			seen.only = p.id
+			_events.append(seen)
+
+
+## その時刻の位置と姿勢。記録がないときと、復活をまたぐときは今のもの。
+func _pose_at(player: Fighter, at: float) -> Pose:
+	for i: int in range(_history.size() - 1, -1, -1):
+		var a: PastFrame = _history[i]
+		if a.time > at:
+			continue
+		var pa: Pose = a.poses.get(player.id)
+		if pa == null or pa.life != player.life:
+			break
+		var pb: Pose = null
+		if i + 1 < _history.size():
+			pb = _history[i + 1].poses.get(player.id)
+		if pb == null or pb.life != player.life:
+			return pa
+		var gap: float = _history[i + 1].time - a.time
+		var k: float = (at - a.time) / (gap if gap != 0.0 else 1.0)
+		var mid: Pose = Pose.new()
+		mid.x = pa.x + (pb.x - pa.x) * k
+		mid.y = pa.y + (pb.y - pa.y) * k
+		mid.z = pa.z + (pb.z - pa.z) * k
+		mid.crouch = pa.crouch + (pb.crouch - pa.crouch) * k
+		return mid
+	return Pose.of(player, player.yaw, player.pitch, player.life)
+
+
+## scoped なら残弾をすべて使い、その威力を合わせた1発を撃つ。
+## view_time は撃った人の画面に映っていた時刻。相手をその時点の位置と姿勢に戻して判定する。
+func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: bool) -> bool:
+	if not shooter.alive:
+		return false
+	var bullets: int = shooter.weapon.try_fire(0.25, scoped)
+	if bullets == 0:
+		return false
+	var origin: PackedFloat64Array = PackedFloat64Array([shooter.x, shooter.eye_height(), shooter.z])
+	var dir: PackedFloat64Array = Spread.scatter(yaw, pitch, Spread.angle(shooter.weapon.shot_heat, shooter), random)
+	var rewound: float = maxf(time - MAX_REWIND, minf(time, view_time))
+	var dist: float = BodyPhysics.ray_map(origin, dir)
+	var victim: Fighter = null
+	var head: bool = false
+	for p: Fighter in players.values():
+		if p == shooter or not p.alive:
+			continue
+		var past: Pose = _pose_at(p, rewound)
+		var hit: BodyPhysics.PlayerHit = BodyPhysics.ray_player(origin, dir, past.x, past.y, past.z, past.crouch)
+		if hit.dist < dist:
+			dist = hit.dist
+			victim = p
+			head = hit.head
+	var shot: GameEvent = GameEvent.new(GameEvent.Kind.SHOT)
+	shot.by = shooter.id
+	shot.from = origin
+	shot.to = PackedFloat64Array([origin[0] + dir[0] * dist, origin[1] + dir[1] * dist, origin[2] + dir[2] * dist])
+	shot.scoped = scoped
+	shot.bullets = bullets
+	_events.append(shot)
+	if victim != null:
+		_damage(shooter, victim, head, Rules.bullet_damage(head, dist) * bullets)
+	return true
+
+
+func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int) -> void:
+	victim.hp = maxi(0, victim.hp - amount)
+	var hit: GameEvent = GameEvent.new(GameEvent.Kind.HIT)
+	hit.by = shooter.id
+	hit.target = victim.id
+	hit.head = head
+	hit.amount = amount
+	_events.append(hit)
+	if victim.hp > 0:
+		return
+	victim.alive = false
+	victim.deaths += 1
+	victim.respawn_at = time + Rules.RESPAWN_DELAY
+	shooter.kills += 1
+	var kill: GameEvent = GameEvent.new(GameEvent.Kind.KILL)
+	kill.by = shooter.id
+	kill.target = victim.id
+	kill.by_name = shooter.name
+	kill.target_name = victim.name
+	_events.append(kill)
+
+
+func update(dt: float) -> void:
+	time += dt
+	for p: Fighter in players.values():
+		p.weapon.update(dt)
+		if not p.alive:
+			if time >= p.respawn_at:
+				_spawn(p)
+		elif p.bot:
+			p.brain.think(self, p, dt)
+	var frame: PastFrame = PastFrame.new()
+	frame.time = time
+	for p: Fighter in players.values():
+		frame.poses[p.id] = Pose.of(p, p.yaw, p.pitch, p.life)
+	_history.append(frame)
+	while not _history.is_empty() and _history[0].time < time - HISTORY_SECONDS:
+		_history.pop_front()
+
+
+## たまった出来事を取り出して空にする。
+func take_events() -> Array[GameEvent]:
+	var taken: Array[GameEvent] = _events
+	_events = []
+	return taken
+
+
+func snapshot() -> Snapshot:
+	var s: Snapshot = Snapshot.new()
+	s.time = time
+	for p: Fighter in players.values():
+		var v: Snapshot.PlayerView = Snapshot.PlayerView.new()
+		v.id = p.id
+		v.name = p.name
+		v.bot = p.bot
+		v.color = p.color
+		v.x = p.x
+		v.y = p.y
+		v.z = p.z
+		v.yaw = p.yaw
+		v.pitch = p.pitch
+		v.crouch = p.crouch
+		v.sliding = p.sliding
+		v.hp = p.hp
+		v.alive = p.alive
+		v.kills = p.kills
+		v.deaths = p.deaths
+		v.life = p.life
+		v.respawn_in = 0.0 if p.alive else maxf(0.0, p.respawn_at - time)
+		s.players.append(v)
+	return s

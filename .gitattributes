@@ -1,0 +1,3 @@
+# ほかの人が作ったものと、自動で作る記録は、差分の表示と言語の集計から外す
+godot/addons/** linguist-vendored
+godot/tests/golden/*.json linguist-generated text eol=lf
