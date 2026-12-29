@@ -25,7 +25,7 @@ fieldset { border: 1px solid #34415c; border-radius: 8px; display: flex; flex-di
 #status { min-height: 1.4em; margin: 0; color: #ffd27a; text-align: center; }
 .help { font-size: 12px; color: #9fb0cc; margin: 0; line-height: 1.6; }
 
-#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px #000; }
+#hud { --alert: min(24px, 5vh); position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px #000; }
 #crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #000; }
 /* 真ん中の空いた十字。--gap は中心から腕の内側の端までで、弾の散る範囲に合わせて広がる */
@@ -72,9 +72,18 @@ fieldset { border: 1px solid #34415c; border-radius: 8px; display: flex; flex-di
 .ability.off { opacity: 0.45; color: #8a97ae; }
 .ability.flash svg { animation: ability-ready 0.4s ease-out; }
 @keyframes ability-ready { 0% { filter: brightness(2.5) drop-shadow(0 0 12px #7ae8ff); transform: scale(1.12); } 100% { filter: none; transform: none; } }
-#alerts { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font-size: 18px; color: #7ae8ff; }
+#alerts { position: absolute; left: 0; right: 0; top: 27%; text-align: center; color: #7ae8ff;
+  font-size: min(18px, 3.75vh); line-height: var(--alert); } /* 2行が、下の #hurtFrom の弧に重ならない高さにする */
 #seen { color: #ff8a6b; }
 #damage { position: absolute; inset: 0; box-shadow: inset 0 0 120px 40px #d21; opacity: 0; }
+/* 撃たれた向きの弧。照準と #hitmarker の外、上の #alerts の2行の下に収める。倒された後は、重なる文字が読めるように薄くする */
+#hurtFrom svg { --half: min(17vh, 23vh - 2 * var(--alert) - 2px); position: absolute; left: calc(50% - var(--half)); top: calc(50% - var(--half));
+  width: calc(2 * var(--half)); height: calc(2 * var(--half)); filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000); }
+#hurtFrom svg > * { fill: none; stroke: #ff4a30; stroke-width: var(--width); stroke-linecap: round; }
+#hurtFrom .here path, #hurtFrom svg:not(.here) circle { display: none; } /* 真上・真下は向きがないので、弧の代わりに輪を出す */
+#hurtFrom svg > .above, #hurtFrom svg > .below { stroke-width: 2.5; visibility: hidden; }
+#hurtFrom .high > .above, #hurtFrom .low > .below { visibility: visible; }
+#hud:has(#dead:not([hidden])) #hurtFrom { opacity: .5; }
 /* 復活後の無敵。画面の縁を水色にし、残り秒数を照準の少し下に小さく出す(上は、低い窓でサーチの知らせに重なる) */
 #guard { position: absolute; inset: 0; box-shadow: inset 0 0 70px 14px #35d6ffb0; }
 #guardLeft { position: absolute; left: 0; right: 0; top: calc(50% + 24px); text-align: center; font-size: 14px; color: #7ae8ff; }

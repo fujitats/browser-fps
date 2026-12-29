@@ -37,7 +37,10 @@ export async function createHostSession({ name, bots, online }) {
       if (!due) return;
       sinceSnapshot = 0;
       const snapshot = world.snapshot();
-      for (const [link, g] of guests) if (g.id) link.send({ type: 'snapshot', snapshot, events });
+      for (const [link, g] of guests) {
+        // 自分が受けたダメージは、撃たれた向きを出せるように、混んでいても届ける
+        if (g.id) link.send({ type: 'snapshot', snapshot, events }, events.some((e) => e.type === 'hit' && e.target === g.id));
+      }
       session.onSnapshot(snapshot);
       events.forEach((e) => session.onEvent(e));
     },

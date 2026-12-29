@@ -53,4 +53,4 @@ export function versionOf(protocol, features, boxes) {
 }
 
 // 部屋に入るときに比べる版。通信の形を変えたら、PROTOCOL を上げるか、ここに名前を足す。地形の違いは自動で分かる
-export const VERSION = versionOf(PROTOCOL, ['scan', 'guard'], BOXES);
+export const VERSION = versionOf(PROTOCOL, ['scan', 'hitfrom', 'guard'], BOXES);
