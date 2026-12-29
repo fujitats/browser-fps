@@ -185,9 +185,11 @@ func test_復活後の無敵は_左右どちらのクリックでも終わる() 
 		assert_eq(_main.hud._guard.text, "無敵 5")
 		assert_false(_main.play.controls.firing or _main.play.controls.scoping, "押し続けていたボタンは数えない")
 		_button(button, false)
+		_main.play.weapon.ammo = 1 # 弾が減っていないと、R で装填が始まらない
 		for key: Key in [KEY_W, KEY_SPACE, KEY_E, KEY_R]:
 			_key(key)
 		_run(10)
+		assert_true(_main.play.weapon.reloading)
 		for key: Key in [KEY_W, KEY_SPACE, KEY_E, KEY_R]:
 			_key(key, false)
 		assert_true(_main.play.guarded, "ほかの操作では終わらない")
