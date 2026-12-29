@@ -13,6 +13,24 @@ const mesh = (w, h, d, color, x = 0, y = 0, z = 0) => {
   return m;
 };
 
+/** マップの箱を、面と輪郭の1つずつにまとめる。箱ごとに描くと、箱が増えたぶんだけ描く命令が増えて重くなる。 */
+function mapMeshes(boxes) {
+  const points = [], normals = [], colors = [], faces = [], edges = [];
+  for (const b of boxes) {
+    const [w, h, d] = [0, 1, 2].map((i) => b.max[i] - b.min[i]), color = new THREE.Color(b.color), first = points.length / 3;
+    const box = new THREE.BoxGeometry(w, h, d).translate(b.min[0] + w / 2, b.min[1] + h / 2, b.min[2] + d / 2);
+    points.push(...box.attributes.position.array);
+    normals.push(...box.attributes.normal.array);
+    for (let i = 0; i < box.attributes.position.count; i++) colors.push(color.r, color.g, color.b);
+    for (const i of box.index.array) faces.push(first + i);
+    edges.push(...new THREE.EdgesGeometry(box).attributes.position.array);
+  }
+  const list = (values) => new THREE.Float32BufferAttribute(values, 3);
+  const solid = new THREE.BufferGeometry().setAttribute('position', list(points)).setAttribute('normal', list(normals)).setAttribute('color', list(colors)).setIndex(faces);
+  return [new THREE.Mesh(solid, new THREE.MeshLambertMaterial({ vertexColors: true })),
+    new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', list(edges)), new THREE.LineBasicMaterial({ color: 0x1d2433 }))];
+}
+
 function avatar(p) {
   const group = new THREE.Group();
   const upper = new THREE.Group(); // 胴から上。しゃがむと丸ごと下がる
@@ -98,12 +116,7 @@ export class Scene {
     const grid = new THREE.GridHelper(HALF * 2, HALF, 0x596270, 0x6a737f);
     grid.position.y = 0.005;
     this.scene.add(grid);
-    for (const b of BOXES) {
-      const [w, h, d] = [0, 1, 2].map((i) => b.max[i] - b.min[i]);
-      const m = mesh(w, h, d, b.color, b.min[0] + w / 2, b.min[1] + h / 2, b.min[2] + d / 2);
-      m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x1d2433 })));
-      this.scene.add(m);
-    }
+    this.scene.add(...mapMeshes(BOXES));
 
     this.gun = new THREE.Group();
     this.gun.add(mesh(0.09, 0.12, 0.5, 0x2a303c), mesh(0.07, 0.18, 0.09, 0x3b4252, 0, -0.13, 0.12),

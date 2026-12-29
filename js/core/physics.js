@@ -20,8 +20,8 @@ function overlaps(pos, box, crouch = pos.crouch) {
   return above(pos, box) && pos.y + heights(crouch).top > box.min[1] && pos.y < box.max[1];
 }
 
-/** その姿勢で、今の場所に収まるか。 */
-export const fits = (pos, crouch) => !BOXES.some((b) => overlaps(pos, b, crouch));
+/** その姿勢で、今の場所に収まるか。boxes は調べる箱(まわりだけに絞ると速い)。 */
+export const fits = (pos, crouch, boxes = BOXES) => !boxes.some((b) => overlaps(pos, b, crouch));
 
 /** 目の高さ。画面の視点も弾の出る所もここで決めるので、段を上り下りする途中でも照準と弾がずれない。頭より上には出ない。 */
 export function eyeHeight(body) {
@@ -38,8 +38,8 @@ function climb(body, rise) {
 /** 足が床か箱の上に着いているか。位置だけで決まるので、撃つ人の画面と判定する側で同じ答えになる。 */
 export const standsOnGround = (pos) => pos.y <= 1e-3 || BOXES.some((b) => Math.abs(pos.y - b.max[1]) <= 1e-3 && above(pos, b));
 
-/** body = {x,y,z,vy,onGround,crouch}。velocity は水平の速さ(m/秒)。壁に止められた軸を返す。 */
-export function stepBody(body, velocity, jump, dt) {
+/** body = {x,y,z,vy,onGround,crouch}。velocity は水平の速さ(m/秒)。壁に止められた軸を返す。boxes は当たりを調べる箱。 */
+export function stepBody(body, velocity, jump, dt, boxes = BOXES) {
   const walking = body.onGround && !jump;
   body.stepOffset = (body.stepOffset ?? 0) * Math.exp(-dt * 25);
   if (jump && body.onGround) { body.vy = RULES.jumpSpeed; body.onGround = false; }
@@ -49,10 +49,10 @@ export function stepBody(body, velocity, jump, dt) {
   for (const [axis, i, delta] of [['x', 0, velocity.x * dt], ['z', 2, velocity.z * dt]]) {
     if (!delta) continue;
     body[axis] += delta;
-    for (const b of BOXES) {
+    for (const b of boxes) {
       if (!overlaps(body, b)) continue;
       const rise = b.max[1] - body.y;
-      if (walking && rise <= RULES.stepHeight && fits({ x: body.x, y: b.max[1], z: body.z }, body.crouch)) { climb(body, rise); continue; }
+      if (walking && rise <= RULES.stepHeight && fits({ x: body.x, y: b.max[1], z: body.z }, body.crouch, boxes)) { climb(body, rise); continue; }
       body[axis] = delta > 0 ? b.min[i] - BODY.radius - 1e-4 : b.max[i] + BODY.radius + 1e-4;
       hit[axis] = true;
     }
@@ -61,7 +61,7 @@ export function stepBody(body, velocity, jump, dt) {
   const rising = body.vy > 0; // 天井に当たって止まった後に、隣の天井を床と取り違えないよう先に決めておく
   body.y += body.vy * dt;
   body.onGround = false;
-  for (const b of BOXES) {
+  for (const b of boxes) {
     if (!overlaps(body, b)) continue;
     if (rising) { body.y = b.min[1] - heights(body.crouch).top - 1e-4; } else { body.y = b.max[1]; body.onGround = true; }
     body.vy = 0;
@@ -70,7 +70,7 @@ export function stepBody(body, velocity, jump, dt) {
   if (walking && !body.onGround) { // 階段を下りるときに宙に浮かず、段に足をつける
     const below = { x: body.x, y: body.y - RULES.stepHeight, z: body.z };
     let floor = below.y <= 0 ? 0 : -1;
-    for (const b of BOXES) if (b.max[1] <= body.y + 1e-6 && overlaps(below, b, body.crouch)) floor = Math.max(floor, b.max[1]);
+    for (const b of boxes) if (b.max[1] <= body.y + 1e-6 && overlaps(below, b, body.crouch)) floor = Math.max(floor, b.max[1]);
     if (floor >= 0) { climb(body, floor - body.y); body.vy = 0; body.onGround = true; }
   }
   const limit = HALF - BODY.radius;
