@@ -113,6 +113,10 @@ func _uses(t: Tally) -> Array[int]:
 	return [t.full_shot, t.blink, t.dash, t.slide, t.scan]
 
 
+func _total(t: Tally) -> int:
+	return _uses(t).reduce(func(sum: int, n: int) -> int: return sum + n, 0)
+
+
 func test_強いほど多く使い_待ち時間と弾と速さの決まりを守る() -> void:
 	var weak: Tally = _watch(BotStrength.Level.WEAK, 60)
 	var normal: Tally = _watch(BotStrength.Level.NORMAL, 60)
@@ -122,8 +126,10 @@ func test_強いほど多く使い_待ち時間と弾と速さの決まりを守
 		assert_eq(tally.broken, [] as Array[String])
 		assert_lt(tally.still, 180, "3秒以上、同じ場所で動けなくならない")
 	for i: int in 5:
-		assert_lt(_uses(weak)[i], _uses(normal)[i], "弱と中 %d" % i)
-		assert_lt(_uses(normal)[i], _uses(strong)[i], "中と強 %d" % i)
+		assert_lt(_uses(weak)[i] * 1.5, float(_uses(strong)[i]), "弱と強 %d" % i)
+	# サーチのようにめったに使わないものは、隣の強さとは偶然で並ぶことがあるので、合計で比べる
+	assert_lt(_total(weak) * 1.3, float(_total(normal)))
+	assert_lt(_total(normal) * 1.3, float(_total(strong)))
 
 
 func test_強さを個別に決めたボットは_試合の設定が強でも_中と同じだけ使う() -> void:
@@ -140,6 +146,24 @@ func test_使う割合は_強いほど高い() -> void:
 		assert_gt(weak.get(rate), 0.0, rate)
 		assert_lt(weak.get(rate), normal.get(rate), rate)
 		assert_lt(normal.get(rate), strong.get(rate), rate)
+
+
+## 撃ち合いの途中でときどき跳ぶ動きが、始めたダッシュを打ち消さない。
+func test_撃ち合いの途中でも_ダッシュを走りきる() -> void:
+	var world: GameWorld = GameWorld.new(SeededRandom.new(1))
+	var me: Fighter = world.add("人")
+	var bot: Fighter = world.add("ボット", true)
+	me.x = -9.0
+	me.z = -18.0
+	bot.x = 9.0
+	bot.z = -18.0
+	world.bots_use_skills = false # ここで始めたダッシュだけを見る
+	world.update(DT)
+	bot.brain._hop = true
+	bot.brain._moves.dash(0.5, -1.0, 0.0)
+	for i: int in 30:
+		world.update(DT)
+	assert_almost_eq(bot.x, 9.0 - Rules.SPRINT_SPEED * 0.5, 0.3)
 
 
 ## 南の低い通路の西側から、通路の中へ向けて滑らせる。

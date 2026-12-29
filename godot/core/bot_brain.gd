@@ -162,7 +162,7 @@ func _fight(world: GameWorld, dt: float) -> void:
 			_strafe = -_strafe
 		_sidestep(forward)
 		# ときどき跳んで狙いを外す。近づく途中で木箱などに止められたら跳び越える
-		_jump = _hop or (forward > 0.0 and _blocked)
+		_jump = not _moves.busy and (_hop or (forward > 0.0 and _blocked)) # 走る・滑る・ブリンクの途中では跳ばない
 		if _bot.on_ground:
 			_hop = false
 	# 見つけてから反応するまで少し待ち、狙いをぶらして、間隔を空けて撃つ
