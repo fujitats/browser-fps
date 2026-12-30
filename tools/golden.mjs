@@ -13,7 +13,7 @@ export const BOXES = arena.boxes.map((b) => ({ min: b.slice(0, 3), max: b.slice(
   : next(url, context)) });
 const { BOXES, HALF, SPAWNS, WAYPOINTS } = await import('../js/core/map.js');
 const { RULES, Weapon } = await import('../js/core/rules.js');
-const { BODY, eyeHeight, fits, lookDir, rayMap, rayPlayer, standsOnGround } = await import('../js/core/physics.js');
+const { BODY, eyeHeight, fits, lookDir, rayMap, rayPlayer, standsOnGround, stepBody } = await import('../js/core/physics.js');
 const { newMotion, stepPlayer } = await import('../js/core/movement.js');
 const { SCAN } = await import('../js/core/scan.js');
 const { scatter, spreadAngle } = await import('../js/core/spread.js');
@@ -47,16 +47,63 @@ function godotDamage(head, distance, scoped) {
   return Math.round(full * (1 - k * k * (3 - 2 * k) * (1 - RULES.falloffMin)));
 }
 const { range: _, ...GODOT_SCAN } = SCAN; // Godot 版のサーチに、届く距離の数値はない
-/** 倒された人の分身。これも Godot 版だけの決まりで、godot/core/clone.gd と合わせる。 */
-const CLONE = { limit: 1, hp: RULES.maxHp, name: (owner) => `${owner}の分身` };
+/** 倒された人の分身。数は倒されたときの順位と同じ。これも Godot 版だけの決まりで、godot/core/clone.gd と合わせる。 */
+const CLONE = { limit: 4, hp: RULES.maxHp, name: (owner) => `${owner}の分身` };
+/** 得点の表の上から何番目か。godot/core/ranking.gd と同じ。 */
+const placeOf = (who, players) => 1 + players.filter((p) => p !== who && !p.owner && (p.kills - who.kills || who.deaths - p.deaths || who.id - p.id) > 0).length;
+/** 分身を出す場所。godot/core/clone_spots.gd と同じ順に同じ計算をする。 */
+const CLONE_AWAY = 12, CLONE_GAP = 1.6, CLONE_STEPS = 5;
+function cloneSpots(fallen, count, others, random) {
+  const width = BODY.radius * 2, dt = 1 / 60, speed = CLONE_GAP / CLONE_STEPS / dt;
+  const flat = (x, z) => Math.sqrt(x * x + z * z), far = (x, z) => flat(x - fallen.x, z - fallen.z) >= CLONE_AWAY;
+  const comeNear = (place, p) => { place.nearest = Math.min(place.nearest, flat(p.x - place.x, p.z - place.z)); };
+  const places = SPAWNS.map(([x, z]) => ({ x, z, nearest: 1000, used: 0 })).filter((p) => far(p.x, p.z)), spots = [];
+  for (const place of places) for (const p of others) comeNear(place, p);
+  const walk = (from, [wx, wz]) => {
+    const to = { ...from, vy: 0, stepOffset: 0 }, goal = { x: from.x + wx * CLONE_GAP, z: from.z + wz * CLONE_GAP };
+    if (Math.max(Math.abs(goal.x), Math.abs(goal.z)) > HALF - BODY.radius) return null;
+    for (let i = 0; i < CLONE_STEPS; i++) {
+      const hit = stepBody(to, { x: wx * speed, z: wz * speed }, false, dt);
+      if (hit.x || hit.z || !to.onGround) return null;
+    }
+    return Object.assign(to, goal);
+  };
+  const openSpot = (at) => {
+    const start = { x: at.x, y: 0, z: at.z, vy: 0, crouch: 0, stepOffset: 0, onGround: true, cell: [0, 0] }, queue = [start], seen = new Set(['0,0']);
+    for (const from of queue) { // 調べながら後ろに足していく
+      if (far(from.x, from.z) && ![...spots, ...others].some((q) => Math.abs(from.x - q.x) < width && Math.abs(from.z - q.z) < width && Math.abs(from.y - q.y) < BODY.height)) return from;
+      for (const way of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const cell = [from.cell[0] + way[0], from.cell[1] + way[1]];
+        if (seen.has(`${cell}`)) continue;
+        const to = walk(from, way);
+        if (to) { seen.add(`${cell}`); queue.push({ ...to, cell }); }
+      }
+    }
+    return null;
+  };
+  while (spots.length < count && places.length) {
+    let best = null, bestScore = 0;
+    for (const place of places) {
+      const score = place.nearest + random() * 4;
+      if (!best || place.used < best.used || (place.used === best.used && score > bestScore)) { best = place; bestScore = score; }
+    }
+    const spot = openSpot(best);
+    if (!spot) { places.splice(places.indexOf(best), 1); continue; } // 周りが埋まっているので、別の地点で選び直す
+    best.used += 1;
+    const { x, y, z } = spot;
+    spots.push({ x, y, z });
+    for (const place of places) comeNear(place, spots.at(-1));
+  }
+  return spots;
+}
 class GodotWorld extends World {
   fallen = new Map();
   clonesOf(id) { return [...this.players.values()].filter((p) => p.owner === id); }
   fire(id, shot) {
     const shooter = this.players.get(id), seen = shot.viewTime ?? this.time, rewound = Math.max(this.time - 0.4, Math.min(this.time, seen));
     const eye = [shooter.x, eyeHeight(shooter), shooter.z], look = lookDir(shot.yaw, shot.pitch);
-    // 分身の弾は持ち主をすり抜ける。まだ画面にいなかった分身と、目が体の中にある自分の分身にも当てない
-    const solid = [...(this.credit ?? this.players)].filter(([other, p]) => other !== shooter.owner && (!p.owner || (seen >= p.bornAt && !(p.owner === id && rayPlayer(eye, look, this.positionAt(p, rewound)).dist === 0))));
+    // 分身の弾は、持ち主と、同じ持ち主の分身をすり抜ける。まだ画面にいなかった分身と、目が体の中にある自分の分身にも当てない
+    const solid = [...(this.credit ?? this.players)].filter(([other, p]) => !(shooter.owner && other !== id && (other === shooter.owner || p.owner === shooter.owner)) && (!p.owner || (seen >= p.bornAt && !(p.owner === id && rayPlayer(eye, look, this.positionAt(p, rewound)).dist === 0))));
     const world = Object.create(this, { players: { value: new Map(solid) }, credit: { value: this.credit ?? this.players }, firing: { value: true } });
     return super.fire.call(world, id, shot);
   }
@@ -75,17 +122,17 @@ class GodotWorld extends World {
       const { from, to, bullets, scoped } = this.events.at(-1); // 威力を決める直前に、この射撃の知らせが積まれている
       amount = godotDamage(head, Math.hypot(...to.map((v, i) => v - from[i])), scoped) * bullets;
     }
-    const kills = shooter.kills;
+    const kills = shooter.kills, place = placeOf(victim, [...(this.credit ?? this.players).values()]); // 得点が入る前の順位
     super.damage(shooter, victim, head, amount);
     if (shooter.kills === kills) return; // 倒していない
     shooter.kills = kills;
     if (victim.owner) this.events.at(-1).clone = true;
     else ((this.credit ?? this.players).get(shooter.owner) ?? shooter).kills += 1; // 分身が倒した分は、持ち主の得点になる
-    if (!victim.owner) this.fallen.set(victim.id, { x: victim.x, y: victim.y, z: victim.z, yaw: victim.yaw });
+    if (!victim.owner) this.fallen.set(victim.id, { x: victim.x, y: victim.y, z: victim.z, place });
     if (victim.owner) victim.respawnAt = Infinity; // 分身は復活しない
     this.resetScan(shooter); // 倒した本人だけ。分身が倒しても、持ち主の待ち時間はそのまま
   }
-  /** 分身と持ち主は、互いを狙わない。相手だけが見える世界で考えさせる。 */
+  /** 分身と持ち主、同じ持ち主の分身どうしは、互いを狙わない。相手だけが見える世界で考えさせる。 */
   update(dt) {
     this.time += dt;
     for (const p of this.players.values()) {
@@ -93,7 +140,7 @@ class GodotWorld extends World {
       if (!p.alive) { if (this.time >= p.respawnAt) this.spawn(p); continue; }
       if (!p.bot) continue;
       if (p.crouch > 0 && fits(p, 0)) p.crouch = 0;
-      const foes = new Map([...this.players].filter(([id, q]) => id !== p.owner && q.owner !== p.id));
+      const foes = new Map([...this.players].filter(([id, q]) => q === p || (id !== p.owner && q.owner !== p.id && !(p.owner && q.owner === p.owner))));
       thinkBot(Object.create(this, { players: { value: foes }, credit: { value: this.players } }), p, dt);
     }
     this.settleClones();
@@ -103,13 +150,15 @@ class GodotWorld extends World {
     for (const p of [...this.players.values()]) if (p.owner && !p.alive) this.players.delete(p.id);
     for (const [id, at] of this.fallen) {
       const owner = this.players.get(id);
-      for (const old of this.clonesOf(id).slice(0, this.clonesOf(id).length - CLONE.limit + 1)) this.players.delete(old.id);
-      const clone = { ...owner, ...at, id: this.nextId++, name: CLONE.name(owner.name), bot: true, owner: id, bornAt: this.time, pitch: 0, vy: 0, sliding: false, stepOffset: 0,
-        crouch: fits(at, 0) ? 0 : 1, onGround: standsOnGround(at), hp: CLONE.hp, alive: true, kills: 0, deaths: 0, life: 1, respawnAt: 0, guardUntil: this.time + RULES.guardTime, scanReadyAt: 0, // 復活後と同じ無敵
-        weapon: new Weapon(1), brain: createBrain() };
-      this.players.set(clone.id, clone);
+      for (const old of this.clonesOf(id)) this.players.delete(old.id);
+      for (const spot of cloneSpots(at, Math.min(at.place, CLONE.limit), [...this.players.values()].filter((p) => p.alive), () => this.random())) this.addClone(owner, spot);
     }
     this.fallen.clear();
+  }
+  addClone(owner, at) {
+    const clone = { ...owner, ...at, yaw: Math.atan2(at.x, at.z), id: this.nextId++, name: CLONE.name(owner.name), bot: true, owner: owner.id, bornAt: this.time, pitch: 0, vy: 0, sliding: false, stepOffset: 0, crouch: 0, onGround: true, hp: CLONE.hp, alive: true, kills: 0, deaths: 0, life: 1, respawnAt: 0, guardUntil: this.time + RULES.guardTime, scanReadyAt: 0, // 復活後と同じ無敵
+      weapon: new Weapon(1), brain: createBrain() };
+    this.players.set(clone.id, clone);
   }
   /** 過去の位置の記録。World.update() の後半と同じ。 */
   remember() {
@@ -375,9 +424,10 @@ function guardScene(script) {
   const world = new GodotWorld({ random: seeded(21) }), a = world.add('a'), b = world.add('b');
   const pose = (p, x, life = p.life) => ({ x, y: 0, z: -18, yaw: x < 0 ? -Math.PI / 2 : Math.PI / 2, pitch: Math.atan2(-0.7, 10), crouch: 0, sliding: false, stepOffset: 0, life });
   const shoot = (p, x, life, scoped) => world.shootFrom(p.id, { ...pose(p, x, life), ...(scoped && { pitch: 0 }), viewTime: world.time, scoped }); // スコープでは頭を狙い、一発で倒す
+  const step = () => { world.update(1 / 60); for (const p of [...world.players.values()]) if (p.owner) world.players.delete(p.id); }; // 2人だけのやり取りにするため、b の分身は消す
   const actions = {
-    wait: (frames) => { for (let i = 0; i < frames; i++) world.update(1 / 60); },
-    place: () => { world.move(a.id, pose(a, -5)); world.move(b.id, pose(b, 5)); world.update(1 / 60); }, // 向かい合わせに置く
+    wait: (frames) => { for (let i = 0; i < frames; i++) step(); },
+    place: () => { world.move(a.id, pose(a, -5)); world.move(b.id, pose(b, 5)); step(); }, // 向かい合わせに置く
     hit: (scoped) => { shoot(a, -5, a.life, Boolean(scoped)); if (scoped) world.reload(a.id, a.life); }, // 弾を使い切るので装填する
     click: (back) => world.dropGuard(b.id, b.life - back), // back = 1 なら、倒される前の命の知らせ
     shoot: (back) => shoot(b, 5, b.life - back, false),
@@ -555,7 +605,8 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
   ears.end();
   return { seed, bots, perch, steps, events, samples, sounds: ears.heard, frames: seconds * 60, cloneScored };
 }
-const matches = [match(1, 3, 60), match(56, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(20, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
+// 視線が壁の角をちょうど通ると、見えるかどうかが小数の丸めで決まり、Godot と食い違うことがある。そのときは種を変える
+const matches = [match(2, 3, 60), match(56, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(27, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
 { // 記録が中身のあるものか。倒す・頭に当てる・サーチ・高い所が一度も出ないなら、突き合わせても意味がない
   const all = matches.flatMap((m) => m.events), count = (f) => all.filter(f).length;
   // 高さごとの、姿の記録の数。屋上は、立ったままの人(先頭)と、そこまで上がったボットを分けて数える

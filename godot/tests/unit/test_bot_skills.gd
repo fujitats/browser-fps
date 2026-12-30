@@ -328,3 +328,27 @@ func test_参加者の画面にも_ボットの動きと一発とサーチが届
 	assert_eq(seen.crouch, 1.0, "低い姿勢")
 	near._links.clear()
 	far._links.clear()
+
+
+## 体が多いと、相手を探すのは何回かに1回になる。それでも、見つけるまでは 0.1 秒かからず、見つけた相手は毎回狙い続ける。
+func test_体が大勢いても_ボットは目の前の相手をすぐに見つける() -> void:
+	var world: GameWorld = GameWorld.new(SeededRandom.new(4))
+	var bot: Fighter = world.add("ボット1", true)
+	for i: int in BotBrain.CROWD:
+		var far: Fighter = world.add("遠く%d" % i)
+		far.x = 21.0
+		far.z = 21.0
+	var foe: Fighter = world.add("相手")
+	foe.guard_until = INF
+	var found_at: int = 0
+	for frame: int in range(1, 61):
+		for p: Fighter in [bot, foe]:
+			p.x = -5.0 if p == bot else 5.0
+			p.y = 0.0
+			p.z = -18.0
+		world.update(1.0 / 60.0)
+		if found_at == 0 and bot.brain._target_id == foe.id:
+			found_at = frame
+		elif found_at != 0:
+			assert_eq(bot.brain._hidden, 0.0, "見失わない")
+	assert_between(found_at, 1, 6)

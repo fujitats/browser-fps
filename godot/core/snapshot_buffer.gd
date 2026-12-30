@@ -51,8 +51,11 @@ func sample(now: float) -> Array[Snapshot.PlayerView]:
 		a = s
 	var gap: float = b.time - a.time
 	var k: float = clampf((t - a.time) / (gap if gap != 0.0 else 1.0), 0.0, 1.0)
+	var before: Dictionary[int, Snapshot.PlayerView] = {}
+	for q: Snapshot.PlayerView in a.players:
+		before[q.id] = q
 	for p: Snapshot.PlayerView in b.players:
-		var q: Snapshot.PlayerView = a.find(p.id)
+		var q: Snapshot.PlayerView = before.get(p.id)
 		if q == null and p.owner != 0 and t < b.time: # 分身は、出た時刻になってから映す。それより前の弾は当たらない
 			continue
 		if q == null or q.life != p.life:

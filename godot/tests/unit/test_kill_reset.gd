@@ -32,7 +32,7 @@ func _is_waiting(p: Fighter) -> bool:
 
 
 func _clone_of(owner: Fighter) -> Fighter:
-	_world._add_clone(owner, Pose.of(owner, 0.0, 0.0, 1))
+	_world._add_clone(owner, owner)
 	var clone: Fighter = _world.clones_of(owner.id)[-1]
 	clone.guard_until = 0.0
 	return clone

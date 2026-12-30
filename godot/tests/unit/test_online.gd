@@ -259,7 +259,7 @@ func test_自分で倒すと_親の側でも本人の画面でも能力の待ち
 			_run(seats, 800) # 前の回の待ち時間が終わるまで
 			var by: Fighter = me
 			if by_clone:
-				world._add_clone(me, Pose.of(me, 0.0, 0.0, 1))
+				world._add_clone(me, me)
 				by = world.clones_of(id)[-1]
 			for seat: Seat in seats:
 				seat.play.scan()
@@ -380,12 +380,11 @@ func test_分身が_両方の画面で同じに見え_得点もそろう() -> vo
 		for seat: Seat in seats:
 			var shown: Snapshot.PlayerView = seat.play.buffer.latest().find(id)
 			assert_eq([shown.owner, shown.name, shown.bot, shown.alive], [owner.session.my_id, "%sの分身" % ["親", "参加者"][turn], true, true])
-			assert_almost_eq(shown.x, 5.0, 0.7, "倒された場所から動き始めたところ")
-			assert_almost_eq(shown.z, -18.0, 0.7)
+			assert_gt(Vector2(shown.x - 5.0, shown.z + 18.0).length(), CloneSpots.AWAY - 0.7, "倒された場所から離れた所")
 			var arena: ArenaView = add_child_autofree(ArenaView.new())
 			arena.show_players(seat.play.buffer.latest().players, seat.session.my_id)
 			assert_true(arena._avatars[id].visible, "体はどちらの画面にも同じに出る")
-			assert_eq(arena._own_clones.keys(), [id] if seat == owner else [], "緑の影は持ち主の画面だけ")
+			assert_eq(arena._own_clones.keys(), world.clones_of(owner.session.my_id).map(func(p: Fighter) -> int: return p.id) if seat == owner else [], "緑の影は持ち主の画面だけ")
 			arena.clear()
 		var a: Snapshot.PlayerView = seats[0].play.buffer.latest().find(id)
 		var b: Snapshot.PlayerView = seats[1].play.buffer.latest().find(id)
@@ -456,10 +455,77 @@ func test_参加者が抜けると_その分身もいなくなる() -> void:
 	var world: GameWorld = seats[0].session._world
 	world._damage(world.players[1], world.players[2], false, Rules.MAX_HP)
 	_run(seats, 3)
-	assert_eq(_names(seats[0]), ["親", "参加者", "参加者の分身"])
+	assert_eq(_names(seats[0]), ["親", "参加者", "参加者の分身", "参加者の分身"], "2位なので2体")
 	seats[1].session.leave()
 	_run([seats[0]], 5)
 	assert_eq(_names(seats[0]), ["親"])
+
+
+## 順位と同じ数の分身が、親の側で決めた数と場所のまま、親にも参加者全員にも見える。
+func test_順位と同じ数の分身が_全員の画面で同じ場所に見える() -> void:
+	_keep_clones = true
+	var host: Seat = _host(1)
+	_run([host], 2)
+	var seats: Array[Seat] = [host, _guest("一人目"), _guest("二人目")]
+	_run(seats, 10)
+	var world: GameWorld = host.session._world
+	for row: Array in [[3, 3], [2, 1], [1, 4]]: # [順位, 倒される人の撃破の数を決めるための点]
+		var ids: Array = world.players.values().filter(func(p: Fighter) -> bool: return p.owner == 0).map(func(p: Fighter) -> int: return p.id)
+		var fallen: Fighter = world.players[ids[row[0]]]
+		for p: Fighter in world.players.values():
+			p.kills = 0 if p.owner != 0 else (10 if ids.find(p.id) < row[0] - 1 else 0)
+			p.deaths = 0
+		fallen.kills = 5
+		world._damage(world.players[ids[0]], fallen, false, Rules.MAX_HP)
+		_run(seats, 1)
+		var want: Array = world.clones_of(fallen.id)
+		assert_eq(want.size(), row[0])
+		_run(seats, 3)
+		for seat: Seat in seats:
+			var latest: Snapshot = seat.play.buffer.latest()
+			var shown: Array = latest.players.filter(func(p: Snapshot.PlayerView) -> bool: return p.owner == fallen.id)
+			assert_eq(shown.map(func(p: Snapshot.PlayerView) -> int: return p.id), want.map(func(p: Fighter) -> int: return p.id))
+			for i: int in shown.size():
+				assert_almost_eq(Vector3(shown[i].x, shown[i].y, shown[i].z), Vector3(want[i].x, want[i].y, want[i].z), Vector3.ONE * 0.3)
+				assert_gt(shown[i].guard, 4.0)
+		world.respawn(fallen.id, fallen.life)
+
+
+## 全員が最下位で倒されたときの、いちばん多い数でも、参加者は切れずに全員を見られる。
+func test_分身が大勢いても_参加者は切れずに_全員が見える() -> void:
+	_keep_clones = true
+	var seats: Array[Seat] = _pair()
+	var world: GameWorld = seats[0].session._world
+	var full: int = Rules.MAX_HUMANS + Rules.ROOM_BOTS
+	while world.players.size() < full:
+		world.add("ながいなまえのボット%d" % world.players.size(), true)
+	for p: Fighter in world.players.values():
+		world._add_clones(p, Pose.of(p, 0.0, 0.0, p.life), Clone.LIMIT)
+	for p: Fighter in world.players.values(): # 撃ち合いで数が変わらないようにする
+		p.guard_until = INF
+		p.weapon.ammo = 0
+	seats[1].session.scan(Pose.of(seats[1].play.body, 0.0, 0.0, seats[1].play.life))
+	_run(seats, 20)
+	assert_eq(seats[1].reason, "", "接続は切れない")
+	var latest: Snapshot = seats[1].play.buffer.latest()
+	assert_almost_eq(latest.time, world.time, 0.1, "同期が続いている")
+	assert_eq(latest.players.size(), full * (Clone.LIMIT + 1), "全員が見える")
+	assert_eq(seats[1].kinds(GameEvent.Kind.SCAN).size(), 1, "サーチの返事も届く")
+	gut.p("%d体のようすは %d バイト" % [latest.players.size(), seats[0].network.sent_to(1, "snapshot")[-1][3]])
+
+
+## 試合の途中で、分身が大勢いる部屋にも入れる。
+func test_分身が大勢いる部屋に_途中から入れる() -> void:
+	_keep_clones = true
+	var host: Seat = _host(10)
+	_run([host], 2)
+	var world: GameWorld = host.session._world
+	for p: Fighter in world.players.values():
+		world._add_clones(p, Pose.of(p, 0.0, 0.0, p.life), Clone.LIMIT)
+	var seats: Array[Seat] = [host, _guest()]
+	_run(seats, 10)
+	assert_eq(seats[1].failure, "")
+	assert_eq(seats[1].play.buffer.latest().players.size(), world.players.size())
 
 
 ## 人とボットは1人ずつ違う色で、分身は本人と同じ色。色で人は見分けられるが、本人か分身かは分からない。
@@ -490,7 +556,8 @@ func test_分身は本人と同じ色で_人とボットは違う色なのが_�
 			assert_eq(_body_color(arena, p.id), Shapes.color(seat.play.buffer.latest().find(p.owner).color), "%s は本人と同じ色" % p.name)
 			if p.owner != seat.session.my_id: # 自分の体は描かない
 				assert_eq(_body_color(arena, p.id), _body_color(arena, p.owner), "画面に並んでも同じ")
-		assert_eq([colors.size(), clones], [5, 5], "人3人とボット2体は、みんな違う色")
+		assert_eq([colors.size(), clones], [5, world.players.size() - 5], "人3人とボット2体は、みんな違う色")
+		assert_gt(clones, 5)
 		arena.clear()
 
 

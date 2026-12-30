@@ -3,9 +3,11 @@ extends Network
 ## ブラウザを使わない通信。同じ rooms を渡したものどうしがつながる。知らせは JSON を通すので、本物と同じ形で届く。
 
 const CODE: String = "ABC234"
+## 本物の通信の部品(PeerJS)が1回に送れない大きさ(バイト)。送ろうとすると、js/net/peer.js がその接続を切る
+const TOO_BIG: int = 16300
 
 var rooms: Dictionary
-## 送った知らせ。[相手, 知らせ, 捨てないか]
+## 送った知らせ。[相手, 知らせ, 捨てないか, 送ったバイト数]
 var sent: Array[Array] = []
 ## true の間は、届くはずのものが届かない
 var silent: bool = false
@@ -37,10 +39,15 @@ func join(code: String) -> void:
 
 
 func send(link: int, message: Dictionary, keep: bool = false) -> void:
-	sent.append([link, message, keep])
+	var text: String = JSON.stringify(message)
+	var size: int = text.to_utf8_buffer().size()
+	sent.append([link, message, keep, size])
 	if _links.has(link):
-		var copy: Dictionary = JSON.parse_string(JSON.stringify(message))
-		_links[link]._queue.append(_links[link].received.emit.bind(link, copy))
+		if size >= TOO_BIG:
+			_queue.append(closed.emit.bind(link))
+			close_link(link)
+			return
+		_links[link]._queue.append(_links[link].received.emit.bind(link, JSON.parse_string(text)))
 
 
 func close_link(link: int, _after_seconds: float = 0.0) -> void:
