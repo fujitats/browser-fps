@@ -2,7 +2,7 @@ class_name GameWorld
 extends RefCounted
 ## 試合の正本。命中・体力・得点・復活・サーチを決めるのはここだけ。
 
-## 満員(人とボットで11人)でも、全員が違う色になる
+## 満員(人とボットで7人)でも、全員が違う色になる
 const COLORS: Array[int] = [0xe2574c, 0x4c8fe2, 0x58c46b, 0xe2b44c, 0xb06ce0, 0x4cd0d0, 0xe27ab0, 0x9aa7bd,
 	0xf2f2f2, 0x8a4b2a, 0x2f4fa8]
 const HISTORY_SECONDS: float = 1.0

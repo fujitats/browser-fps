@@ -269,12 +269,12 @@ func test_分身は_ほかの人とその分身を撃つ() -> void:
 	assert_gt(_shots(clone), 0)
 
 
-## 8人の試合で、得点の表(ラウンドの順位)のとおりの数が出る。試合全体の合計は、順位が逆になるようにしておく。4位から下は、何位でも4体。撃破の数、倒された数、入った順の順に比べる。
+## 満員の7人の試合で、得点の表(ラウンドの順位)のとおりの数が出る。試合全体の合計は、順位が逆になるようにしておく。4位から下は、何位でも4体。撃破の数、倒された数、入った順の順に比べる。
 func test_倒されたときの順位と同じ数の分身が_4体まで出る() -> void:
 	# [撃破, 倒された数]。入った順に並べる。3位と4位は倒された数で、5位と6位は入った順で決まる
-	var scores: Array[Vector2i] = [Vector2i(2, 3), Vector2i(9, 0), Vector2i(4, 1), Vector2i(2, 3), Vector2i(4, 0), Vector2i(7, 5), Vector2i(0, 0), Vector2i(0, 9)]
-	var places: Array[int] = [5, 1, 4, 6, 3, 2, 7, 8]
-	var counts: Array[int] = [4, 1, 4, 4, 3, 2, 4, 4]
+	var scores: Array[Vector2i] = [Vector2i(2, 3), Vector2i(9, 0), Vector2i(4, 1), Vector2i(2, 3), Vector2i(4, 0), Vector2i(7, 5), Vector2i(0, 0)]
+	var places: Array[int] = [5, 1, 4, 6, 3, 2, 7]
+	var counts: Array[int] = [4, 1, 4, 4, 3, 2, 4]
 	for i: int in scores.size():
 		_world = GameWorld.new(SeededRandom.new(i))
 		for n: int in scores.size():
@@ -287,10 +287,10 @@ func test_倒されたときの順位と同じ数の分身が_4体まで出る()
 		var shown: Hud = add_child_autofree(Hud.new())
 		shown._show_scores(_world.snapshot().players, fallen.id)
 		assert_eq((shown._scores.get_child(places[i] * 3) as Label).text, fallen.name, "画面の表でも %d 番目" % places[i])
-		_kill(_world.players.values()[(i + 1) % 8], fallen)
+		_kill(_world.players.values()[(i + 1) % scores.size()], fallen)
 		_run(1)
 		assert_eq(_world.clones_of(fallen.id).size(), counts[i], "%s は %d 位" % [fallen.name, places[i]])
-		assert_eq(_world.players.size(), 8 + counts[i], "ほかの人の分身は出ない")
+		assert_eq(_world.players.size(), scores.size() + counts[i], "ほかの人の分身は出ない")
 
 
 ## 倒した人がこの1点で追い越しても、追い越される前の順位で数える。倒された数が増えて下がる分も入れない。
@@ -341,7 +341,7 @@ func test_前の分身が残っていれば_新しい分身と入れ替わる() 
 		assert_eq(_me.kills, kills + 1, "入れ替わりで消えた分身は、だれの得点にもならない")
 
 
-## 満員の部屋で、全員が最下位で続けて倒されても、分身は1人4体、全部で44体まで。前の4体が残っていても増えない。
+## 満員の部屋で、全員が最下位で続けて倒されても、分身は1人4体、全部で28体まで。前の4体が残っていても増えない。
 func test_満員で全員が最下位で倒されても_分身は1人4体まで() -> void:
 	_world = GameWorld.new(SeededRandom.new(4))
 	var people: Array[Fighter] = []
@@ -353,14 +353,14 @@ func test_満員で全員が最下位で倒されても_分身は1人4体まで(
 				p.kills = 0 if p == fallen else 5
 			var old: Array[Fighter] = _world.clones_of(fallen.id)
 			assert_eq(old.size(), 4 * turn)
-			assert_eq(Ranking.place_of(fallen, _world.players.values()), 11)
+			assert_eq(Ranking.place_of(fallen, _world.players.values()), 7)
 			_world.respawn(fallen.id, fallen.life)
 			fallen.guard_until = 0.0
 			_kill(people[1] if fallen == people[0] else people[0], fallen)
 			_world._settle_clones()
 			assert_eq(_world.clones_of(fallen.id).size(), 4)
 			assert_false(old.any(func(p: Fighter) -> bool: return _world.players.has(p.id)), "前の分身は残らない")
-	assert_eq(_world.players.size(), 11 + 44)
+	assert_eq(_world.players.size(), 7 + 28)
 
 
 ## どのマップでも、1人に出る数までは、1体ずつ別の出現地点に出る。それより多い数でも、倒された所から離れ、壁にも、互いにも、立っている人にも重ならない。
