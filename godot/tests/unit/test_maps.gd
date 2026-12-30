@@ -211,25 +211,26 @@ func test_1人用で_選んだマップから始まり_次へ回る() -> void:
 	assert_eq(seen, [2, 3, 1])
 
 
-## 試合中に少しずつ作った道も、一度に作った道と同じ。作っている間も、いまのマップは変わらない。
-func test_次のマップの道は_試合を止めずに少しずつ作れて_同じものになる() -> void:
-	Arena.use(2)
-	Nav.prepare()
-	var whole: Nav.Roads = Nav._roads
-	Arena.use(1)
-	Nav.prepare()
-	var playing: Nav.Roads = Nav._roads
-	Nav._made.erase(2)
-	var steps: int = 0
-	while not Nav.prepare_ahead(2, 0.02):
-		steps += 1
-		assert_eq(Arena.number, 1)
-		assert_eq(Nav._roads, playing)
-	assert_gt(steps, 5)
-	var made: Nav.Roads = Nav._made[2]
-	assert_eq(made.spots.size(), whole.spots.size())
-	assert_eq(made.mutual, whole.mutual)
-	assert_true(range(made.spots.size()).all(func(i: int) -> bool: return made.spots[i].to == whole.spots[i].to and made.spots[i].jump == whole.spots[i].jump))
+func test_書き出してあるボットの道は_いまの地形と動き方で作ったものと同じ() -> void:
+	for number: int in _numbers():
+		var made: RoadData = RoadBuilder.build(number)
+		var saved: RoadData = load(RoadData.path_of(number))
+		for key: String in ["x", "y", "z", "cells_end", "links_end", "to", "jump", "cost", "mutual", "within_reach"]:
+			assert_true(made.get(key) == saved.get(key), "マップ%d の %s が違う。地形か動き方を変えたら tests/export_roads.gd を流す" % [number, key])
+	assert_eq(Arena.number, 1, "作っても、いまのマップは変わらない")
+
+
+## 部屋を開いた直後に、次でないマップへ切り替えても、その場で道を用意することがない。
+func test_試合を始めたときに_すべてのマップの道を読み終えている() -> void:
+	Nav._read.clear()
+	Nav._roads = null
+	var session: SoloSession = SoloSession.new("あなた", 1)
+	assert_eq(Nav._read.keys(), _numbers())
+	var read: Dictionary[int, Nav.Roads] = Nav._read.duplicate()
+	for number: int in [3, 2, 1]:
+		session.change_map(number)
+		Nav.prepare()
+		assert_same(Nav._roads, read[number])
 
 
 func test_画面は_いまのマップだけを見せる() -> void:
@@ -245,3 +246,32 @@ func test_画面は_いまのマップだけを見せる() -> void:
 		assert_eq(arena._tracers.size(), 0)
 		skies[arena._environment.background_color] = true
 	assert_eq(skies.size(), 3, "空の色も違う")
+
+
+## 描くためのプログラムは、同じ描き方の素材が1つでもある間は残る。見本にない描き方があると、試合中に初めて出たときに画面が止まる。
+func test_試合の途中で初めて出る見た目は_始める前に一度描いて_持ち続ける() -> void:
+	var arena: ArenaView = add_child_autofree(ArenaView.new())
+	await wait_process_frames(1)
+	var nodes: int = arena._camera.get_child_count()
+	var kept: Array = arena._samples.map(_drawing_of)
+	await arena.warm_up()
+	await wait_process_frames(1)
+	assert_eq(arena._camera.get_child_count(), nodes, "見本は片付ける")
+	var view: Snapshot.PlayerView = Snapshot.PlayerView.new()
+	view.id = 5
+	view.owner = 1 # 自分の分身。緑の影も出る
+	view.alive = true
+	view.guard = 3.0
+	arena.show_players([view], 1)
+	arena.add_tracer(PackedFloat64Array([0, 1, 0]), PackedFloat64Array([0, 1, 9]), false, true)
+	arena.add_tracer(PackedFloat64Array([0, 1, 0]), PackedFloat64Array([0, 1, 9]), true, false)
+	arena.prepare_maps()
+	for plain: StandardMaterial3D in [Shapes.lit(0), Shapes.flat(0)]: # 銃と地形がいつも使っている
+		kept.append(_drawing_of(plain))
+	for part: MeshInstance3D in arena.find_children("*", "MeshInstance3D", true, false):
+		assert_has(kept, _drawing_of(part.material_override as StandardMaterial3D))
+
+
+## 描くためのプログラムを分ける、素材の設定。
+func _drawing_of(material: StandardMaterial3D) -> Array:
+	return [material.shading_mode, material.transparency, material.emission_enabled, material.no_depth_test, material.disable_fog, material.specular_mode, material.cull_mode, material.blend_mode]
