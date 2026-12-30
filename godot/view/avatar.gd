@@ -8,8 +8,6 @@ var _legs: Node3D = Node3D.new() # 付け根を軸に、しゃがむと前へ折
 var _head: Node3D = Node3D.new()
 var _materials: Array[StandardMaterial3D] = []
 var _guarded: bool = false
-## ふだんの濃さ。分身は透ける
-var _opacity: float = 1.0
 
 
 func _init(p: Snapshot.PlayerView) -> void:
@@ -27,12 +25,6 @@ func _init(p: Snapshot.PlayerView) -> void:
 	add_child(_legs)
 	for part: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		_materials.append(part.material_override as StandardMaterial3D)
-	if p.owner != 0:
-		_opacity = Clone.OPACITY
-		for material: StandardMaterial3D in _materials:
-			material.albedo_color = material.albedo_color.lerp(Shapes.color(Clone.TINT), Clone.TINT_SHARE)
-			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			material.albedo_color.a = _opacity
 
 
 func show_state(p: Snapshot.PlayerView) -> void:
@@ -55,8 +47,8 @@ func _show_guard(on: bool, now: float) -> void:
 	_guarded = on
 	var wave: float = 0.5 + 0.5 * sin(now * TAU)
 	for material: StandardMaterial3D in _materials:
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if on or _opacity < 1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
-		material.albedo_color.a = 0.35 + 0.3 * wave if on else _opacity
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if on else BaseMaterial3D.TRANSPARENCY_DISABLED
+		material.albedo_color.a = 0.35 + 0.3 * wave if on else 1.0
 		material.emission_enabled = on
 		material.emission = Shapes.color(Shapes.GUARD_COLOR)
 		material.emission_energy_multiplier = 0.45 + 0.4 * wave

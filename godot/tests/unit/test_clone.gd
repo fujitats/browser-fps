@@ -158,6 +158,34 @@ func test_低い通路と空中でも_その場所に出る() -> void:
 	assert_eq(clone.y, 0.0, "空中に残らず落ちる")
 
 
+## 低い通路に出た分身がダッシュしても、その場で止まり続けない。滑っている間は、立てる所でも低い姿勢のまま。
+func test_低い通路でダッシュしても抜けて立ち_スライディングは途中で止まらない() -> void:
+	var low: Vector2 = _low_spot()
+	_put(_me, low.x, low.y)
+	_me.crouch = 1.0
+	var clone: Fighter = _clone_of(_me, _foe)
+	clone.strength = BotStrength.new(0.07, 0.5, 0.0, 0.0, 0.0, 1000.0, 0.0, 0.0) # いつでもダッシュしようとする
+	clone.brain._moves.dash(1.0)
+	for i: int in 900:
+		_foe.guard_until = INF
+		_run(1)
+		if clone.crouch == 0.0:
+			break
+	assert_eq(clone.crouch, 0.0, "15秒以内に通路を抜けて立つ")
+	before_each()
+	clone = _clone_of(_me, _foe)
+	_world.remove(_foe.id)
+	_world.bots_use_skills = false # ここで始めたスライディングだけを見る
+	clone.brain._moves.slide(1.0, 0.0)
+	var longest: int = 0
+	var low_frames: int = 0
+	for i: int in 60:
+		_run(1)
+		low_frames = low_frames + 1 if clone.crouch > 0.5 else 0
+		longest = maxi(longest, low_frames)
+	assert_gt(longest, 15, "滑っている間は低い姿勢のまま")
+
+
 func _low_spot() -> Vector2:
 	for i: int in range(-42, 43):
 		for j: int in range(-42, 43):
@@ -178,20 +206,32 @@ func test_サーチは自分の分身を見せない() -> void:
 
 
 func test_分身の強さは中で_ふつうのボットの強さに左右されない() -> void:
-	var idle: BotStrength = BotStrength.new(0.0, 0.5, 0.0) # 撃たないボット
-	var bot: Fighter = _world.add("ボット1", true, idle)
-	_put(bot, 0.0)
-	var clone: Fighter = _clone_of(_me, _foe)
-	var medium: BotStrength = BotStrength.medium()
-	assert_eq([clone.strength.aim_error, clone.strength.reaction, clone.strength.fire_rate], [medium.aim_error, medium.reaction, medium.fire_rate])
-	_world.take_events()
-	_run(180)
-	var shooters: Array = _world.take_events().filter(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.SHOT).map(func(e: GameEvent) -> int: return e.by)
-	assert_has(shooters, clone.id)
-	assert_does_not_have(shooters, bot.id, "渡した強さが効く")
+	var tracks: Array[PackedFloat64Array] = []
+	var used: Dictionary[String, bool] = {}
+	for level: BotStrength.Level in [BotStrength.Level.WEAK, BotStrength.Level.NORMAL, BotStrength.Level.STRONG]:
+		before_each()
+		_world.bot_level = level
+		assert_eq(_world.strength_of(_world.add("ボット1", true)), BotStrength.of(level), "ふつうのボットは設定に従う")
+		_world.remove(3)
+		var clone: Fighter = _clone_of(_me, _foe)
+		assert_eq(_world.strength_of(clone), BotStrength.medium())
+		var track: PackedFloat64Array = []
+		for i: int in 1800:
+			_foe.hp = Rules.MAX_HP
+			_run(1)
+			track.append_array([clone.x, clone.y, clone.z, clone.yaw, clone.weapon.ammo])
+			for skill: String in ["dashing", "sliding"]:
+				if clone.brain._moves.get(skill):
+					used[skill] = true
+			if clone.brain._moves._body.blink_wait > 0.0:
+				used["blink"] = true
+		tracks.append(track)
+	assert_eq(tracks[0], tracks[1], "弱にしても、撃ち方もスキルの使い方も変わらない")
+	assert_eq(tracks[2], tracks[1], "強にしても、撃ち方もスキルの使い方も変わらない")
+	assert_gt(used.size(), 0, "スキルを使っている")
 
 
-func test_分身は_持ち主の色を残して透け_見分けられる() -> void:
+func test_分身の見た目は_持ち主と同じ() -> void:
 	_clone_of(_me, _foe)
 	var players: Array[Snapshot.PlayerView] = _world.snapshot().players
 	players[0].alive = true
@@ -199,12 +239,41 @@ func test_分身は_持ち主の色を残して透け_見分けられる() -> vo
 	var clone: Avatar = autofree(Avatar.new(players[2]))
 	owner.show_state(players[0])
 	clone.show_state(players[2])
+	assert_eq(clone._materials.size(), owner._materials.size())
 	for i: int in owner._materials.size():
-		assert_eq(owner._materials[i].albedo_color.a, 1.0)
-		assert_almost_eq(clone._materials[i].albedo_color.a, Clone.OPACITY, 1e-4)
-		assert_ne(clone._materials[i].transparency, BaseMaterial3D.TRANSPARENCY_DISABLED)
-	var apart: float = absf(clone._materials[0].albedo_color.h - owner._materials[0].albedo_color.h)
-	assert_lt(minf(apart, 1.0 - apart), 0.12, "胴の色合いは持ち主に近い") # 色合いは輪になっている
+		var a: StandardMaterial3D = owner._materials[i]
+		var b: StandardMaterial3D = clone._materials[i]
+		assert_eq([b.albedo_color, b.transparency, b.emission_enabled], [a.albedo_color, a.transparency, a.emission_enabled])
+
+
+## 見た目では分からないので、倒したときと倒されたときの表示で分かるようにする。本人のときは「の分身」を付けない。
+func test_倒したときと倒されたときの表示で_分身だと分かる() -> void:
+	var main: Main = _open_main()
+	_foe.bot = false
+	var clone: Fighter = _clone_of(_foe, _me)
+	for row: Array in [[_foe, "相手"], [clone, "相手の分身"]]:
+		main.hud.reset()
+		_kill(_me, row[0])
+		main.play.tick(DT, Main._now())
+		assert_eq((main.hud._kills.get_child(-1) as Label).text, "%s を撃破" % row[1])
+		_world.respawn(_foe.id, _foe.life)
+		_foe.guard_until = 0.0
+	clone = _clone_of(_foe, _me)
+	for row: Array in [[_foe, "相手"], [clone, "相手の分身"]]:
+		_world.respawn(_foe.id, _foe.life)
+		_kill(row[0], _me)
+		for i: int in 5:
+			main.play.tick(DT, Main._now())
+		main._process(DT)
+		assert_true(main.hud._dead.visible)
+		assert_string_starts_with(main.hud._dead.text, "%s に倒されました\n" % row[1])
+		assert_eq(main.play.kill_log.texts()[-1], "%s が 自分 を倒しました" % row[1])
+		_world.respawn(_me.id, _me.life)
+		_me.guard_until = 0.0
+		for i: int in 5:
+			main.play.tick(DT, Main._now())
+		main._process(DT)
+	main.leave()
 
 
 func test_倒れている間だけ_視点に重なる自分の分身を描かない() -> void:
@@ -222,12 +291,12 @@ func test_倒れている間だけ_視点に重なる自分の分身を描かな
 	arena.clear()
 
 
-## 復活した持ち主の正面に自分の分身、その奥に相手。弾が当たるものは、画面に映っている。
-func test_復活後に近くにいる自分の分身は_見えていて_弾も当たる() -> void:
+## 人が2人の試合を、本物の画面で始める。時間はテストが進める。
+func _open_main() -> Main:
 	var main: Main = (load("res://main.tscn") as PackedScene).instantiate()
 	add_child_autofree(main)
 	main.set_process(false)
-	main.set_physics_process(false) # 時間はテストが進める
+	main.set_physics_process(false)
 	main._joining = SoloSession.new("自分", 0, SeededRandom.new(1))
 	main._joining.entered.connect(main._on_entered)
 	main._joining.open()
@@ -235,6 +304,12 @@ func test_復活後に近くにいる自分の分身は_見えていて_弾も�
 	_world = main.play.session._world
 	_me = _world.players[1]
 	_foe = _world.add("相手")
+	return main
+
+
+## 復活した持ち主の正面に自分の分身、その奥に相手。弾が当たるものは、画面に映っている。
+func test_復活後に近くにいる自分の分身は_見えていて_弾も当たる() -> void:
+	var main: Main = _open_main()
 	var step: Callable = func(dt: float) -> void: # 分身は考えて動くので、毎回同じ所に置き直す
 		_put(_foe, 5.0)
 		for clone: Fighter in _world.clones_of(_me.id):
@@ -266,6 +341,7 @@ func test_復活後に近くにいる自分の分身は_見えていて_弾も�
 	assert_true(shown.visible)
 	assert_almost_eq(shown.position.x, -4.0, 0.2, "1m 先に映っている")
 	clone.hp = Rules.MAX_HP
+	_foe.hp = Rules.MAX_HP # ここまでに分身が撃った分を戻す
 	main.play.controls.scoping = true
 	main.play.controls.firing = true
 	step.call(DT)
