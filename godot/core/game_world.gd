@@ -97,6 +97,7 @@ func _add_clone(owner: Fighter, at: Pose) -> void:
 	clone.crouch = 0.0 if BodyPhysics.fits(at.x, at.y, at.z, 0.0) else 1.0 # 低い通路では、立つと天井にめり込む
 	clone.hp = Clone.HP
 	clone.life = 1
+	_give_guard(clone)
 	clone.brain = BotBrain.new()
 	players[clone.id] = clone
 
@@ -143,7 +144,9 @@ func _spawn(player: Fighter) -> void:
 	player.step_offset = 0.0
 	player.hp = Rules.MAX_HP
 	player.alive = true
-	player.guard_until = time + Rules.GUARD_TIME if player.life > 0 else 0.0 # 初めての出現では無敵にしない
+	player.guard_until = 0.0
+	if player.life > 0: # 初めての出現では無敵にしない
+		_give_guard(player)
 	player.life += 1
 	if player.bot: # 倒される前にたどっていた道は捨てる
 		player.brain = BotBrain.new()
@@ -169,7 +172,12 @@ func _current(id: int, life: int) -> Fighter:
 	return p if p != null and p.alive and life == p.life else null
 
 
-## 復活後の無敵の残り秒。0 なら無敵ではない。
+## 復活した人と、出てきた分身を無敵にする。長さと終わり方はどちらも同じ。
+func _give_guard(player: Fighter) -> void:
+	player.guard_until = time + Rules.GUARD_TIME
+
+
+## 復活した後か、分身が出た後の無敵の残り秒。0 なら無敵ではない。
 ## time は足し算でわずかにずれるので、5秒を超える分と、期限に残るかすかな分は消す。
 func guard_left(player: Fighter) -> float:
 	var left: float = player.guard_until - time
