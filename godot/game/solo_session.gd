@@ -3,8 +3,6 @@ extends Session
 ## 1人遊びの試合への参加。試合の正本をこの画面で動かす。
 
 const SNAPSHOT_INTERVAL: float = 1.0 / 30.0
-## 1回の更新で、次のマップのボットの道を作るのに使う秒
-const PREPARE_BUDGET: float = 0.002
 
 var _world: GameWorld
 var _since_snapshot: float = SNAPSHOT_INTERVAL
@@ -12,7 +10,7 @@ var _since_snapshot: float = SNAPSHOT_INTERVAL
 
 func _init(name: String, bots: int = Rules.SOLO_BOTS, random: RandomSource = null, first_map: int = Arena.FIRST) -> void:
 	Arena.use(first_map)
-	Nav.prepare() # ボットのいない部屋でも、最初の分身が出るときに画面が止まらないよう、道を先に作っておく
+	Nav.prepare_all() # 試合中に、分身が出たりマップが替わったりしても止まらないよう、先に読んでおく
 	_world = GameWorld.new(random)
 	my_id = _world.add(PlayerName.clean(name)).id
 	for i: int in bots:
@@ -21,7 +19,6 @@ func _init(name: String, bots: int = Rules.SOLO_BOTS, random: RandomSource = nul
 
 func tick(dt: float) -> void:
 	_world.update(dt)
-	Nav.prepare_ahead(Arena.after(_world.map), PREPARE_BUDGET)
 	_since_snapshot += dt
 	_deliver(false)
 
@@ -78,10 +75,8 @@ func set_bot_level(level: BotStrength.Level) -> void:
 	_world.bot_level = level
 
 
-## 次のマップの道は試合中に少しずつ作ってあるので、ふつうは止まらない。始めてすぐに呼ぶか、次でないマップを選ぶと、作り終えるまで数秒止まる。
 func change_map(number: int) -> void:
 	if _world.change_map(number):
-		Nav.prepare()
 		_deliver(true) # 前のマップでの操作が続かないよう、すぐに全員へ知らせる
 
 
