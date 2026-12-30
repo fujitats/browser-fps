@@ -38,8 +38,8 @@ func join(code: String) -> void:
 	_queue.append(joined.emit.bind(link))
 
 
-func send_json(link: int, text: String, keep: bool = false) -> void:
-	var message: Dictionary = JSON.parse_string(text)
+func send(link: int, message: Dictionary, keep: bool = false) -> void:
+	var text: String = JSON.stringify(message)
 	var size: int = text.to_utf8_buffer().size()
 	sent.append([link, message, keep, size])
 	if _links.has(link):
@@ -47,7 +47,7 @@ func send_json(link: int, text: String, keep: bool = false) -> void:
 			_queue.append(closed.emit.bind(link))
 			close_link(link)
 			return
-		_links[link]._queue.append(_links[link].received.emit.bind(link, message))
+		_links[link]._queue.append(_links[link].received.emit.bind(link, JSON.parse_string(text)))
 
 
 func close_link(link: int, _after_seconds: float = 0.0) -> void:

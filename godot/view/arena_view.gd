@@ -78,8 +78,8 @@ func _build_light() -> void:
 	environment.fog_light_color = Shapes.color(SKY)
 	environment.fog_density = 1.0
 	environment.fog_sky_affect = 0.0
-	environment.fog_depth_begin = 35.0
-	environment.fog_depth_end = 80.0
+	environment.fog_depth_begin = 50.0 # マップの端から端まで(対角で約88m)でも、相手の姿が残る濃さ
+	environment.fog_depth_end = 113.0
 	var world: WorldEnvironment = WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
@@ -208,7 +208,7 @@ func clear() -> void:
 
 ## タイトル画面の背景。マップのまわりをゆっくり回る。
 func show_title(time: float, dt: float) -> void:
-	_place_camera(Vector3(sin(time * 0.1) * 24.0, 12.0, cos(time * 0.1) * 24.0), time * 0.1, -0.45, fov, dt)
+	_place_camera(Vector3(sin(time * 0.1) * 34.0, 17.0, cos(time * 0.1) * 34.0), time * 0.1, -0.45, fov, dt)
 	_gun.visible = false
 
 

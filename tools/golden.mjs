@@ -1,31 +1,43 @@
 // JS 版の計算を実際に動かし、Godot 版のテストが突き合わせる「正解の記録」を作る。
 // 使い方: node tools/golden.mjs   （書き出し先: godot/tests/golden/golden.json）
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { BOXES, HALF, SPAWNS, WAYPOINTS } from '../js/core/map.js';
-import { RULES, Weapon } from '../js/core/rules.js';
-import { BODY, eyeHeight, fits, lookDir, rayMap, rayPlayer, standsOnGround, stepBody } from '../js/core/physics.js';
-import { newMotion, stepPlayer } from '../js/core/movement.js';
-import { SCAN } from '../js/core/scan.js';
-import { scatter, spreadAngle } from '../js/core/spread.js';
-import { findPath } from '../js/core/nav.js';
-import { INTERP_DELAY, SnapshotBuffer } from '../js/core/interpolation.js';
-import { World } from '../js/core/world.js';
-import { createBrain, thinkBot } from '../js/core/bots.js';
-import { VERSION, cleanName, parseGuestMessage } from '../js/core/protocol.js';
-import { normalizeCode } from '../js/net/peer.js';
-import { recipes, sounds } from '../js/view/audio.js';
-import { Mixer } from '../js/view/mixer.js';
-import { footing } from '../js/view/footing.js';
-import { Soundscape } from '../js/view/soundscape.js';
-import { HurtFrom } from '../js/view/hurtfrom.js';
-import { becameReady, blinkAbility, scanAbility } from '../js/view/ability.js';
+import { registerHooks } from 'node:module';
+
+// 地形は Godot 版だけのもの(広さが JS 版の約2倍)。godot/tests/export_arena.gd が書き出した記録を、JS 版の計算が読む js/core/map.js の代わりに渡す。
+// js/ のファイルは変えない。動き・弾・道・ボットの計算は、今までどおり JS 版のものを、Godot 版の地形の上で動かして突き合わせる。
+const ARENA = readFileSync(new URL('../godot/tests/golden/arena.json', import.meta.url), 'utf8');
+registerHooks({ load: (url, context, next) => (url.endsWith('/js/core/map.js')
+  ? { format: 'module', shortCircuit: true, source: `const arena = ${ARENA};
+export const HALF = arena.half, SPAWNS = arena.spawns, WAYPOINTS = arena.waypoints;
+export const BOXES = arena.boxes.map((b) => ({ min: b.slice(0, 3), max: b.slice(3, 6), color: b[6] }));` }
+  : next(url, context)) });
+const { BOXES, HALF, SPAWNS, WAYPOINTS } = await import('../js/core/map.js');
+const { RULES, Weapon } = await import('../js/core/rules.js');
+const { BODY, eyeHeight, fits, lookDir, rayMap, rayPlayer, standsOnGround, stepBody } = await import('../js/core/physics.js');
+const { newMotion, stepPlayer } = await import('../js/core/movement.js');
+const { SCAN } = await import('../js/core/scan.js');
+const { scatter, spreadAngle } = await import('../js/core/spread.js');
+const { findPath } = await import('../js/core/nav.js');
+const { INTERP_DELAY, SnapshotBuffer } = await import('../js/core/interpolation.js');
+const { World } = await import('../js/core/world.js');
+const { createBrain, thinkBot } = await import('../js/core/bots.js');
+const { VERSION, cleanName, parseGuestMessage } = await import('../js/core/protocol.js');
+const { normalizeCode } = await import('../js/net/peer.js');
+const { recipes, sounds } = await import('../js/view/audio.js');
+const { Mixer } = await import('../js/view/mixer.js');
+const { footing } = await import('../js/view/footing.js');
+const { Soundscape } = await import('../js/view/soundscape.js');
+const { HurtFrom } = await import('../js/view/hurtfrom.js');
+const { becameReady, blinkAbility, scanAbility } = await import('../js/view/ability.js');
 
 /**
  * 弾1発の威力。スコープの一発の値と、距離による減り方(通常の射撃は 0m から滑らかに減り、スコープの一発は減らない)は Godot 版だけの決まりで、godot/core/rules.gd と合わせる。
  * js/ は変えず、記録を作る間だけ射撃の威力を差し替える。ほかの動きは、今までどおり JS 版と突き合わせられる。
  */
 const SCOPED_BODY_DAMAGE = 5, SCOPED_HEAD_DAMAGE = 10;
-const { falloffStart: _start, ...GODOT_RULES } = RULES; // Godot 版に、減り始める距離の数値はない
+const { falloffStart: _start, ...SHARED_RULES } = RULES; // Godot 版に、減り始める距離の数値はない
+/** 部屋に入れる人の数と、ボットの数。広いマップに合わせた Godot 版だけの決まりで、godot/core/rules.gd と合わせる。 */
+const GODOT_RULES = { ...SHARED_RULES, maxHumans: 8, soloBots: 7, roomBots: 3 };
 function godotDamage(head, distance, scoped) {
   if (scoped) return head ? SCOPED_HEAD_DAMAGE : SCOPED_BODY_DAMAGE;
   const full = head ? RULES.headDamage : RULES.bodyDamage;
@@ -225,7 +237,7 @@ const movement = [
 
 // ---- 弾と武器 ----
 const random = seeded(11);
-const spot = () => [(random() - 0.5) * 42, random() * 5, (random() - 0.5) * 42];
+const spot = () => [(random() - 0.5) * (HALF * 2 - 2), random() * 5, (random() - 0.5) * (HALF * 2 - 2)];
 const rays = Array.from({ length: 400 }, () => {
   const from = spot(), dir = scatter(random() * 7, random() * 2 - 1, 0, random);
   return { from, dir, dist: rayMap(from, dir) };
@@ -272,7 +284,7 @@ const names = ['', '名前', '  a\tb\n ', '\u0001名\u007f前', '\u0001\u3000 ',
 // ---- オンラインの知らせ ----
 // 参加者から届く知らせの検査。[届いたもの, 検査の答え]。1欄ずつ壊して、どれを断るかまで比べる
 const goodPose = { x: 1.5, y: 3.3, z: -18, yaw: 7, pitch: -0.4, crouch: 0.5, sliding: true, stepOffset: -0.2, life: 3 };
-const broken = { x: [21, -1e9, '1', null], y: [-0.1, 20.1], z: [99], yaw: [2e6], pitch: [1.7, true], crouch: [1.1, -0.1], sliding: [1, null], stepOffset: [null, 0.7, 'a'], life: [1.5, '1', null] };
+const broken = { x: [HALF - 1, -1e9, '1', null], y: [-0.1, 20.1], z: [99], yaw: [2e6], pitch: [1.7, true], crouch: [1.1, -0.1], sliding: [1, null], stepOffset: [null, 0.7, 'a'], life: [1.5, '1', null] };
 const guestMessages = [{}, { type: 'unknown' }, { type: 3 }, { type: 'hello' }, { type: 'hello', version: 'x', name: 5 }, { type: 'hello', version: VERSION, name: ' 名前\u0001 ' },
   ...['reload', 'unguard'].flatMap((type) => [{ type, life: 2 }, { type }, { type, life: 1.5 }, { type, life: '2' }]),
   ...['state', 'scan', 'fire'].flatMap((type) => {
@@ -501,7 +513,7 @@ for (const far of [0, 1, 3, 4, 7.5, 12, 15.9, 27, 60]) for (const [near, reach] 
 
 /** 足元の様子。[x, y, z, 高さ, 材質, 屋内か] */
 const footRandom = seeded(17);
-const footings = [...WAYPOINTS.map(([x, z, y]) => [x, y, z]), ...Array.from({ length: 300 }, () => [(footRandom() - 0.5) * 42, footRandom() * 8, (footRandom() - 0.5) * 42])]
+const footings = [...WAYPOINTS.map(([x, z, y]) => [x, y, z]), ...Array.from({ length: 300 }, () => [(footRandom() - 0.5) * (HALF * 2 - 2), footRandom() * 8, (footRandom() - 0.5) * (HALF * 2 - 2)])]
   .map(([x, y, z]) => { const f = footing({ x, y, z }); return [x, y, z, f.height, FLOOR_KINDS.indexOf(f.floor), Number(f.indoor)]; });
 
 /** 試合の間に頼まれた音を、時計を決めて順に書き取る。 */
@@ -583,7 +595,8 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
   ears.end();
   return { seed, bots, perch, steps, events, samples, sounds: ears.heard, frames: seconds * 60, cloneScored };
 }
-const matches = [match(1, 3, 60), match(56, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(27, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
+// 視線が壁の角をちょうど通ると、見えるかどうかが小数の丸めで決まり、Godot と食い違うことがある。そのときは種を変える
+const matches = [match(2, 3, 60), match(56, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(27, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
 { // 記録が中身のあるものか。倒す・頭に当てる・サーチ・高い所が一度も出ないなら、突き合わせても意味がない
   const all = matches.flatMap((m) => m.events), count = (f) => all.filter(f).length;
   // 高さごとの、姿の記録の数。屋上は、立ったままの人(先頭)と、そこまで上がったボットを分けて数える

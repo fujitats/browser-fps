@@ -11,8 +11,6 @@ class Guest extends RefCounted:
 	## 試合の中の番号。0 なら、まだ名乗っていない
 	var id: int = 0
 	var silent: float = 0.0
-	## 圧縮した知らせ(Parcel)を読めるか。JS 版の人は読めない
-	var can_unpack: bool = false
 
 
 var _network: Network
@@ -95,8 +93,7 @@ func _welcome(link: int, guest: Guest, m: Wire.GuestMessage) -> void:
 		return
 	var player: Fighter = _world.add(m.name)
 	guest.id = player.id
-	guest.can_unpack = m.can_unpack
-	_network.send_json(link, Parcel.new(_world.snapshot()).fit(Wire.welcome(player.id), player.id, guest.can_unpack))
+	_network.send(link, Wire.pack(Wire.welcome(player.id, _world.snapshot())))
 	_announce(GameEvent.Kind.JOINED, player.name)
 
 
@@ -124,30 +121,14 @@ func _tell(event: GameEvent) -> void:
 	super(event)
 	for link: int in _guests:
 		if _guests[link].id == event.only:
-			var message: Dictionary = Wire.single_event(event)
-			_network.send(link, Parcel.pack(message, "event") if _guests[link].can_unpack else message)
+			_network.send(link, Wire.single_event(event))
 
 
 func _publish(snapshot: Snapshot, events: Array[GameEvent]) -> void:
-	if _guests.values().any(func(g: Guest) -> bool: return g.id != 0):
-		_send_to_all(snapshot, events)
-	super(snapshot, events)
-
-
-func _send_to_all(snapshot: Snapshot, events: Array[GameEvent]) -> void:
-	var parcel: Parcel = Parcel.new(snapshot)
-	var message: Dictionary = Wire.state_of_match(events)
-	# 出来事が多くて場所を取るときは、1つずつ分けて送る
-	var apart: bool = Parcel.size_of(message) > Parcel.LIMIT / 4
-	if apart:
-		message.events = []
+	var message: Dictionary = {} if _guests.is_empty() else Wire.pack(Wire.state_of_match(snapshot, events))
 	for link: int in _guests:
-		var guest: Guest = _guests[link]
-		if guest.id == 0:
-			continue
-		# 自分が受けたダメージは、撃たれた向きを出せるように、混んでいても届ける
-		var keep: bool = events.any(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.HIT and e.target == guest.id)
-		_network.send_json(link, parcel.fit(message, guest.id, guest.can_unpack), keep)
-		if apart:
-			for event: GameEvent in events:
-				_network.send(link, Wire.single_event(event))
+		var id: int = _guests[link].id
+		if id != 0:
+			# 自分が受けたダメージは、撃たれた向きを出せるように、混んでいても届ける
+			_network.send(link, message, events.any(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.HIT and e.target == id))
+	super(snapshot, events)

@@ -441,49 +441,27 @@ func test_順位と同じ数の分身が_全員の画面で同じ場所に見え
 		world.respawn(fallen.id, fallen.life)
 
 
-## 分身が大勢いると、試合のようすは通信の部品が1回に送れる大きさを超える。圧縮して送るので、参加者は切れずに全員を見られる。
-## 圧縮を読めない JS 版の参加者にも、切れないように、近い人から収まるだけ送る。
+## 全員が最下位で倒されたときの、いちばん多い数でも、参加者は切れずに全員を見られる。
 func test_分身が大勢いても_参加者は切れずに_全員が見える() -> void:
 	_keep_clones = true
-	for modern: bool in [true, false]:
-		var seats: Array[Seat] = _pair()
-		var world: GameWorld = seats[0].session._world
-		if not modern: # JS 版の参加者は、読めることを伝えてこない
-			(seats[0].session as HostSession)._guests[1].can_unpack = false
-		for i: int in 14:
-			world.add("ながいなまえのボット%d" % i, true)
-		for p: Fighter in world.players.values():
-			world._add_clones(p, Pose.of(p, 0.0, 0.0, p.life), 9)
-		assert_eq(world.players.size(), 160)
-		for p: Fighter in world.players.values(): # 撃ち合いで数が変わらないようにする
-			p.guard_until = INF
-			p.weapon.ammo = 0
-		seats[1].session.scan(Pose.of(seats[1].play.body, 0.0, 0.0, seats[1].play.life))
-		_run(seats, 20)
-		assert_eq(seats[1].reason, "", "接続は切れない")
-		var latest: Snapshot = seats[1].play.buffer.latest()
-		assert_almost_eq(latest.time, world.time, 0.1, "同期が続いている")
-		var row: Array = seats[0].network.sent_to(1, "snapshot")[-1]
-		assert_lte(row[3] as int, Parcel.LIMIT)
-		assert_eq(seats[1].kinds(GameEvent.Kind.SCAN).size(), 1, "サーチの返事も届く")
-		if modern:
-			assert_eq(latest.players.size(), 160, "全員が見える")
-			gut.p("160体のようすは %d バイト" % row[3])
-			continue
-		assert_eq(latest.players.filter(func(p: Snapshot.PlayerView) -> bool: return p.owner == 0).size(), 16, "本人は全員入る")
-		assert_between(latest.players.size(), 50, 159)
-		gut.p("JS 版の参加者に見えるのは %d 体" % latest.players.size())
-		var me: Fighter = world.players[seats[1].session.my_id]
-		var far_shown: float = 0.0
-		var near_hidden: float = INF
-		for p: Fighter in world.players.values():
-			var far: float = Vector3(p.x - me.x, p.y - me.y, p.z - me.z).length()
-			if p.owner != 0 and latest.find(p.id) != null:
-				far_shown = maxf(far_shown, far)
-			elif p.owner != 0:
-				near_hidden = minf(near_hidden, far)
-		assert_lt(far_shown, near_hidden + 1.0, "入らないのは遠い分身から")
-		_forget_rooms()
+	var seats: Array[Seat] = _pair()
+	var world: GameWorld = seats[0].session._world
+	var most: int = Rules.MAX_HUMANS + Rules.ROOM_BOTS
+	while world.players.size() < most:
+		world.add("ながいなまえのボット%d" % world.players.size(), true)
+	for p: Fighter in world.players.values():
+		world._add_clones(p, Pose.of(p, 0.0, 0.0, p.life), most)
+	for p: Fighter in world.players.values(): # 撃ち合いで数が変わらないようにする
+		p.guard_until = INF
+		p.weapon.ammo = 0
+	seats[1].session.scan(Pose.of(seats[1].play.body, 0.0, 0.0, seats[1].play.life))
+	_run(seats, 20)
+	assert_eq(seats[1].reason, "", "接続は切れない")
+	var latest: Snapshot = seats[1].play.buffer.latest()
+	assert_almost_eq(latest.time, world.time, 0.1, "同期が続いている")
+	assert_eq(latest.players.size(), most * (most + 1), "全員が見える")
+	assert_eq(seats[1].kinds(GameEvent.Kind.SCAN).size(), 1, "サーチの返事も届く")
+	gut.p("%d体のようすは %d バイト" % [latest.players.size(), seats[0].network.sent_to(1, "snapshot")[-1][3]])
 
 
 ## 試合の途中で、分身が大勢いる部屋にも入れる。
@@ -627,7 +605,7 @@ func test_満員なら断る() -> void:
 		seats.append(_guest("参加者%d" % (i + 1)))
 	_run(seats, 10)
 	var last: Seat = seats.pop_back()
-	assert_eq(last.failure, "この部屋は満員です(最大6人)。")
+	assert_eq(last.failure, "この部屋は満員です(最大8人)。")
 	assert_true(seats.all(func(s: Seat) -> bool: return s.play != null))
 	assert_eq(_names(seats[0]).size(), Rules.MAX_HUMANS + 2)
 
@@ -753,6 +731,7 @@ func test_部屋を作ると_招待の画面が出る() -> void:
 	assert_true(main.paused, "まず招待URLを見せる")
 	assert_true(main.menu._invite.visible)
 	assert_eq(main.menu._invite_code.text, "招待コード ABC234")
+	assert_true(main.menu._invite_note.is_visible_in_tree(), "JS 版の人は入れないことを、招待する人に知らせる")
 	assert_eq(main.hud._room.text, "招待コード ABC234")
 	main._physics_process(DT)
 	assert_eq(main.play.buffer.latest().players.size(), 1 + Rules.ROOM_BOTS)

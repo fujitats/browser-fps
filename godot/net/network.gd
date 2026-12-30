@@ -26,12 +26,7 @@ func join(_code: String) -> void:
 
 
 ## keep なら、混んでいても捨てない。
-func send(link: int, message: Dictionary, keep: bool = false) -> void:
-	send_json(link, JSON.stringify(message), keep)
-
-
-## もう JSON にしてある知らせを送る。
-func send_json(_link: int, _json: String, _keep: bool = false) -> void:
+func send(_link: int, _message: Dictionary, _keep: bool = false) -> void:
 	pass
 
 

@@ -1,9 +1,11 @@
 class_name Arena
 extends RefCounted
 ## マップ。西側だけを書き、東側は中心のまわりに180度回して作る(どちらの側でも有利不利がない)。
-## JS 版 js/core/map.js と同じ形・同じ並び順。並び順は当たり判定の結果に効くので変えない。
+## 広さは JS 版 js/core/map.js の約2倍で、Godot 版だけの地形。真ん中(もとの 44m 四方)は JS 版と同じ形で、そのまわりに外側の区画を足す。
+## 並び順は当たり判定の結果に効く。形か順を変えたら、tests/export_arena.gd と tools/golden.mjs で記録を作り直す。
 
-const HALF: float = 22.0
+## 中心から端まで。JS 版は 22 で、面積は (31 / 22)² = 1.99 倍
+const HALF: float = 31.0
 
 const WALL: int = 0x46536e
 const CRATE: int = 0xb9824a
@@ -34,16 +36,24 @@ enum Toward { X_PLUS, X_MINUS, Z_PLUS, Z_MINUS }
 const SPAWNS: Array[Vector2i] = [
 	Vector2i(-18, -18), Vector2i(18, 18), Vector2i(18, -18), Vector2i(-18, 18),
 	Vector2i(0, -18), Vector2i(0, 18), Vector2i(-18, 0), Vector2i(18, 0),
+	# 外側の区画
+	Vector2i(-29, -29), Vector2i(29, 29), Vector2i(29, -29), Vector2i(-29, 29),
+	Vector2i(-9, -29), Vector2i(9, 29), Vector2i(-28, -10), Vector2i(28, 10),
 ]
 
 ## 近くの箱を引く升目(1m ごと)に、余分に含める幅。体の半径と、1回の更新で動く距離の合計より大きくする
 const NEAR_MARGIN: float = 1.5
-const SIZE: int = 44
+const SIZE: int = int(HALF) * 2
+## 弾や視線が通る箱を引く升目の幅(m)と、1辺の数。箱を探す範囲が、マップの広さによらず通り道だけで済む
+const RAY_CELL: float = 2.0
+const RAY_SIZE: int = int(HALF * 2.0 / RAY_CELL)
 
 static var boxes: Array[MapBox] = _build_boxes()
 ## ボットが巡回で向かう地点。3つで1組の x, y, z
 static var waypoints: PackedFloat64Array = _build_waypoints()
-static var _near: Array[BoxList] = _build_near()
+static var _near: Array[BoxList] = _build_cells(SIZE, 1.0, NEAR_MARGIN)
+## 境目を通る線を取りこぼさないよう、わずかに広げて入れる
+static var _on_ray: Array[BoxList] = _build_cells(RAY_SIZE, RAY_CELL, 1e-3)
 
 
 class BoxList extends RefCounted:
@@ -53,6 +63,15 @@ class BoxList extends RefCounted:
 ## (x, z) のそばにある箱。並び順は boxes と同じ。
 static func near(x: float, z: float) -> Array[MapBox]:
 	return _near[cell_of(z) * SIZE + cell_of(x)].items
+
+
+## 弾や視線の升目 (ix, iz) に触れる箱。
+static func on_ray(ix: int, iz: int) -> Array[MapBox]:
+	return _on_ray[iz * RAY_SIZE + ix].items
+
+
+static func ray_cell_of(v: float) -> int:
+	return clampi(floori((v + HALF) / RAY_CELL), 0, RAY_SIZE - 1)
 
 
 static func cell_of(v: float) -> int:
@@ -223,6 +242,87 @@ static func _build_west() -> Array[MapBox]:
 	return west
 
 
+## 外側の区画の西半分と北。真ん中の建物とは、2階の高さの橋でつながる。
+static func _build_outer() -> Array[MapBox]:
+	var outer: Array[MapBox] = []
+	# ---- 北西の倉庫(x -27〜-20、z -27〜-21)。北の階段と、離れからの橋で屋上に上がる ----
+	outer.append_array(_wall(false, -20.2, -27.0, -21.0, [_door(-25.0, -23.3)]))
+	outer.append_array(_wall(false, -26.8, -27.0, -21.0, [_window(-25.0, -23.0)]))
+	outer.append_array(_wall(true, -21.2, -26.6, -20.4, [_door(-25.0, -23.3)]))
+	outer.append_array(_wall(true, -26.8, -26.6, -20.4, []))
+	outer.append(_span(-27.0, -20.0, -27.0, -21.0, LEVEL2 - SLAB, LEVEL2, ROOF))
+	outer.append(_box(-25.5, -25.4, 1.4, 1.4, 1.0, CRATE))
+	outer.append_array(_stairs(-26.0, -20.0, -28.6, -27.0, Toward.X_MINUS, 0.0, LEVEL2, true))
+	outer.append(_rail(-27.0, -26.7, -27.0, -21.0, LEVEL2, 0.9))
+	outer.append(_rail(-26.7, -20.0, -21.3, -21.0, LEVEL2, 0.9))
+	outer.append(_rail(-20.3, -20.0, -27.0, -23.4, LEVEL2, 0.9))
+	outer.append(_rail(-24.3, -20.3, -27.0, -26.7, LEVEL2, 0.9))
+	outer.append(_box(-22.7, -24.7, 1.4, 1.4, 1.0, CRATE, LEVEL2))
+	# 倉庫・離れ・北の長屋の屋上をつなぐ橋
+	outer.append(_deck(-20.0, -12.0, -23.2, -21.6, LEVEL2))
+	outer.append(_rail(-20.0, -13.4, -23.2, -23.05, LEVEL2, 0.6, DECK))
+	outer.append(_deck(-13.4, -12.0, -21.6, -15.9, LEVEL2))
+	outer.append(_deck(-13.4, -12.0, -26.0, -23.2, LEVEL2))
+	outer.append(_deck(-12.0, -6.0, -26.0, -24.4, LEVEL2))
+	outer.append(_box(-12.7, -22.4, 0.6, 0.6, LEVEL2 - DECK_THICK, TOWER))
+	# ---- 北の長屋(x -6〜6、z -29〜-24)。東の階段と橋で屋上に上がる ----
+	outer.append_array(_wall(true, -24.2, -6.0, 6.0, [_door(-4.6, -2.8), _window(-1.0, 1.0), _door(2.8, 4.6)]))
+	outer.append_array(_wall(true, -28.8, -6.0, 6.0, [_window(-4.0, -2.5), _door(-0.85, 0.85), _window(2.5, 4.0)]))
+	outer.append_array(_wall(false, -5.8, -28.6, -24.4, [_door(-27.4, -25.7)]))
+	outer.append_array(_wall(false, 5.8, -28.6, -24.4, [_door(-27.4, -25.7)]))
+	outer.append(_span(-6.0, 6.0, -29.0, -24.0, LEVEL2 - SLAB, LEVEL2, ROOF))
+	outer.append(_box(0.0, -26.5, 2.0, 1.2, 1.4, BLOCK))
+	outer.append_array(_stairs(6.0, 12.0, -29.0, -27.4, Toward.X_MINUS, 0.0, LEVEL2, true))
+	outer.append(_rail(-6.0, 6.0, -29.0, -28.7, LEVEL2, 0.9))
+	outer.append(_rail(-6.0, 6.0, -24.3, -24.0, LEVEL2, 0.9))
+	outer.append(_rail(-6.0, -5.7, -28.7, -26.2, LEVEL2, 0.9))
+	outer.append(_rail(5.7, 6.0, -27.2, -24.3, LEVEL2, 0.9))
+	outer.append(_box(0.0, -26.5, 2.0, 1.2, 1.2, BLOCK, LEVEL2))
+	# ---- 西の見張り台(x -28〜-23、z 0〜6)。南の階段と、建物の2階からの橋で上がる ----
+	outer.append(_deck(-28.0, -23.0, 0.0, 6.0, LEVEL2))
+	for corner: Vector2 in [Vector2(-27.8, 0.2), Vector2(-27.8, 5.8), Vector2(-23.2, 0.2), Vector2(-23.2, 5.8)]:
+		outer.append(_box(corner.x, corner.y, 0.4, 0.4, LEVEL2 - DECK_THICK, BLOCK))
+	outer.append(_deck(-23.0, -16.5, 2.6, 4.2, LEVEL2))
+	outer.append(_rail(-23.0, -16.5, 2.6, 2.75, LEVEL2, 0.6, DECK))
+	outer.append_array(_stairs(-27.4, -25.6, 6.0, 12.0, Toward.Z_MINUS, 0.0, LEVEL2))
+	outer.append(_rail(-28.0, -27.7, 0.0, 6.0, LEVEL2, 0.9))
+	outer.append(_rail(-27.7, -23.0, 0.0, 0.3, LEVEL2, 0.9))
+	outer.append(_rail(-23.3, -23.0, 0.3, 2.4, LEVEL2, 0.9))
+	outer.append(_rail(-23.3, -23.0, 4.4, 6.0, LEVEL2, 0.9))
+	outer.append(_rail(-25.4, -23.3, 5.7, 6.0, LEVEL2, 0.9))
+	outer.append(_box(-24.7, 1.7, 1.4, 1.4, 1.0, CRATE, LEVEL2))
+	outer.append(_span(-28.0, -27.6, 1.7, 4.3, 0.0, 1.4, BLOCK))
+	outer.append(_box(-25.0, 3.0, 1.6, 1.6, 1.0, CRATE))
+	# ---- 南西の家(x -27〜-20、z 20〜26)。北の階段で屋上に上がる ----
+	outer.append_array(_wall(false, -20.2, 20.0, 26.0, [_door(21.5, 23.2)]))
+	outer.append_array(_wall(false, -26.8, 20.0, 26.0, [_door(22.8, 24.5)]))
+	outer.append_array(_wall(true, 20.2, -26.6, -20.4, [_window(-24.7, -22.7)]))
+	outer.append_array(_wall(true, 25.8, -26.6, -20.4, [_door(-24.5, -22.8)]))
+	outer.append(_span(-27.0, -20.0, 20.0, 26.0, LEVEL2 - SLAB, LEVEL2, ROOF))
+	outer.append(_box(-21.5, 24.6, 1.4, 1.4, 1.0, CRATE))
+	outer.append_array(_stairs(-26.0, -20.0, 18.4, 20.0, Toward.X_MINUS, 0.0, LEVEL2, true))
+	outer.append(_rail(-24.3, -20.0, 20.0, 20.3, LEVEL2, 0.9))
+	outer.append(_rail(-20.3, -20.0, 20.3, 26.0, LEVEL2, 0.9))
+	outer.append(_rail(-27.0, -20.3, 25.7, 26.0, LEVEL2, 0.9))
+	outer.append(_rail(-27.0, -26.7, 20.0, 23.4, LEVEL2, 0.9))
+	outer.append(_box(-23.5, 23.0, 1.4, 1.4, 1.0, CRATE, LEVEL2))
+	# ---- 外側の通り道の見通しを切る箱。長い箱(高さ2)には、隣の木箱から乗れる ----
+	outer.append(_span(-24.6, -22.2, 10.0, 15.0, 0.0, 2.0, TOWER))
+	outer.append(_box(-23.4, 15.8, 1.6, 1.6, 1.0, CRATE))
+	outer.append(_span(13.4, 18.4, -25.6, -23.2, 0.0, 2.0, TOWER))
+	outer.append(_box(12.6, -24.4, 1.6, 1.6, 1.0, CRATE))
+	outer.append(_box(-24.5, -14.5, 3.0, 3.0, 1.8, CRATE))
+	outer.append(_box(-24.0, -5.5, 4.0, 1.0, 1.8, BLOCK))
+	outer.append(_box(-29.9, -16.0, 2.2, 2.0, 1.8, BLOCK))
+	outer.append(_box(-29.9, -4.0, 2.2, 2.0, 1.8, BLOCK))
+	outer.append(_box(-29.9, 15.0, 2.2, 2.0, 1.8, BLOCK))
+	outer.append(_box(-17.0, -29.9, 2.0, 2.2, 1.8, BLOCK))
+	outer.append(_box(15.0, -29.9, 2.0, 2.2, 1.8, BLOCK))
+	outer.append(_box(-16.5, -25.8, 2.0, 1.6, 1.8, CRATE))
+	outer.append(_box(9.0, -24.7, 1.6, 1.6, 1.0, CRATE))
+	return outer
+
+
 static func _build_boxes() -> Array[MapBox]:
 	var all: Array[MapBox] = [
 		# 外周
@@ -233,10 +333,10 @@ static func _build_boxes() -> Array[MapBox]:
 		_box(0.0, 0.0, 2.5, 2.5, LEVEL2 - DECK_THICK, TOWER),
 		_deck(-1.6, 1.6, -4.2, 4.2, TOP),
 	]
-	var west: Array[MapBox] = _build_west()
-	all.append_array(west)
-	for b: MapBox in west:
-		all.append(b.turned())
+	for half: Array[MapBox] in [_build_west(), _build_outer()]:
+		all.append_array(half)
+		for b: MapBox in half:
+			all.append(b.turned())
 	return all
 
 
@@ -252,6 +352,11 @@ static func _build_waypoints() -> PackedFloat64Array:
 		-10.5, 0, -11.5, -11, LEVEL2, -11.5, -12.5, LEVEL2, 9.5, -6, LEVEL2, 10.7,
 		# 屋上・上の橋
 		-9.5, TOP, 2.5, -13.5, TOP, -2, -1, TOP, 3,
+		# 外側の地上と、倉庫・長屋・家の中
+		-29, 0, -29, -29.5, 0, -9, -29.5, 0, 9, -29, 0, 29, -9, 0, -28, 17, 0, -28, -20.5, 0, 12.5, -23.5, 0, -10,
+		-23.5, 0, -24, -3.5, 0, -26.5, -23.5, 0, 23.5,
+		# 外側の屋上・見張り台・橋
+		-25.5, LEVEL2, -23.5, -12.7, LEVEL2, -19, 3.5, LEVEL2, -26.5, -26, LEVEL2, 4, -25.5, LEVEL2, 24,
 	])
 	var all: PackedFloat64Array = west.duplicate()
 	for i: int in range(0, west.size(), 3):
@@ -259,14 +364,15 @@ static func _build_waypoints() -> PackedFloat64Array:
 	return all
 
 
-static func _build_near() -> Array[BoxList]:
+## 幅 side の升目ごとに、margin だけ広げた範囲に触れる箱を集める。count は1辺の升目の数。
+static func _build_cells(count: int, side: float, margin: float) -> Array[BoxList]:
 	var cells: Array[BoxList] = []
-	for i: int in SIZE * SIZE:
-		var x: float = i % SIZE - HALF
-		var z: float = floori(float(i) / SIZE) - HALF
+	for i: int in count * count:
+		var x: float = i % count * side - HALF
+		var z: float = floori(float(i) / count) * side - HALF
 		var list: BoxList = BoxList.new()
 		for b: MapBox in boxes:
-			if b.x0 < x + 1.0 + NEAR_MARGIN and b.x1 > x - NEAR_MARGIN and b.z0 < z + 1.0 + NEAR_MARGIN and b.z1 > z - NEAR_MARGIN:
+			if b.x0 < x + side + margin and b.x1 > x - margin and b.z0 < z + side + margin and b.z1 > z - margin:
 				list.items.append(b)
 		cells.append(list)
 	return cells

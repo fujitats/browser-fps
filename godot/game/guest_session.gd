@@ -93,7 +93,7 @@ func _on_closed(_closed_link: int) -> void:
 func _on_received(_from: int, raw: Dictionary) -> void:
 	if _over:
 		return
-	var m: Dictionary = Parcel.unpack(raw)
+	var m: Dictionary = Wire.unpack(raw)
 	if my_id == 0:
 		_on_answer(m)
 		return
@@ -118,7 +118,7 @@ func _on_answer(m: Dictionary) -> void:
 		"full":
 			_fail("この部屋は満員です(最大%d人)。" % Rules.MAX_HUMANS)
 		"version":
-			_fail("ゲームの版が違います。ページを再読み込みしてください。")
+			_fail("ゲームの版が違います。ページを再読み込みしてください。JS 版の部屋には入れません。")
 		"welcome":
 			var id: int = Wire.to_id(m.get("id"))
 			var snapshot: Snapshot = _read_with(id, m.get("snapshot"))

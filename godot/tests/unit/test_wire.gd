@@ -3,7 +3,7 @@ extends GoldenTest
 
 
 func test_版が同じ() -> void:
-	assert_eq(Wire.VERSION, str(golden("version")), "Wire.VERSION を、この記録の版に合わせてください")
+	assert_eq(Wire.VERSION, str(golden("version")) + "+z", "Wire.VERSION を、この記録の版に合わせてください")
 
 
 func test_招待コードのそろえ方() -> void:
@@ -25,7 +25,6 @@ func _as_js(m: Wire.GuestMessage) -> Variant:
 	match m.type:
 		"hello":
 			made = Wire.hello(m.name)
-			made.erase("canUnpack") # Godot 版だけの欄
 			if m.version.is_empty():
 				made.erase("version")
 			else:
@@ -39,7 +38,7 @@ func _as_js(m: Wire.GuestMessage) -> Variant:
 	return JSON.parse_string(JSON.stringify(made))
 
 
-## JS 版の親が配るものを読み、書き戻すと、小数を3桁にするほかは元と同じになる。欄の抜けや名前の違いはここで見つかる。
+## JS 版の親が配るものを読み、書き戻すと元と同じになる。欄の抜けや名前の違いはここで見つかる。
 func test_部屋の親が配る知らせ() -> void:
 	var raw: Dictionary = golden("hostMessages")
 	_same_tree(Wire.from_snapshot(Wire.to_snapshot(raw.snapshot)), raw.snapshot, "試合のようす")
@@ -58,7 +57,7 @@ func _same_tree(got: Variant, want: Variant, label: String) -> void:
 		for i: int in want.size():
 			_same_tree(got[i], want[i], "%s の %d 番目" % [label, i])
 	elif want is float:
-		assert_almost_eq(float(got), want, 0.0005 + TOLERANCE if not label.ends_with(" の time") else TOLERANCE, label)
+		assert_almost_eq(float(got), want, TOLERANCE, label)
 	else:
 		assert_eq(got, want, label)
 
@@ -80,24 +79,6 @@ func test_分身の欄() -> void:
 	kill.targetClone = true
 	assert_true(Wire.to_event(kill).target_clone)
 	assert_eq(Wire.from_event(Wire.to_event(kill)), kill)
-
-
-## 小さければそのまま、大きければ圧縮する。圧縮しても、捨ててよい知らせかを見る欄(type と events)は残る。壊れたものは読まない。
-func test_大きい知らせは_圧縮して元に戻せる() -> void:
-	var small: Dictionary = golden("hostMessages").merged({"type": "snapshot"})
-	assert_eq(Parcel.pack(small, "snapshot"), small)
-	assert_eq(Parcel.unpack(small), small)
-	var big: Dictionary = small.duplicate(true)
-	for i: int in 40:
-		big.snapshot.players.append(big.snapshot.players[0].duplicate())
-	var packed: Dictionary = Parcel.pack(big, "snapshot")
-	assert_eq([packed.type, packed.events], [big.type, big.events])
-	assert_false(packed.has("snapshot"))
-	assert_lt(Parcel.size_of(packed) * 2, Parcel.size_of(big))
-	_same_tree(Parcel.unpack(packed).snapshot, big.snapshot, "元に戻した試合のようす")
-	for bad: Variant in [1.0, "", "AAAA", null]:
-		assert_false(Parcel.unpack({"type": "snapshot", "packed": bad}).has("snapshot"), str(bad))
-	assert_engine_error_count(2, "壊れた圧縮は、エンジンの記録に残るだけで止まらない")
 
 
 func test_読めない知らせは捨てる() -> void:

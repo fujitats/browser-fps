@@ -42,55 +42,59 @@ class OpenHeap extends RefCounted:
 		return _rank.is_empty()
 
 	func push(rank: float, spot: int) -> void:
+		var i: int = _rank.size()
 		_rank.append(rank)
 		_order.append(_next_order)
 		_spot.append(spot)
 		_next_order += 1
-		var i: int = _rank.size() - 1
-		while i > 0:
+		while i > 0: # 入れる所を空けながら上る。新しいものは同じ順位の中で最後なので、順位だけで比べられる
 			var parent: int = (i - 1) >> 1
-			if not _before(i, parent):
+			if _rank[parent] <= rank:
 				break
-			_swap(i, parent)
+			_move(parent, i)
 			i = parent
+		_rank[i] = rank
+		_order[i] = _next_order - 1
+		_spot[i] = spot
 
 	func pop() -> int:
 		var first: int = _spot[0]
 		var last: int = _rank.size() - 1
-		_swap(0, last)
+		var rank: float = _rank[last]
+		var order: int = _order[last]
+		var i: int = 0
+		while true:
+			var child: int = i * 2 + 1
+			if child >= last:
+				break
+			if child + 1 < last and (_rank[child + 1] < _rank[child] or (_rank[child + 1] == _rank[child] and _order[child + 1] < _order[child])):
+				child += 1
+			if _rank[child] > rank or (_rank[child] == rank and _order[child] > order):
+				break
+			_move(child, i)
+			i = child
+		_move(last, i)
 		_rank.resize(last)
 		_order.resize(last)
 		_spot.resize(last)
-		var i: int = 0
-		while true:
-			var best: int = i
-			for child: int in [i * 2 + 1, i * 2 + 2]:
-				if child < last and _before(child, best):
-					best = child
-			if best == i:
-				break
-			_swap(i, best)
-			i = best
 		return first
 
-	func _before(a: int, b: int) -> bool:
-		return _rank[a] < _rank[b] or (_rank[a] == _rank[b] and _order[a] < _order[b])
-
-	func _swap(a: int, b: int) -> void:
-		var rank: float = _rank[a]
-		var order: int = _order[a]
-		var spot: int = _spot[a]
-		_rank[a] = _rank[b]
-		_order[a] = _order[b]
-		_spot[a] = _spot[b]
-		_rank[b] = rank
-		_order[b] = order
-		_spot[b] = spot
+	func _move(from: int, to: int) -> void:
+		_rank[to] = _rank[from]
+		_order[to] = _order[from]
+		_spot[to] = _spot[from]
 
 
 static var _spots: Array[Spot] = []
 ## 升目ごとの地点の番号
 static var _cells: Array[PackedInt32Array] = []
+## マップの中心のまわりに180度回した所にある地点の番号
+static var _twins: PackedInt32Array = PackedInt32Array()
+## 互いに行き来できる地点(出現地点とつながる、ほとんどの地点)なら 1。そこから行ける地点(降りたら戻れない所も含む)なら 1
+static var _mutual: PackedByteArray = PackedByteArray()
+static var _within_reach: PackedByteArray = PackedByteArray()
+## 行けない地点ごとの、最も近づける所までの隔たり。調べ終わるまで探し続けずに済む
+static var _closest_gap: Dictionary[int, float] = {}
 
 
 ## 道のつながりを1回だけ作る。試合中に止まって見えないよう、始める前に呼ぶ。
@@ -172,6 +176,8 @@ static func _build() -> void:
 			_spots.append(spot)
 		_cells.append(cell)
 	for spot: Spot in _spots:
+		_twins.append(_twin_of(spot))
+	for spot: Spot in _spots:
 		for d: Vector2i in AROUND:
 			var cx: float = spot.x + d.x
 			var cz: float = spot.z + d.y
@@ -181,13 +187,63 @@ static func _build() -> void:
 				_link(spot, _spots[index], sqrt(float(d.x * d.x + d.y * d.y)))
 
 
+	_mark_reach()
+
+
+## マップは180度回しても同じなので、回した所にある地点が必ずある。
+static func _twin_of(spot: Spot) -> int:
+	for index: int in _cells[Arena.cell_of(-spot.z) * Arena.SIZE + Arena.cell_of(-spot.x)]:
+		if _spots[index].y == spot.y:
+			return index
+	return -1
+
+
+## 行き来できる地点の印を付ける。
+static func _mark_reach() -> void:
+	var back: Array[PackedInt32Array] = []
+	back.resize(_spots.size())
+	var ahead: Array[PackedInt32Array] = []
+	for spot: Spot in _spots:
+		ahead.append(spot.to)
+		for to: int in spot.to:
+			back[to].append(spot.index)
+	var start: int = _nearest(Arena.SPAWNS[0].x, 0.0, Arena.SPAWNS[0].y).index
+	_within_reach = _flood(start, ahead)
+	_mutual = _flood(start, back)
+	for i: int in _mutual.size():
+		_mutual[i] &= _within_reach[i]
+
+
+static func _flood(start: int, links: Array[PackedInt32Array]) -> PackedByteArray:
+	var seen: PackedByteArray = PackedByteArray()
+	seen.resize(links.size())
+	seen[start] = 1
+	var open: PackedInt32Array = PackedInt32Array([start])
+	while not open.is_empty():
+		var at: int = open[-1]
+		open.resize(open.size() - 1)
+		for to: int in links[at]:
+			if not seen[to]:
+				seen[to] = 1
+				open.append(to)
+	return seen
+
+
 static func _link(from: Spot, to: Spot, length: float) -> void:
 	var rise: float = to.y - from.y
 	if rise > JUMP_HEIGHT:
 		return
-	var jump: bool = not _open_ground(from, to) and not _reaches(from, to, false)
-	if jump and (rise <= Rules.STEP_HEIGHT or not _reaches(from, to, true)):
-		return
+	var jump: bool
+	var twin: int = _twins[from.index]
+	if twin >= 0 and twin < from.index and _twins[to.index] >= 0: # 回した所はもう試し歩きをしたので、結果を写す
+		var found: int = _spots[twin].to.find(_twins[to.index])
+		if found < 0:
+			return
+		jump = _spots[twin].jump[found]
+	else:
+		jump = not _open_ground(from, to) and not _reaches(from, to, false)
+		if jump and (rise <= Rules.STEP_HEIGHT or not _reaches(from, to, true)):
+			return
 	from.to.append(to.index)
 	from.jump.append(jump)
 	from.cost.append(length + (1.0 if jump else 0.0))
@@ -209,6 +265,23 @@ static func _nearest(x: float, y: float, z: float) -> Spot:
 					best = spot
 					best_score = score
 	return best
+
+
+static func _gap(spot: Spot, goal: Spot) -> float:
+	return _flat_distance(spot, goal.x, goal.z) + absf(spot.y - goal.y)
+
+
+## start から goal へ行けないと分かっているときの、最も近づける所の隔たり。行けるか、分からなければ -1。
+static func _least_gap(start: Spot, goal: Spot) -> float:
+	if not _mutual[start.index] or _within_reach[goal.index]:
+		return -1.0
+	if not _closest_gap.has(goal.index):
+		var least: float = INF
+		for spot: Spot in _spots:
+			if _within_reach[spot.index]:
+				least = minf(least, _gap(spot, goal))
+		_closest_gap[goal.index] = least
+	return _closest_gap[goal.index]
 
 
 static func _flat_distance(spot: Spot, x: float, z: float) -> float:
@@ -234,19 +307,22 @@ static func find_path(x: float, y: float, z: float, goal_x: float, goal_y: float
 	done.resize(_spots.size())
 	var open: OpenHeap = OpenHeap.new()
 	var end: Spot = start
-	var end_gap: float = _flat_distance(start, goal.x, goal.z) + absf(start.y - goal.y)
+	var end_gap: float = _gap(start, goal)
+	var least_gap: float = _least_gap(start, goal)
 	cost[start.index] = 0.0
 	open.push(0.0, start.index)
 	while not open.is_empty():
 		var spot: Spot = _spots[open.pop()]
 		if done[spot.index]:
 			continue
-		var gap: float = _flat_distance(spot, goal.x, goal.z) + absf(spot.y - goal.y)
+		var gap: float = _gap(spot, goal)
 		if gap < end_gap:
 			end = spot
 			end_gap = gap
 		if spot == goal:
 			end = goal
+			break
+		if gap == least_gap: # これより近づける所はない
 			break
 		done[spot.index] = 1
 		for i: int in spot.to.size():
