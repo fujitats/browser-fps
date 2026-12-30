@@ -68,5 +68,10 @@ func set_round_seconds(_seconds: float) -> void:
 	pass
 
 
+## 次のマップに切り替える。マップが1つの間は何も起きない。決めるのは部屋の親だけ。
+func next_map() -> void:
+	pass
+
+
 func leave() -> void:
 	pass

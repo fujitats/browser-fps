@@ -383,7 +383,7 @@ func update(dt: float) -> void:
 
 
 ## 次のラウンドを始める。分身を消し、ラウンドの記録を0にして、全員を出し直す。全体の記録は残す。
-## マップを切り替えるなら、出し直す場所が新しいマップのものになるよう、ここの初めで clock.number から選ぶ。
+## マップの切り替えは、この更新のすぐ後に SoloSession._on_round_started が行う。
 func _start_round() -> void:
 	_fallen.clear()
 	_history.clear()

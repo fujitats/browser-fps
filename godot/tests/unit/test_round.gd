@@ -136,6 +136,25 @@ func test_ボット戦が_ラウンドをまたいで続く() -> void:
 	assert_ne(play.body, body, "出し直される")
 
 
+class MapCounter extends SoloSession:
+	## マップの切り替えを頼まれたときの、ラウンドの番号
+	var asked: Array[int] = []
+
+	func next_map() -> void:
+		asked.append(_world.clock.number)
+
+
+func test_ラウンドが変わるたびに_マップの切り替えを1回だけ頼む() -> void:
+	var session: MapCounter = MapCounter.new("自分", 0)
+	session.set_round_seconds(1.0)
+	for i: int in 60 + RESULT_FRAMES - 1:
+		session.tick(DT)
+	assert_eq(session.asked, [], "最初のラウンドと、結果の間は切り替えない")
+	for i: int in 1 + 2 * (60 + RESULT_FRAMES):
+		session.tick(DT)
+	assert_eq(session.asked, [2, 3, 4])
+
+
 # ---- 順位 ----
 
 func _view(id: int, round_score: Array, total: Array, owner: int = 0) -> Snapshot.PlayerView:

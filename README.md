@@ -142,7 +142,7 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 - ボットの強さで変わる数値は `godot/core/bot_strength.gd` だけに置きます。「中」の撃ち方（狙い・反応・撃つ割合）は JS 版と同じ値にします。スキルや特別な動きは Godot 版だけのもので、いつ使うかは `bot_brain.gd`、動き方は `bot_moves.gd` にあります。JS 版との突き合わせでは、`GameWorld.bots_use_skills` を false にして止めます。試合の設定によらず強さを決めたいボットは、`GameWorld.add` に `BotStrength` を渡します。
 - オンラインの知らせの形(`godot/net/wire.gd`)の欄は、JS 版の `js/core/protocol.js` と `js/session.js` に合わせます。`Wire.VERSION` は、JS 版の `VERSION` と同じ作り方を Godot 版の地形でした値に、Godot 版だけの印（`+z+round`）を付けたものです。通信の形を変えたら、印も変えます。例外は、すぐに復活する知らせ(`respawn`)と、それを受け取れることを伝える入室の返事の欄(`canRespawn`)、分身の持ち主の欄(`owner`)、倒されたのが分身だと伝える欄(`targetClone`)、ラウンドの欄(`round`)、全体の合計の欄(`totalKills`・`totalDeaths`)です。Godot 版だけのものです。
 - 試合のようすと入室の返事は、`Wire.pack` で小さく詰めて送ります。PeerJS は1つの知らせが約16KB を超えると接続を切るためと、人数が増えても部屋を作った人の回線に収めるためです。
-- ラウンドの長さと進み方は `godot/core/round_clock.gd`、順位の決め方は `godot/core/ranking.gd` にあります。ラウンドの変わり目にすることは、`GameWorld._start_round` にまとめてあります。確かめるときは、アドレスに `?round=20` を付けると、1ラウンドを20秒にできます（オンラインでは部屋を作る人だけ。手元で起動するときは `-- --round=20`）。ラウンドの長さを変えたら、`tools/golden.mjs` の `ROUND_SECONDS` も合わせます。
+- ラウンドの長さと進み方は `godot/core/round_clock.gd`、順位の決め方は `godot/core/ranking.gd` にあります。ラウンドの変わり目にすることは、`GameWorld._start_round` にまとめてあります。マップの切り替え（`Session.next_map`）は、`SoloSession._on_round_started` から呼びます。確かめるときは、アドレスに `?round=20` を付けると、1ラウンドを20秒にできます（オンラインでは部屋を作る人だけ。手元で起動するときは `-- --round=20`）。ラウンドの長さを変えたら、`tools/golden.mjs` の `ROUND_SECONDS` も合わせます。
 - 分身の数・体力・強さ・名前は `godot/core/clone.gd` にまとめてあります。見た目は持ち主と同じです。強さにはいつも「中」を渡すので、設定でボットの強さを変えても分身は変わりません。数か体力か名前を変えたら、`tools/golden.mjs` の `CLONE` も合わせます。
 - 接続の部品は `js/net/peer.js` の1つだけです。`tools/ci/build-site.sh` が Godot 版の隣にも置くので、オンライン対戦を試すときは、このスクリプトで作った `_site/` を配信します。Godot のエディターから動かすと、1人用だけ遊べます。
 

@@ -17,7 +17,10 @@ func _init(name: String, bots: int = Rules.SOLO_BOTS, random: RandomSource = nul
 
 
 func tick(dt: float) -> void:
+	var number: int = _world.clock.number
 	_world.update(dt)
+	if _world.clock.number != number:
+		_on_round_started()
 	_since_snapshot += dt
 	var events: Array[GameEvent] = _world.take_events()
 	var public_events: Array[GameEvent] = []
@@ -31,6 +34,11 @@ func tick(dt: float) -> void:
 		return
 	_since_snapshot = 0.0
 	_publish(_world.snapshot(), public_events)
+
+
+## 次のラウンドが始まったとき。マップの切り替えを呼ぶのは、ここだけ。
+func _on_round_started() -> void:
+	next_map()
 
 
 ## 1人だけに届ける知らせ。
