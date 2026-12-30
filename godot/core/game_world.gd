@@ -340,7 +340,7 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int) -> void
 	var scorer: Fighter = players.get(shooter.side()) # 分身が倒した分は、持ち主の得点になる
 	if victim.owner == 0 and scorer != null:
 		scorer.kills += 1
-	if not victim.bot:
+	if victim.owner == 0: # 分身の分身は出さない
 		_fallen[victim.id] = Pose.of(victim, victim.yaw, victim.pitch, victim.life)
 	var kill: GameEvent = GameEvent.new(GameEvent.Kind.KILL)
 	kill.by = shooter.id

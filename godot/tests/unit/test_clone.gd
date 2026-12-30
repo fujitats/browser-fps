@@ -56,12 +56,72 @@ func test_倒された場所に_持ち主と同じ色の分身が1体出る() ->
 	assert_true(_me.alive, "本人は今までどおり3秒で復活する")
 
 
-func test_ボットが倒されても_分身は出ない() -> void:
+## ボットの強さの設定は「弱」にしておき、分身だけが「中」になることも見る。
+func test_ボットが倒されても_人と同じ分身が1体出る() -> void:
+	_world.bot_level = BotStrength.Level.WEAK
 	var bot: Fighter = _world.add("ボット1", true)
-	_kill(_me, bot)
-	_run(2)
-	assert_eq(_world.players.size(), 3)
+	_put(bot, 2.0)
+	var clone: Fighter = _clone_of(bot, _me)
+	assert_eq(_world.players.size(), 4)
+	assert_eq([clone.x, clone.y, clone.z], [2.0, 0.0, -18.0])
+	assert_eq([clone.name, clone.color, clone.bot, clone.hp, clone.alive], ["ボット1の分身", bot.color, true, Rules.MAX_HP, true])
+	assert_eq(_world.strength_of(clone), BotStrength.medium())
+	assert_eq(_world.strength_of(bot), BotStrength.of(BotStrength.Level.WEAK))
+	_run(181)
+	assert_true(bot.alive, "本人は今までどおり3秒で復活する")
+
+
+func test_ボットの分身が倒した分は持ち主のボットの得点で_分身を倒しても得点にならない() -> void:
+	var bot: Fighter = _world.add("ボット1", true)
+	var clone: Fighter = _clone_of(bot, _me)
 	assert_eq(_me.kills, 1)
+	_kill(clone, _foe)
+	assert_eq([bot.kills, clone.kills, _foe.deaths], [1, 0, 1], "持ち主が倒れている間でも付く")
+	_world.drop_guard(clone.id, clone.life)
+	_world.take_events()
+	var recorder: SoundRecorder = autofree(SoundRecorder.new())
+	var ears: Soundscape = Soundscape.new(recorder)
+	_kill(_me, clone)
+	var events: Array[GameEvent] = _world.take_events()
+	for e: GameEvent in events:
+		ears.event(e, _me.id, 0.0)
+	assert_eq(recorder.names, "hit cloneKill", "分身を倒した音")
+	assert_eq([events[-1].target_name, events[-1].target_clone], ["ボット1の分身", true])
+	assert_eq([_me.kills, bot.deaths], [1, 1])
+
+
+func test_ボットの分身が倒されても_分身の分身は出ない() -> void:
+	var bot: Fighter = _world.add("ボット1", true)
+	var clone: Fighter = _clone_of(bot, _me)
+	_world.drop_guard(clone.id, clone.life)
+	_kill(_me, clone)
+	_run(1)
+	assert_eq(_world.players.values(), [_me, _foe, bot])
+
+
+## ボットだけで長く戦わせても、いるのは多くて本人と分身1体ずつ。分身は持ち主と撃ち合わない。
+func test_ボットどうしが戦い続けても_分身はそれぞれ1体まで() -> void:
+	_world = GameWorld.new(SeededRandom.new(5))
+	for i: int in 4:
+		_world.add("ボット%d" % i, true)
+	var most: int = 0
+	var clone_kills: int = 0
+	for i: int in 60 * 60:
+		_run(1)
+		most = maxi(most, _world.players.size())
+		for p: Fighter in _world.players.values():
+			if p.owner == 0 and _world.clones_of(p.id).size() > 1:
+				fail_test("%s の分身が2体以上います" % p.name)
+				return
+			if p.owner != 0 and _world.players[p.owner].owner != 0:
+				fail_test("分身の分身がいます")
+				return
+		for e: GameEvent in _world.take_events():
+			if e.kind == GameEvent.Kind.KILL:
+				clone_kills += int(e.target_clone)
+				assert_ne(e.by_name, Clone.NAME % e.target_name, "持ち主を倒さない")
+	assert_between(most, 5, 8)
+	assert_gt(clone_kills, 0, "分身が倒されて入れ替わるところも通る")
 
 
 func test_分身は倒されると消え_復活しない() -> void:

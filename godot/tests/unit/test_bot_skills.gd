@@ -71,6 +71,8 @@ func _watch(level: BotStrength.Level, seconds: int, fixed: BotStrength = null) -
 					tally.broken.append("まとめ撃ちで %d 発中 %d 発を使った" % [before[e.by].ammo, e.bullets])
 		for id: int in before:
 			_check(tally, before[id], world.players[id], world.time)
+			for clone: Fighter in world.clones_of(id): # いつも「中」の分身が割り込むと、設定した強さどうしを比べられない
+				world.players.erase(clone.id)
 	return tally
 
 
