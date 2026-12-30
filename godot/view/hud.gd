@@ -96,7 +96,7 @@ func _init() -> void:
 	_place(_room, Vector4.ZERO, Vector4(16, 12, 16, 12), HORIZONTAL_ALIGNMENT_LEFT)
 	_place(_notice, Vector4(0, 0.18, 1, 0.18), Vector4.ZERO)
 	_place(_unheld, Vector4(0, 0.72, 1, 0.72), Vector4.ZERO)
-	_unheld.text = "マウスが固定されていません。クリックすると、視点を動かせます。"
+	_unheld.text = "視点を動かすには、ゲーム画面をクリックしてください。"
 	_unheld.visible = false
 	_place(_kills, Vector4(0, 1, 1, 1), Vector4.ZERO)
 	_place(_scores, Vector4(1, 0, 1, 0), Vector4(-16, 12, -16, 12))

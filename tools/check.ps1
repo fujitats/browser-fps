@@ -334,12 +334,13 @@ $pretendLock = @'
   let locked = null;
   const set = (element) => { locked = element; document.dispatchEvent(new Event('pointerlockchange')); };
   Object.defineProperty(Document.prototype, 'pointerLockElement', { get: () => locked });
-  // asked: 頼まれ方の記録、refuse: 断る残りの回数、old: 動きを直接読む方式がないことにする
-  const lock = window.__lock = { asked: [], refuse: 0, old: false };
+  // asked: 頼まれ方の記録、refuse: 断る残りの回数(前からの固定は続く)、old: 動きを直接読む方式がないことにする、slow: 答えるまでのミリ秒
+  const lock = window.__lock = { asked: [], refuse: 0, old: false, slow: 0 };
   Element.prototype.requestPointerLock = function (options) {
     lock.asked.push(options?.unadjustedMovement ? 'direct' : 'plain');
     if (lock.old && options?.unadjustedMovement) return Promise.reject(new DOMException('', 'NotSupportedError'));
     if (lock.refuse > 0) { lock.refuse--; return Promise.reject(new DOMException('', 'SecurityError')); }
+    if (lock.slow) return new Promise((done) => setTimeout(() => { set(this); done(); }, lock.slow));
     set(this);
     return Promise.resolve();
   };
@@ -493,13 +494,69 @@ try {
   Save-Shot $a '5-unheld'
   $refused = Invoke-Js $a '!document.pointerLockElement'
   Assert-That '断られても、クリックせずに頼み直して固定する' ($refused -and (Wait-Js $a '!!document.pointerLockElement' 4)) (& $asked)
-  $still = "for (let i = 0; i < 25; i++) document.querySelector('canvas').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: BUTTONS })); 1"
-  Invoke-Js $a $still.Replace('BUTTONS', 'i % 2') | Out-Null
+  # 動きが0の知らせを送る。答えを待つ処理が済んでから戻る
+  function Send-Still([int]$count, [string]$buttons = '0') {
+    Invoke-Js $a "for (let i = 0; i < $count; i++) document.querySelector('canvas').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: $buttons })); new Promise((r) => setTimeout(() => r(1), 20))" | Out-Null
+  }
+  # Esc で外し、「ゲームに戻る」で固定し直す
+  function Invoke-Pause { Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'; Wait-Js $a '!document.pointerLockElement' 3 | Out-Null; Start-Sleep -Milliseconds 300 }
+  function Invoke-Resume { Invoke-Click $a 'resume'; Wait-Js $a '!!document.pointerLockElement' 3 | Out-Null }
+  Send-Still 30 'i % 2'
   $how = & $asked
   Assert-That 'ボタンの上げ下げだけでは、頼み方を変えない' ($how -eq '') $how
-  Invoke-Js $a $still.Replace('BUTTONS', '0') | Out-Null
+  Send-Still 19
+  Invoke-Pause; Invoke-Resume
+  Send-Still 19
   $how = & $asked
-  Assert-That '動きが0の知らせが続いたら、ふつうの方式で頼み直す' ($how -eq 'plain') $how
+  Assert-That '固定し直したら、動きが0の知らせを初めから数える' ($how -eq 'direct') $how
+  Invoke-Js $a 'window.__lock.refuse = 1; 1' | Out-Null
+  Send-Still 1
+  Send-Still 40
+  $how = & $asked
+  Assert-That '動きが0の知らせが続いたら、ふつうの方式で頼み直す。断られたら、すぐには繰り返さない' ($how -eq 'plain') $how
+  Invoke-Pause
+  Start-Sleep -Milliseconds 1100
+  Send-Still 40
+  $how = & $asked
+  Assert-That '断られた後に Esc で外したら、勝手に固定し直さない' ($how -eq '' -and (Invoke-Js $a '!document.pointerLockElement')) $how
+  Invoke-Resume
+  Invoke-Js $a 'window.__lock.refuse = 1; 1' | Out-Null
+  Send-Still 20
+  Start-Sleep -Milliseconds 1100
+  Send-Still 20
+  Send-Still 40
+  $how = & $asked
+  Assert-That '断られても、間を空けて頼み直し、通ったら終わる' ($how -eq 'direct,plain,plain') $how
+  Invoke-Pause; Invoke-Resume
+  $how = & $asked
+  Assert-That '変えた後は、固定し直してもふつうの方式で頼む' ($how -eq 'plain') $how
+
+  Open-Game $a
+  Invoke-Click $a 'solo'
+  Test-Playing $a | Out-Null
+  Wait-Js $a '!!document.pointerLockElement' 3 | Out-Null
+  Start-Sleep -Milliseconds 300
+  Invoke-Js $a 'window.__lock.slow = 600; 1' | Out-Null
+  Send-Still 20
+  Invoke-Pause
+  Start-Sleep -Milliseconds 800
+  $how = & $asked
+  Assert-That '頼んでいる間に Esc で外したら、後から通っても固定したままにしない' ($how -match '^direct(,direct)*,plain$' -and (Invoke-Js $a '!document.pointerLockElement')) $how
+
+  Open-Game $a
+  Invoke-Click $a 'solo'
+  Test-Playing $a | Out-Null
+  Wait-Js $a '!!document.pointerLockElement' 3 | Out-Null
+  Start-Sleep -Milliseconds 300
+  & $asked | Out-Null
+  Invoke-Js $a 'window.__lock.refuse = 3; 1' | Out-Null
+  for ($i = 0; $i -lt 3; $i++) { Send-Still 20; if ($i -lt 2) { Start-Sleep -Milliseconds 1100 } }
+  $released = Wait-Js $a '!document.pointerLockElement' 1
+  Start-Sleep -Milliseconds 300
+  Invoke-Resume
+  $how = & $asked
+  Assert-That '3回断られたら外して一時停止にし、「ゲームに戻る」でふつうの方式で固定する' ($released -and $how -eq 'plain,plain,plain,plain' -and (Invoke-Js $a '!!document.pointerLockElement')) $how
+
   Open-Game $a
   Invoke-Js $a 'window.__lock.old = true; 1' | Out-Null
   Invoke-Click $a 'solo'

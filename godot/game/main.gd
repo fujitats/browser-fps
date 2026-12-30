@@ -13,6 +13,8 @@ const HOLD_NOTICE: float = 0.5
 var play: Play = null
 ## オンラインの試合に使う通信。テストで差し替える
 var make_network: Callable = func() -> Network: return BrowserNetwork.new()
+## マウスが固定されているか。テストで差し替える
+var holds_mouse: Callable = func() -> bool: return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 ## つながるのを待っている試合
 var _joining: Session = null
 ## 相手の都合で終わった理由。更新の途中では片付けず、終わってから片付ける
@@ -204,7 +206,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		_on_button(event as InputEventMouseButton)
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event is InputEventMouseMotion and holds_mouse.call():
 		var speed: float = MOUSE_SPEED * (ArenaView.scope_sensitivity() if play.controls.scoping else 1.0)
 		var moved: Vector2 = (event as InputEventMouseMotion).relative
 		play.look(-moved.x * speed, -moved.y * speed)
@@ -242,8 +244,9 @@ func _on_key(event: InputEventKey) -> void:
 
 func _on_button(event: InputEventMouseButton) -> void:
 	var controls: Controls = play.controls
-	if event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		resume() # ブラウザが固定を断っていたら、クリックで取り直す
+	if event.pressed and not holds_mouse.call():
+		resume() # ブラウザが固定を断っていたら、クリックで取り直す。このクリックでは撃たず、覗かず、無敵も終えない
+		return
 	if event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		play.click()
 	if event.button_index == MOUSE_BUTTON_LEFT:
@@ -271,7 +274,7 @@ func _physics_process(delta: float) -> void:
 
 ## マウスの固定は、頼んだ後に断られたり、Esc やウィンドウの切り替えで外れたりする。外れたら一時停止にし、断られたら頼み直して知らせる。
 func _watch_mouse(delta: float) -> void:
-	var captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var captured: bool = holds_mouse.call()
 	if paused:
 		if captured: # 頼んでいた固定が、一時停止の後に届いた
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

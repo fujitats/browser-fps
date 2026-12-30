@@ -12,6 +12,7 @@ func before_each() -> void:
 	_main.start()
 	await wait_process_frames(4)
 	_main.set_physics_process(false) # 時間はテストが進める
+	_main.holds_mouse = func() -> bool: return true # 画面を開かずに動かすと、本当には固定できない
 	# ボットに邪魔されないよう、相手を1人だけにした試合に差し替える
 	_use(SoloSession.new("テスト", 1, SeededRandom.new(1)))
 
@@ -403,8 +404,32 @@ func test_ほかの人の頭の上に名前を出さない() -> void:
 	assert_eq(_main.arena.find_children("*", "Label3D", true, false).size(), 0)
 
 
-## 画面を開かずに動かすと、マウスは固定されない。ブラウザに断られたときと同じになる。
+func test_固定を取り直すクリックでは_撃たず_無敵も終わらない() -> void:
+	var play: Play = _main.play
+	watch_signals(play)
+	_revive()
+	assert_true(play.guarded, "復活した直後は無敵")
+	_main.holds_mouse = func() -> bool: return false
+	for button: MouseButton in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_LEFT]: # 取り直しを断られて、もう一度押すときも
+		_button(button)
+		_run(2)
+		assert_false(play.controls.firing)
+		assert_false(play.controls.scoping)
+		_button(button, false)
+	_button(MOUSE_BUTTON_LEFT)
+	_main.holds_mouse = func() -> bool: return true # 押している間に固定された
+	_run(2)
+	assert_signal_not_emitted(play, "shot")
+	assert_true(play.guarded)
+	_button(MOUSE_BUTTON_LEFT, false)
+	_button(MOUSE_BUTTON_LEFT)
+	_run(2)
+	assert_signal_emitted(play, "shot", "次のクリックからは撃つ")
+	assert_false(play.guarded)
+
+
 func test_マウスが固定されなければ知らせ_一時停止の間は隠す() -> void:
+	_main.holds_mouse = func() -> bool: return false
 	var notice: Label = _main.hud._unheld
 	_main.resume()
 	_main._watch_mouse(DT)
@@ -435,7 +460,9 @@ func test_マウスが固定されなければ知らせ_一時停止の間は隠
 
 func test_固定が外れると一時停止になる() -> void:
 	_main.resume()
-	_main._was_captured = true
+	_main._watch_mouse(DT)
+	assert_false(_main.paused)
+	_main.holds_mouse = func() -> bool: return false
 	_main._watch_mouse(DT)
 	assert_true(_main.paused)
 	assert_true(_main.menu.visible)
