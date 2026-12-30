@@ -638,18 +638,18 @@ try {
   Save-Shot $a '10-hit'
 
   Write-Host '--- 満員 ---'
-  # 親・B・目の前の参加者のほかに5人で、8人になる
-  $crowd = Invoke-Js $light "(async () => { window.__crowd = []; for (let i = 0; i < 5; i++) window.__crowd.push(await window.__enter('$code', '$version')); await window.__wait(300); return [window.__crowd.map((c) => c.first).join(), window.__prey.players.filter((p) => !p.bot).length]; })()"
-  Assert-That '8人まで入れる' ($crowd[0] -eq 'welcome,welcome,welcome,welcome,welcome' -and $crowd[1] -eq 8) "$($crowd[1])人"
-  $ninth = New-Page $edgeA 'D' # 部屋を作った人のタブが裏に回っても、試合が続くことも一緒に確かめる
-  Add-Script $ninth $watch | Out-Null
-  Open-Game $ninth "?debug=1&room=$code"
-  Invoke-Click $ninth 'join'
-  Assert-That '9人目は満員で断られる' (Wait-Js $ninth "window.__seen.answers.includes('full') && !window.__playing" 40)
+  # 親・B・目の前の参加者のほかに1人で、4人になる
+  $crowd = Invoke-Js $light "(async () => { window.__fourth = await window.__enter('$code', '$version'); await window.__wait(300); return [window.__fourth.first, window.__prey.players.filter((p) => !p.bot).length]; })()"
+  Assert-That '4人まで入れる' ($crowd[0] -eq 'welcome' -and $crowd[1] -eq 4) "$($crowd[1])人"
+  $fifth = New-Page $edgeA 'D' # 部屋を作った人のタブが裏に回っても、試合が続くことも一緒に確かめる
+  Add-Script $fifth $watch | Out-Null
+  Open-Game $fifth "?debug=1&room=$code"
+  Invoke-Click $fifth 'join'
+  Assert-That '5人目は満員で断られる' (Wait-Js $fifth "window.__seen.answers.includes('full') && !window.__playing" 40)
   Start-Sleep -Milliseconds 300
-  Save-Shot $ninth '11-full'
-  Send-Cdp $ninth 'Page.navigate' @{ url = 'about:blank' } | Out-Null
-  Invoke-Js $light 'for (const c of [window.__prey, ...window.__crowd]) c.leave(); 1' | Out-Null
+  Save-Shot $fifth '11-full'
+  Send-Cdp $fifth 'Page.navigate' @{ url = 'about:blank' } | Out-Null
+  Invoke-Js $light 'for (const c of [window.__prey, window.__fourth]) c.leave(); 1' | Out-Null
 
   $script:problems = @($script:problems | Where-Object { $_ -notmatch '^\[C\].*favicon\.ico' }) # 軽いページにはアイコンの指定がないだけ
 

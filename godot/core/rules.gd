@@ -22,9 +22,9 @@ static var RELOAD_TIME: float = 1.4
 static var RESPAWN_DELAY: float = 3.0
 ## 復活してから無敵でいられる秒。左右どちらかのクリックか、撃った時点で先に終わる
 static var GUARD_TIME: float = 5.0
-## 部屋に入れる人の数と、1人用・部屋に出るボットの数
-const MAX_HUMANS: int = 8
-static var SOLO_BOTS: int = 7
+## 部屋に入れる人の数と、1人用・部屋に出るボットの数。人の数は、部屋に入るときに比べる版(Wire.VERSION)に入るので、デバッグの画面では変えられない
+const MAX_HUMANS: int = 4
+static var SOLO_BOTS: int = 3
 static var ROOM_BOTS: int = 3
 static var WALK_SPEED: float = 6.0
 static var SPRINT_SPEED: float = 9.0

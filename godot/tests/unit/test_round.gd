@@ -287,7 +287,7 @@ func test_右上はラウンドの順位で並べ_合計の撃破と被撃破も
 
 ## 満員・長い名前・3桁の合計でも、結果は窓に収まり、右上の表は左上の記録と残り時間に重ならない。
 func test_小さい窓でも_表示が収まり重ならない() -> void:
-	var made: Array = _hud(Vector2(1280, 720), 11)
+	var made: Array = _hud(Vector2(1280, 720), Rules.MAX_HUMANS + Rules.ROOM_BOTS)
 	var hud: Hud = made[1]
 	var play: Play = made[2]
 	var latest: Snapshot = play.buffer.latest()
