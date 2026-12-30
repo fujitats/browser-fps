@@ -1,6 +1,6 @@
 class_name Clone
 extends RefCounted
-## 倒されたプレイヤーの分身のボットの決まり。変えたいときは、ここの数値だけを直す。Godot 版だけのもので、tools/golden.mjs の CLONE と合わせる。
+## 倒された人とボットの分身の決まり。変えたいときは、ここの数値だけを直す。Godot 版だけのもので、tools/golden.mjs の CLONE と合わせる。
 
 ## 1人が同時に持てる数。超えるときは、古いものから消す
 const LIMIT: int = 1
