@@ -696,7 +696,9 @@ func test_復活後に近くにいる自分の分身は_見えていて_弾も�
 	main.play.pitch = 0.0
 	var last: float = Main._now()
 	var until: float = last + 0.6
-	while last < until: # 画面の時計は本物なので、試合も同じ速さで進める
+	var frames: int = 0
+	while last < until or frames < 30: # 画面の時計は本物なので、試合も同じ速さで進める。重い PC で1コマが長くても、今の所にいる記録がたまるまで待つ
+		frames += 1
 		await wait_process_frames(1)
 		var now: float = Main._now()
 		step.call(now - last)

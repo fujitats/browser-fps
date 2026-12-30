@@ -31,17 +31,17 @@ const { HurtFrom } = await import('../js/view/hurtfrom.js');
 const { becameReady, blinkAbility, scanAbility } = await import('../js/view/ability.js');
 
 /**
- * 弾1発の威力。スコープの一発の値と、距離による減り方(通常の射撃は 0m から滑らかに減り、スコープの一発は減らない)は Godot 版だけの決まりで、godot/core/rules.gd と合わせる。
+ * 弾1発の威力。スコープの一発の値と、距離による減り方(0m から滑らかに減り、スコープの一発は同じ曲線を距離だけ引き伸ばす)は Godot 版だけの決まりで、godot/core/rules.gd と合わせる。
  * js/ は変えず、記録を作る間だけ射撃の威力を差し替える。ほかの動きは、今までどおり JS 版と突き合わせられる。
  */
-const SCOPED_BODY_DAMAGE = 5, SCOPED_HEAD_DAMAGE = 10;
+const SCOPED_BODY_DAMAGE = 5, SCOPED_HEAD_DAMAGE = 10, SCOPED_FALLOFF_STRETCH = 2;
 const { falloffStart: _start, ...SHARED_RULES } = RULES; // Godot 版に、減り始める距離の数値はない
 /** 部屋に入れる人の数と、ボットの数。広いマップに合わせた Godot 版だけの決まりで、godot/core/rules.gd と合わせる。 */
 const GODOT_RULES = { ...SHARED_RULES, maxHumans: 8, soloBots: 7, roomBots: 3 };
 function godotDamage(head, distance, scoped) {
-  if (scoped) return head ? SCOPED_HEAD_DAMAGE : SCOPED_BODY_DAMAGE;
-  const full = head ? RULES.headDamage : RULES.bodyDamage;
-  const k = Math.max(0, Math.min(1, distance / RULES.falloffEnd));
+  const [body, top, stretch] = scoped ? [SCOPED_BODY_DAMAGE, SCOPED_HEAD_DAMAGE, SCOPED_FALLOFF_STRETCH] : [RULES.bodyDamage, RULES.headDamage, 1];
+  const full = head ? top : body;
+  const k = Math.max(0, Math.min(1, distance / (RULES.falloffEnd * stretch)));
   return Math.round(full * (1 - k * k * (3 - 2 * k) * (1 - RULES.falloffMin)));
 }
 const { range: _, ...GODOT_SCAN } = SCAN; // Godot 版のサーチに、届く距離の数値はない
@@ -249,7 +249,7 @@ const targets = Array.from({ length: 300 }, () => {
   const hit = rayPlayer(from, dir, p);
   return { p, from, dir, dist: num(hit.dist), head: hit.head };
 });
-const damage = [0, 2, 5, 10, 15, 20, 27.5, 30, 33, 39.9, 40, 60, 100].map((d) => [d, godotDamage(false, d, false), godotDamage(true, d, false), godotDamage(false, d, true), godotDamage(true, d, true)]);
+const damage = [0, 2, 5, 10, 15, 20, 27.5, 30, 33, 39.9, 40, 60, 79.9, 80, 100].map((d) => [d, godotDamage(false, d, false), godotDamage(true, d, false), godotDamage(false, d, true), godotDamage(true, d, true)]);
 
 const actions = [], weaponRandom = seeded(3);
 for (const burst of [1, 4]) {
@@ -613,7 +613,7 @@ const matches = [match(2, 3, 60), match(56, 3, 60), match(3, 5, 40), match(4, 3,
 }
 
 const golden = {
-  rules: GODOT_RULES, scopedBodyDamage: SCOPED_BODY_DAMAGE, scopedHeadDamage: SCOPED_HEAD_DAMAGE, body: BODY, scan: GODOT_SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
+  rules: GODOT_RULES, scopedBodyDamage: SCOPED_BODY_DAMAGE, scopedHeadDamage: SCOPED_HEAD_DAMAGE, scopedFalloffStretch: SCOPED_FALLOFF_STRETCH, body: BODY, scan: GODOT_SCAN, interpDelay: INTERP_DELAY, half: HALF, spawns: SPAWNS, waypoints: WAYPOINTS,
   boxes: BOXES.map((b) => [...b.min, ...b.max, b.color]),
   movement, rays, targets, damage, weapons: actions, spread, eyes, scatters, names, version: VERSION, guestMessages, codes, hostMessages: hostMessages(), killLog: await killLog(), hurtFrom: hurtFrom(), abilities, paths, interpolation, guard, guardEdges, recipes: recipeBook, mixing, hearing, footings, matches,
 };

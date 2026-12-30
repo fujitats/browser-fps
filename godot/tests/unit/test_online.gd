@@ -167,7 +167,7 @@ func test_撃つ_倒す_復活するが_両方の画面で同じ() -> void:
 		assert_false(victim.play.guarded, "クリックで無敵が終わる")
 
 
-func test_スコープの一発は_40m先でも威力が減らず_両方の画面で同じ() -> void:
+func test_スコープの一発は_40m先では威力が減り_両方の画面で同じ() -> void:
 	var seats: Array[Seat] = _pair()
 	for attack: Array in [[seats[1], seats[0]], [seats[0], seats[1]]]:
 		_face(attack[0], -20.0)
@@ -177,8 +177,8 @@ func test_スコープの一発は_40m先でも威力が減らず_両方の画�
 		var victim: int = attack[1].session.my_id
 		for seat: Seat in seats:
 			var hit: GameEvent = seat.kinds(GameEvent.Kind.HIT)[-1]
-			assert_eq([hit.target, hit.head, hit.amount], [victim, false, 60], "胴に、12発 × 5")
-			assert_eq(seat.play.buffer.latest().find(victim).hp, Rules.MAX_HP - 60)
+			assert_eq([hit.target, hit.head, hit.amount], [victim, false, 48], "胴に、12発 × 4")
+			assert_eq(seat.play.buffer.latest().find(victim).hp, Rules.MAX_HP - 48)
 
 
 func _scoped_shot(seats: Array[Seat], shooter: Seat) -> void:

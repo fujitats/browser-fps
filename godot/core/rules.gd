@@ -1,19 +1,21 @@
 class_name Rules
 extends RefCounted
 ## ゲームの数値。JS 版 js/core/rules.js の RULES・js/core/scan.js の SCAN・js/core/physics.js の BODY と同じ値。
-## Godot 版だけの数値は SCOPED_BODY_DAMAGE・SCOPED_HEAD_DAMAGE と、人とボットの数(MAX_HUMANS・SOLO_BOTS・ROOM_BOTS)で、tools/golden.mjs の数値と合わせる。
-## 距離による威力の減り方も Godot 版だけの決まりで、JS 版の falloffStart に当たる数値はなく、スコープの一発は減らない。
+## Godot 版だけの数値は SCOPED_BODY_DAMAGE・SCOPED_HEAD_DAMAGE・SCOPED_FALLOFF_STRETCH と、人とボットの数(MAX_HUMANS・SOLO_BOTS・ROOM_BOTS)で、tools/golden.mjs の数値と合わせる。
+## 距離による威力の減り方も Godot 版だけの決まりで、JS 版の falloffStart に当たる数値はない。
 ## 食い違うと tests/unit/test_rules.gd が止める。
 
 const MAX_HP: int = 100
 const BODY_DAMAGE: int = 25
 const HEAD_DAMAGE: int = 50
-## スコープの一発の、弾1発の威力。どの距離でも同じ。使った弾の数だけ掛けるので、通常の射撃より低くする
+## スコープの一発の、弾1発の、0m での威力。使った弾の数だけ掛けるので、通常の射撃より低くする
 const SCOPED_BODY_DAMAGE: int = 5
 const SCOPED_HEAD_DAMAGE: int = 10
 ## 通常の射撃の、距離による威力の減り方。0m から滑らかに減り、FALLOFF_END m 以上は FALLOFF_MIN 倍
 const FALLOFF_END: float = 40.0
 const FALLOFF_MIN: float = 0.4
+## スコープの一発は、同じ減り方を距離だけこの倍率に引き伸ばす。2 なら、通常の射撃が 20m で受ける減りを 40m で受ける
+const SCOPED_FALLOFF_STRETCH: float = 2.0
 const MAGAZINE: int = 12
 const FIRE_INTERVAL: float = 0.18
 const RELOAD_TIME: float = 1.4
@@ -73,7 +75,9 @@ const CROUCH_EYE_DROP: float = 0.5
 
 ## 弾1発の威力。distance は撃った場所から当たった場所まで。scoped はスコープの一発か。
 static func bullet_damage(head: bool, distance: float, scoped: bool) -> int:
-	if scoped:
-		return SCOPED_HEAD_DAMAGE if head else SCOPED_BODY_DAMAGE
 	var full: int = HEAD_DAMAGE if head else BODY_DAMAGE
-	return roundi(full * (1.0 - smoothstep(0.0, FALLOFF_END, distance) * (1.0 - FALLOFF_MIN)))
+	var end: float = FALLOFF_END
+	if scoped:
+		full = SCOPED_HEAD_DAMAGE if head else SCOPED_BODY_DAMAGE
+		end *= SCOPED_FALLOFF_STRETCH
+	return roundi(full * (1.0 - smoothstep(0.0, end, distance) * (1.0 - FALLOFF_MIN)))
