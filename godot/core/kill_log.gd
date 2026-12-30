@@ -1,6 +1,6 @@
 class_name KillLog
 extends RefCounted
-## 左上に出す、誰が誰を倒したかと、部屋の出入りの記録。新しいものを下に足す。JS 版 js/view/hud.js の feed と同じ行が同じ時間だけ残る。
+## 左上に出す、誰が誰を倒したかと、部屋の出入りの記録。新しいものを下に足す。
 
 const MOST_LINES: int = 5
 const SECONDS: float = 6.0

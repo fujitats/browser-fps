@@ -1,7 +1,7 @@
 class_name BotStrength
 extends RefCounted
 ## ボットの強さと、その数値。強さで変わる数値を知っているのは、このファイルだけ。
-## 「中」の撃ち方(狙い・反応・撃つ割合)は JS 版 js/core/bots.js の数値と同じ。食い違うと tests/unit/test_match.gd が止める。
+## 「中」の撃ち方(狙い・反応・撃つ割合)は正解の記録(tests/golden/golden.json)に入っている。食い違うと tests/unit/test_golden.gd が止める。
 
 enum Level { WEAK, NORMAL, STRONG }
 

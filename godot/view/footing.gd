@@ -1,6 +1,6 @@
 class_name Footing
 extends RefCounted
-## 足元の様子。マップに書き足さず、箱の形だけから読む。JS 版 js/view/footing.js と同じ計算。
+## 足元の様子。マップに書き足さず、箱の形だけから読む。
 
 ## GROUND: 地面、BLOCK: 地面から積まれた箱や段、DECK: 下が空いた板(橋・屋上・上の階)
 enum Kind { GROUND, BLOCK, DECK }

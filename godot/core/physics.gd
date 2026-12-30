@@ -1,6 +1,6 @@
 class_name BodyPhysics
 extends RefCounted
-## 移動と衝突、直線(弾)の当たり判定。JS 版 js/core/physics.js と同じ計算。
+## 移動と衝突、直線(弾)の当たり判定。
 
 ## step_body が返す、壁に止められた軸
 const HIT_NONE: int = 0

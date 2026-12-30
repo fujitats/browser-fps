@@ -5,7 +5,8 @@ param([int]$Port = 8723)
 $ErrorActionPreference = 'Stop'
 $check = Join-Path $PSScriptRoot 'check.ps1'
 $work = Join-Path $env:TEMP "check-cleanup-$PID"
-New-Item -ItemType Directory $work | Out-Null
+New-Item -ItemType Directory $work, "$work\site" | Out-Null
+Set-Content "$work\site\index.html" '<title>stub</title>' # ゲームの代わり。起動を待ち続けるので、途中で止められる。ゲームを作らずに確かめられる
 $script:failed = 0
 $script:others = @()
 
@@ -85,8 +86,8 @@ try {
   $found = @(Get-Descendants $table 100 | ForEach-Object ProcessId) -join ','
   Assert-That 'PID を使い回した親の、前からいた子は数えない' ($found -eq '200,201') $found
 
-  # 途中で止めるので、いちばん長くかかる組を使う
-  $run = "& '$check' -Part online -Shots '$work\shots'"
+  # Edge を2つ起動する組を使う
+  $run = "& '$check' -Part online -Site '$work\site' -Shots '$work\shots'"
 
   Test-Case 'killed' "$run -Port $Port" { param($shell) Stop-Process -Id $shell.Id -Force } | Out-Null
 
@@ -94,7 +95,7 @@ try {
 
   # 一時フォルダーができた直後、まだ何も起動していないところで止める
   Write-Host '--- killed-early ---'
-  $shell = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$check`" -Part online -Port $($Port + 4) -Shots `"$work\shots`""
+  $shell = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$check`" -Part online -Port $($Port + 4) -Site `"$work\site`" -Shots `"$work\shots`""
   $null = $shell.Handle
   $end = (Get-Date).AddSeconds(60)
   while (-not [IO.Directory]::GetDirectories($env:TEMP, "blockarena-edge-$($shell.Id)-*") -and (Get-Date) -lt $end) { [Threading.Thread]::Sleep(2) }

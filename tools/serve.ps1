@@ -1,9 +1,10 @@
-﻿# 開発用の簡易HTTPサーバー。このPCの中からだけ開ける。
+﻿# 公開するもの(_site/)を手元で配信する、開発用の簡易HTTPサーバー。このPCの中からだけ開ける。_site/ は、先に tools/ci/build-site.sh で作っておく。
 # 使い方: powershell -ExecutionPolicy Bypass -File tools\serve.ps1  (止めるときは Ctrl+C)
-param([int]$Port = 8123)
+param([int]$Port = 8123, [string]$Site = (Join-Path $PSScriptRoot '..\_site'))
 
-$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$types = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8' }
+if (-not (Test-Path -LiteralPath (Join-Path $Site 'index.html'))) { throw "$Site に公開するものがありません。先に tools/ci/build-site.sh で作ってください。" }
+$root = (Resolve-Path -LiteralPath $Site).Path.TrimEnd('\')
+$types = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.txt' = 'text/plain; charset=utf-8'; '.wasm' = 'application/wasm'; '.png' = 'image/png' }
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()
@@ -17,7 +18,7 @@ try {
     $response = $context.Response
     try {
       $relative = [Uri]::UnescapeDataString($context.Request.Url.AbsolutePath).TrimStart('/')
-      if ($relative -eq '') { $relative = 'index.html' }
+      if ($relative -eq '' -or $relative.EndsWith('/')) { $relative += 'index.html' }
       $path = [IO.Path]::GetFullPath((Join-Path $root $relative))
       $inside = $path.StartsWith($root + [IO.Path]::DirectorySeparatorChar)
       if ($inside -and (Test-Path -LiteralPath $path -PathType Leaf)) {

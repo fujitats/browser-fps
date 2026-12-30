@@ -1,10 +1,9 @@
 class_name Wire
 extends RefCounted
-## 部屋の人どうしが送り合う知らせの形。欄は JS 版 js/core/protocol.js と js/session.js と同じ。
-## 地形が JS 版と違うので、JS 版の部屋とはつながらない(版が合わず、入るときに断る)。
+## 部屋の人どうしが送り合う知らせの形。
 ## 欄の名前を知っているのはこのファイルだけ。
 
-## 部屋に入るときに比べる版。JS 版の VERSION と同じ作り方(通信の形と地形から作る)で、地形は Godot 版のもの。z は親の知らせを詰めて送ること(pack)、maps の後は2つ目からのマップの形。
+## 部屋に入るときに比べる版。通信の形と地形から作り、違う版の人は入るときに断る。z は親の知らせを詰めて送ること(pack)、maps の後は2つ目からのマップの形。
 ## 地形を変えて合わなくなれば、テストが失敗する
 const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+round+maps32b395"
 ## 欄に入るべきもの。ID は1以上、COUNT は0以上の整数、POINT は3つの数。数はどれも有限
@@ -16,7 +15,7 @@ const PLAYER_FIELDS: Dictionary[String, Is] = {
 	"yaw": Is.NUMBER, "pitch": Is.NUMBER, "crouch": Is.NUMBER, "sliding": Is.FLAG, "hp": Is.COUNT, "alive": Is.FLAG,
 	"kills": Is.COUNT, "deaths": Is.COUNT, "totalKills": Is.COUNT, "totalDeaths": Is.COUNT, "life": Is.ID, "guard": Is.NUMBER, "respawnIn": Is.NUMBER,
 }
-## 試合のようすに必ずある、ラウンドの欄。Godot 版だけのもの
+## 試合のようすに必ずある、ラウンドの欄
 const ROUND_FIELDS: Dictionary[String, Is] = {"number": Is.ID, "resting": Is.FLAG, "left": Is.NUMBER}
 ## 出来事の種類ごとに必ずある欄。scan の marks は、まだ使えなかったときに null になる(欄そのものは必ずある)ので別に見る
 const EVENT_FIELDS: Dictionary[String, Dictionary] = {
@@ -65,7 +64,7 @@ static func fire(pose: Pose, view_time: float, scoped: bool) -> Dictionary:
 	return with_pose("fire", pose).merged({"viewTime": view_time, "scoped": scoped})
 
 
-## type は reload か unguard か respawn。respawn は Godot 版だけのもので、JS 版の親は読まずに捨てる。
+## type は reload か unguard か respawn。
 static func with_life(type: String, life: int) -> Dictionary:
 	return {"type": type, "life": life}
 
@@ -138,7 +137,7 @@ static func welcome(id: int, snapshot: Snapshot) -> Dictionary:
 	return {"type": "welcome", "id": id, "snapshot": from_snapshot(snapshot), "canRespawn": true}
 
 
-## 入室の返事をくれた親が、待たずに復活する知らせ(respawn)を受け取れるか。JS 版の親の返事には、この欄がない。
+## 入室の返事をくれた親が、待たずに復活する知らせ(respawn)を受け取れるか。返事にこの欄がなければ、受け取れないと見なす。
 static func can_respawn(m: Dictionary) -> bool:
 	return _flag(m, "canRespawn")
 
@@ -148,7 +147,7 @@ static func state_of_match(snapshot: Snapshot, events: Array[GameEvent]) -> Dict
 
 
 ## 試合のようすと入室の返事を、小さく詰める。人数が増えても、1つの知らせの上限(PeerJS は約16KB で、超えると接続が切れる)と、親の回線に収めるため。
-## 親は1回だけ詰めて、同じものを全員に送る。type と events は、js/net/peer.js が混雑で捨ててよいかを見るので外に残す(撃破が載っていれば捨てない)。
+## 親は1回だけ詰めて、同じものを全員に送る。type と events は、godot/web/peer.js が混雑で捨ててよいかを見るので外に残す(撃破が載っていれば捨てない)。
 static func pack(message: Dictionary) -> Dictionary:
 	var packed: Dictionary = {"type": message.type}
 	if message.has("events"):
@@ -196,12 +195,12 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 		var row: Dictionary = {"id": p.id, "name": p.name, "bot": p.bot, "color": p.color, "x": p.x, "y": p.y, "z": p.z,
 			"yaw": p.yaw, "pitch": p.pitch, "crouch": p.crouch, "sliding": p.sliding, "hp": p.hp, "alive": p.alive,
 			"kills": p.kills, "deaths": p.deaths, "totalKills": p.total_kills, "totalDeaths": p.total_deaths, "life": p.life, "guard": p.guard, "respawnIn": p.respawn_in}
-		if p.owner != 0: # 分身だけに付ける、Godot 版だけの欄。JS 版は読まずに捨て、ふつうのボットとして描く
+		if p.owner != 0: # 分身だけに付ける欄
 			row.owner = p.owner
 		players.append(row)
 	var clock: RoundClock = snapshot.clock
 	var made: Dictionary = {"time": snapshot.time, "round": {"number": clock.number, "resting": clock.resting, "left": clock.left}, "players": players}
-	if snapshot.map != Arena.FIRST: # 最初のマップでないときだけに付ける、Godot 版だけの欄
+	if snapshot.map != Arena.FIRST: # 最初のマップでないときだけに付ける欄
 		made.map = snapshot.map
 	return made
 
@@ -287,7 +286,7 @@ static func from_event(e: GameEvent) -> Dictionary:
 			return {"type": "hit", "by": e.by, "target": e.target, "head": e.head, "amount": e.amount, "from": Array(e.from)}
 		GameEvent.Kind.KILL:
 			var kill: Dictionary = {"type": "kill", "by": e.by, "target": e.target, "byName": e.by_name, "targetName": e.target_name}
-			if e.target_clone: # 分身を倒したときだけに付ける、Godot 版だけの欄
+			if e.target_clone: # 分身を倒したときだけに付ける欄
 				kill.targetClone = true
 			return kill
 		GameEvent.Kind.SCAN:

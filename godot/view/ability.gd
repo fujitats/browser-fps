@@ -1,6 +1,6 @@
 class_name Ability
 extends RefCounted
-## 能力のアイコンに出す状態の計算。描き方は知らない。JS 版 js/view/ability.js と同じ計算をする。
+## 能力のアイコンに出す状態の計算。描き方は知らない。
 
 ## 使える / 効果中 / 待ち時間中 / 倒れていて使えない
 enum State { READY, ACTIVE, COOLING, OFF }

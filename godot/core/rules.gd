@@ -1,9 +1,7 @@
 class_name Rules
 extends RefCounted
-## ゲームの数値。JS 版 js/core/rules.js の RULES・js/core/scan.js の SCAN・js/core/physics.js の BODY と同じ値。
-## Godot 版だけの数値は SCOPED_BODY_DAMAGE・SCOPED_HEAD_DAMAGE・SCOPED_FALLOFF_STRETCH と、人とボットの数(MAX_HUMANS・SOLO_BOTS・ROOM_BOTS)で、tools/golden.mjs の数値と合わせる。
-## 距離による威力の減り方も Godot 版だけの決まりで、JS 版の falloffStart に当たる数値はない。
-## 食い違うと tests/unit/test_rules.gd が止める。
+## ゲームの数値。正解の記録(tests/golden/golden.json)と食い違うと tests/unit/test_golden.gd が止める。
+## わざと変えたときは tests/export_golden.gd で記録し直す。
 
 const MAX_HP: int = 100
 const BODY_DAMAGE: int = 25
@@ -19,11 +17,11 @@ const SCOPED_FALLOFF_STRETCH: float = 2.0
 const MAGAZINE: int = 12
 const FIRE_INTERVAL: float = 0.18
 const RELOAD_TIME: float = 1.4
-## 倒されてから、何もしなくても復活するまでの秒。Godot 版の人は、待たずに Space で復活できる
+## 倒されてから、何もしなくても復活するまでの秒。人は、待たずに Space で復活できる
 const RESPAWN_DELAY: float = 3.0
 ## 復活してから無敵でいられる秒。左右どちらかのクリックか、撃った時点で先に終わる
 const GUARD_TIME: float = 5.0
-## 部屋に入れる人の数と、1人用・部屋に出るボットの数。広いマップに合わせて、どれも JS 版(6・3・2)より多い
+## 部屋に入れる人の数と、1人用・部屋に出るボットの数
 const MAX_HUMANS: int = 8
 const SOLO_BOTS: int = 7
 const ROOM_BOTS: int = 3
@@ -59,7 +57,7 @@ const SPREAD_RECOVERY: float = 2.5
 const SPREAD_CROUCH: float = 0.6
 const SPREAD_AIR: float = 1.5
 
-## サーチ(E キー)。見つけた位置を表示する秒、次に使えるまでの秒。JS 版と違い、届く距離に限りはない
+## サーチ(E キー)。見つけた位置を表示する秒、次に使えるまでの秒。届く距離に限りはない
 const SCAN_SHOW_TIME: float = 3.0
 const SCAN_INTERVAL: float = 12.0
 

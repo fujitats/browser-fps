@@ -1,6 +1,6 @@
 class_name SeededRandom
 extends RandomSource
-## 種で決まる乱数(mulberry32)。tools/golden.mjs の seeded() と同じ列になる。
+## 種で決まる乱数(mulberry32)。作り方を変えると、正解の記録(golden.json)と合わなくなる。
 
 const MASK: int = 0xffffffff
 

@@ -1,7 +1,6 @@
 class_name HurtFrom
 extends Control
 ## 撃たれた向き。照準のまわりの円の上に、撃った人のいた方を指す弧を短い時間だけ出す。文字は使わない。
-## 計算は JS 版 js/view/hurtfrom.js、大きさと色は style.css の #hurtFrom と同じ。
 
 ## この威力をまとめて受けると、最も濃く・長く・太くなる
 const FULL: float = 75.0

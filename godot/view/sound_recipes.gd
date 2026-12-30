@@ -1,6 +1,6 @@
 class_name SoundRecipes
 extends RefCounted
-## 効果音の中身。JS 版 js/view/audio.js の recipes と同じ数値(CLONE_KILL は Godot 版だけの音)。いつ鳴らすかは soundscape.gd が決める。
+## 効果音の中身。いつ鳴らすかは soundscape.gd が決める。
 
 ## 鳴る数が上限に達したときに残す順
 const FAINT: int = 0

@@ -326,8 +326,8 @@ func test_サーチの返事が遅れても_復活するとすぐに使える() 
 		assert_gt(guest.play.scan_wait, 11.0, label + ": 使えた")
 
 
-## JS 版の親は復活しても待ち時間を消さない。使えないのに使えると見せないよう、参加者の画面でも残す。
-func test_JS版の部屋では_復活してもサーチの待ち時間が残る() -> void:
+## 待ち時間を消すのは部屋の親だけ。消す知らせが届かないうちは、使えないのに使えると見せないよう、参加者の画面でも残す。
+func test_親が消すまでは_復活してもサーチの待ち時間が残る() -> void:
 	var host: FakeNetwork = FakeNetwork.new(_rooms)
 	host.host(Wire.BYE)
 	var guest: Seat = _guest()
@@ -344,8 +344,8 @@ func test_JS版の部屋では_復活してもサーチの待ち時間が残る(
 	assert_almost_eq(guest.play.scan_wait, 12.0, 0.1)
 
 
-## JS 版の親の返事には canRespawn がない。押しても戻れないので、待つ秒数だけを出し、知らせも送らない。
-func test_JS版の部屋では_待つ秒数を出す() -> void:
+## 返事に canRespawn がなければ、押しても戻れないので、待つ秒数だけを出し、知らせも送らない。
+func test_すぐ復活できない部屋では_待つ秒数を出す() -> void:
 	var host: FakeNetwork = FakeNetwork.new(_rooms)
 	host.host(Wire.BYE)
 	var guest: Seat = _guest()
@@ -822,7 +822,7 @@ func test_部屋を作ると_招待の画面が出る() -> void:
 	assert_true(main.paused, "まず招待URLを見せる")
 	assert_true(main.menu._invite.visible)
 	assert_eq(main.menu._invite_code.text, "招待コード ABC234")
-	assert_true(main.menu._invite_note.is_visible_in_tree(), "JS 版の人は入れないことを、招待する人に知らせる")
+	assert_true(main.menu._invite_note.is_visible_in_tree(), "招待のしかたを、招待する人に知らせる")
 	assert_eq(main.hud._room.text, "招待コード ABC234")
 	main._physics_process(DT)
 	assert_eq(main.play.buffer.latest().players.size(), 1 + Rules.ROOM_BOTS)

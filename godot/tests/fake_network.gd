@@ -3,7 +3,7 @@ extends Network
 ## ブラウザを使わない通信。同じ rooms を渡したものどうしがつながる。知らせは JSON を通すので、本物と同じ形で届く。
 
 const CODE: String = "ABC234"
-## 本物の通信の部品(PeerJS)が1回に送れない大きさ(バイト)。送ろうとすると、js/net/peer.js がその接続を切る
+## 本物の通信の部品(PeerJS)が1回に送れない大きさ(バイト)。送ろうとすると、godot/web/peer.js がその接続を切る
 const TOO_BIG: int = 16300
 
 var rooms: Dictionary

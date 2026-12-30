@@ -1,7 +1,7 @@
 class_name MapBox
 extends RefCounted
 ## マップを作る直方体1つ。0 が小さい側、1 が大きい側の角。
-## 座標は 64 ビットの float で持つ(Vector3 は 32 ビットなので、JS 版と結果がずれる)。
+## 座標は 64 ビットの float で持つ(Vector3 は 32 ビットなので、計算の結果がずれる)。
 
 var x0: float
 var y0: float

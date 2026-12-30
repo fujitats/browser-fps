@@ -1,8 +1,8 @@
 class_name RooftopsMap
 extends MapParts
 ## マップ1「屋上の町」。建物の中・屋上・橋の3つの高さで戦う。西側だけを書き、東側は中心のまわりに180度回して作る(どちらの側でも有利不利がない)。
-## 広さは JS 版 js/core/map.js の約2倍。真ん中(もとの 44m 四方)は JS 版と同じ形で、そのまわりに外側の区画を足す。
-## 並び順は当たり判定の結果に効く。形か順を変えたら、tests/export_arena.gd と tools/golden.mjs で記録を作り直す。
+## 真ん中の 44m 四方がもとのマップで、そのまわりに外側の区画を足し、面積を約2倍にしてある。
+## 並び順は当たり判定の結果に効く。形か順を変えたら、tests/export_golden.gd で記録し直す。
 
 const SPAWNS: Array[Vector2i] = [
 	Vector2i(-18, -18), Vector2i(18, 18), Vector2i(18, -18), Vector2i(-18, 18),

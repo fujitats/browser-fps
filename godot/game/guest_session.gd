@@ -1,6 +1,6 @@
 class_name GuestSession
 extends Session
-## 招待されて入った人の試合。操作を部屋の親に送り、届いた結果を画面に渡すだけで、判定はしない。JS 版 js/session.js の createGuestSession と同じ。
+## 招待されて入った人の試合。操作を部屋の親に送り、届いた結果を画面に渡すだけで、判定はしない。
 
 const HOST_TIMEOUT: float = 8.0
 const UNSTABLE_AFTER: float = 2.0
@@ -118,7 +118,7 @@ func _on_answer(m: Dictionary) -> void:
 		"full":
 			_fail("この部屋は満員です(最大%d人)。" % Rules.MAX_HUMANS)
 		"version":
-			_fail("ゲームの版が違います。ページを再読み込みしてください。JS 版の部屋には入れません。")
+			_fail("ゲームの版が違います。ページを再読み込みしてください。")
 		"welcome":
 			var id: int = Wire.to_id(m.get("id"))
 			var snapshot: Snapshot = _read_with(id, m.get("snapshot"))

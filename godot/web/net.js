@@ -1,4 +1,4 @@
-// Godot 版と、JS 版の接続の部品(js/net/peer.js)のつなぎ。書き出すときに tools/ci/build-site.sh が peer.js を隣に置く。
+// ゲームと、接続の部品(peer.js)のつなぎ。tools/ci/build-site.sh が、どちらも公開するものの中に置く。
 // 起きたことは溜めておき、ゲームが take() で取りに来る。使う側は godot/net/browser_network.gd だけ。
 import { hostRoom, joinRoom, NetError } from './peer.js';
 

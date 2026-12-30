@@ -1,27 +1,8 @@
-extends GoldenTest
-## 撃たれた向きの弧と、能力のアイコンが、JS 版と同じ形・状態になり、ほかの表示に重ならないか。
+extends GutTest
+## 撃たれた向きの弧と、能力のアイコンの形と、ほかの表示に重ならないか。向きと状態の計算は、正解の記録と比べる(test_golden.gd)。
 
 const DT: float = 1.0 / 60.0
 const HERE: PackedFloat64Array = [3.0, 1.6, -4.0]
-
-
-func test_撃たれた向き() -> void:
-	var hurt: HurtFrom = autofree(HurtFrom.new())
-	var i: int = 0
-	for step: Array in golden("hurtFrom"):
-		for hit: Array in step[3]:
-			hurt.add(int(hit[0]), PackedFloat64Array(hit[1]), hit[2])
-		hurt.update(PackedFloat64Array(step[1]), step[2], step[0])
-		var got: Array = []
-		var want: Array = []
-		for mark: HurtFrom.Mark in hurt.marks.values():
-			got.append_array([mark.angle, mark.opacity, mark.width, int(mark.here), mark.rise])
-		for mark: Array in step[4]:
-			want.append_array(mark)
-		if not same(got, want, "%d 手目の撃たれた向き" % i):
-			return
-		i += 1
-	assert_eq(i, 400)
 
 
 func test_弧は撃たれた方に描かれる() -> void:
@@ -35,17 +16,6 @@ func test_弧は撃たれた方に描かれる() -> void:
 			assert_between(p.length(), 46.9, 53.1, "円に沿う")
 		assert_almost_eq(middle.normalized().dot(way), 1.0, 0.001, str(way))
 		assert_false(Geometry2D.triangulate_polygon(points).is_empty(), "塗れる形")
-
-
-func test_能力の状態() -> void:
-	var before: Dictionary[String, Ability] = {}
-	for row: Array in golden("abilities"):
-		var name: String = row[0]
-		var now: Ability = Ability.scan(row[1], row[2], row[3]) if name == "scan" else Ability.blink(row[1], row[2])
-		assert_eq((Ability.State.find_key(now.state) as String).to_lower(), row[4])
-		assert_true(same([now.fill, now.seconds, now.uses], row.slice(5, 8), "%s の状態" % name))
-		assert_eq(Ability.became_ready(before.get(name), now), row[8], "使えるようになった瞬間")
-		before[name] = now
 
 
 func test_使えるようになった瞬間だけ光る() -> void:

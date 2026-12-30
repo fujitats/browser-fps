@@ -1,5 +1,5 @@
 extends GutTest
-## 倒された人の分身のボット。オンラインでの見え方は test_online.gd、JS 版の計算との突き合わせは test_match.gd にある。
+## 倒された人の分身のボット。オンラインでの見え方は test_online.gd、正解の記録との突き合わせは test_golden.gd にある。
 
 const DT: float = 1.0 / 60.0
 

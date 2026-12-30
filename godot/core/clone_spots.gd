@@ -2,7 +2,6 @@ class_name CloneSpots
 extends RefCounted
 ## 倒された人の分身を出す場所。本人の復活と同じく、ほかの人から遠い出現地点から順に、1体ずつ別の地点を選ぶ。
 ## 倒された所のそばには出さない。「倒した相手が、その場で無敵のまま復活した」ように見えてしまうため。
-## tools/golden.mjs の cloneSpots() と同じ計算。
 
 ## 倒された所から、少なくともこれだけ離す(m)
 const AWAY: float = 12.0
