@@ -48,14 +48,25 @@ public sealed class CheckJob : IDisposable {
   $started = New-Object Threading.EventWaitHandle $false, 'ManualReset', "blockarena-check-$id"
   $jobs = @()
   $failed = @()
-  New-Item -ItemType Directory $profileRoot | Out-Null
+  $ready = New-Object Threading.EventWaitHandle $false, 'ManualReset', "blockarena-ready-$id"
+  $finished = New-Object Threading.EventWaitHandle $false, 'ManualReset', "blockarena-finished-$id"
   try {
-    # 強制終了されると、一時フォルダーは自分では消せない。代わりに消す係を、一緒に止められないように自分の子ではない所(WMI)から起動する。フォルダーがなくなれば係も終わる
+    # 強制終了されると、一時フォルダーは自分では消せない。代わりに消す係を、一緒に止められないように自分の子ではない所(WMI)から起動する。
+    # 係は、見守る側が終わるか、終わりの合図を受けるまで待つ。いつ強制終了されても残らないように、フォルダーは係の準備ができてから作る
     $quoted = $profileRoot.Replace("'", "''")
-    $sweeper = "while ((Test-Path -LiteralPath '$quoted') -and (Get-Process -Id $PID -ErrorAction SilentlyContinue)) { Start-Sleep 1 }; for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath '$quoted'); `$i++) { Remove-Item -LiteralPath '$quoted' -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }"
+    $sweeper = @"
+`$owner = Get-Process -Id $PID -ErrorAction SilentlyContinue | Where-Object { `$_.StartTime.Ticks -eq $((Get-Process -Id $PID).StartTime.Ticks) }
+`$finished = New-Object Threading.EventWaitHandle `$false, 'ManualReset', 'blockarena-finished-$id'
+`$ready = New-Object Threading.EventWaitHandle `$false, 'ManualReset', 'blockarena-ready-$id'
+[void]`$ready.Set()
+while (`$owner -and -not `$owner.HasExited -and -not `$finished.WaitOne(500)) { }
+for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath '$quoted'); `$i++) { Remove-Item -LiteralPath '$quoted' -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }
+"@
     $hidden = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
     $made = Invoke-CimMethod Win32_Process Create -Arguments @{ CommandLine = "powershell -NoProfile -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($sweeper)))"; ProcessStartupInformation = $hidden }
     if ($made.ReturnValue) { throw "一時フォルダーを消す係を起動できません ($($made.ReturnValue))" }
+    for ($i = 0; -not $ready.WaitOne(200); $i++) { if ($i -ge 150) { throw '一時フォルダーを消す係の準備ができません' } }
+    New-Item -ItemType Directory $profileRoot | Out-Null
 
     $n = 0
     foreach ($name in $names) {
@@ -85,6 +96,8 @@ public sealed class CheckJob : IDisposable {
       Remove-Item -LiteralPath $profileRoot -Recurse -Force -ErrorAction SilentlyContinue
       if (Test-Path -LiteralPath $profileRoot) { Start-Sleep -Milliseconds 200 }
     }
+    $finished.Set() | Out-Null
+    $ready.Dispose(); $finished.Dispose()
   }
   if ($failed) { Write-Host "失敗した組: $($failed -join ', ')"; exit 1 }
   if ($Part -eq 'all') { Write-Host "10組すべて成功 / 画面の写し: $Shots" }

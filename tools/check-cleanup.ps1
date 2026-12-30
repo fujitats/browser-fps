@@ -18,15 +18,23 @@ function Wait-Until([scriptblock]$test, [int]$seconds) {
   do { if (& $test) { return $true }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $end)
   $false
 }
-# $rootId の子孫と、その一時フォルダーを消す係
+# $rootId の子孫。Windows は終わったプロセスの PID を使い回すので、親の PID が同じでも、親より先に動いていたものは子ではない
+function Get-Descendants($all, [int]$rootId) {
+  $found = @($all | Where-Object { $_.ProcessId -eq $rootId })
+  for ($i = 0; $i -lt $found.Count; $i++) {
+    $parent = $found[$i]
+    $found += @($all | Where-Object { $_.ParentProcessId -eq $parent.ProcessId -and $_.ProcessId -ne $parent.ProcessId -and $_.CreationDate -ge $parent.CreationDate })
+  }
+  $found | Select-Object -Skip 1
+}
+# $rootId の確認が使う、一時フォルダーを消す係
+function Get-Sweeper($all, [int]$rootId) {
+  $all | Where-Object { "$($_.CommandLine)" -match '-EncodedCommand (\S+)$' -and [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($Matches[1])) -like "*blockarena-edge-$rootId-*" }
+}
 function Get-Started([int]$rootId) {
   $all = @(Get-CimInstance Win32_Process)
-  $ids = @($rootId)
-  do { $count = $ids.Count; $ids += @($all | Where-Object { $ids -contains $_.ParentProcessId -and $ids -notcontains $_.ProcessId } | ForEach-Object { $_.ProcessId }) } while ($ids.Count -ne $count)
-  $all | Where-Object {
-    ($ids -contains $_.ProcessId -and $_.ProcessId -ne $rootId -and $_.Name -ne 'conhost.exe') -or
-    ("$($_.CommandLine)" -match '-EncodedCommand (\S+)$' -and [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($Matches[1])) -like "*blockarena-edge-$rootId-*")
-  }
+  Get-Descendants $all $rootId | Where-Object Name -ne 'conhost.exe'
+  Get-Sweeper $all $rootId
 }
 function Get-Alive($started) { @($started | Where-Object { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.ProcessId)"; $p -and $p.CreationDate -eq $_.CreationDate }) }
 function Get-Folders([int]$rootId) { @(Get-ChildItem $env:TEMP -Directory -Filter "blockarena-edge-$rootId-*") }
@@ -58,12 +66,29 @@ function Test-Other($shell, [string]$name) {
 function Get-OtherWork([string]$name) { "(Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile -Command Start-Sleep 120').Id | Set-Content '$work\$name.pid'" }
 
 try {
+  Write-Host '--- 子孫の見分け方 ---'
+  $t = Get-Date
+  $table = @(@(100, 1, 10), @(200, 100, 11), @(201, 200, 12), @(300, 100, 0), @(301, 300, 20)) | ForEach-Object { [pscustomobject]@{ ProcessId = $_[0]; ParentProcessId = $_[1]; CreationDate = $t.AddSeconds($_[2]) } }
+  $found = @(Get-Descendants $table 100 | ForEach-Object ProcessId) -join ','
+  Assert-That 'PID を使い回した親の、前からいた子は数えない' ($found -eq '200,201') $found
+
   # 途中で止めるので、いちばん長くかかる組を使う
   $run = "& '$check' -Part online -Shots '$work\shots'"
 
   Test-Case 'killed' "$run -Port $Port" { param($shell) Stop-Process -Id $shell.Id -Force } | Out-Null
 
-  Test-Case 'killed-tree' "$run -Port $($Port + 1)" { param($shell) taskkill /PID $shell.Id /T /F | Out-Null } | Out-Null
+  Test-Case 'killed-tree' "$run -Port $($Port + 1)" { param($shell) @(Get-Descendants @(Get-CimInstance Win32_Process) $shell.Id | ForEach-Object ProcessId) + $shell.Id | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue } } | Out-Null
+
+  # 一時フォルダーができた直後、まだ何も起動していないところで止める
+  Write-Host '--- killed-early ---'
+  $shell = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$check`" -Part online -Port $($Port + 4) -Shots `"$work\shots`""
+  $null = $shell.Handle
+  $end = (Get-Date).AddSeconds(60)
+  while (-not [IO.Directory]::GetDirectories($env:TEMP, "blockarena-edge-$($shell.Id)-*") -and (Get-Date) -lt $end) { [Threading.Thread]::Sleep(2) }
+  Stop-Process -Id $shell.Id -Force
+  Assert-That '一時フォルダーができた' ((Get-Date) -lt $end)
+  Assert-That '一時フォルダーが残らない' (Wait-Until { (Get-Folders $shell.Id).Count -eq 0 } 30)
+  Assert-That '消す係も残らない' (Wait-Until { @(Get-Sweeper @(Get-CimInstance Win32_Process) $shell.Id).Count -eq 0 } 30)
 
   # 別の作業は、確認が残したものがないと確かめた後で始める
   $shell = Test-Case 'timeout' "$run -Port $($Port + 2) -Limit 15; `$LASTEXITCODE | Set-Content '$work\exit'; while (-not (Test-Path '$work\go1')) { Start-Sleep -Milliseconds 200 }; $(Get-OtherWork 'timeout')" { param($shell) }
