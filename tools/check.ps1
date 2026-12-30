@@ -2,34 +2,159 @@
 # 何も付けないと、独立した10組(basic / height / chase / map / move / sound / solo / online / room / relay)を同時に走らせる。-Part で1組だけにできる。
 # 使い方: powershell -ExecutionPolicy Bypass -File tools\check.ps1
 # オンラインの確認には、インターネットと PeerJS の公開サーバーが要る。
-param([ValidateSet('all', 'basic', 'height', 'chase', 'map', 'move', 'sound', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'))
+# 1組が -Limit 秒で終わらなければ、時間切れとして止める。
+# -Profiles は、このスクリプトが組のプロセスを起動するときだけ使う。
+param([ValidateSet('all', 'basic', 'height', 'chase', 'map', 'move', 'sound', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'), [int]$Limit = 300, [string]$Profiles)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $base = "http://localhost:$Port/"
+$Shots = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Shots).TrimEnd('\') # 組のプロセスに渡すので、絶対パスにする
 New-Item -ItemType Directory -Force $Shots | Out-Null
 
-if ($Part -eq 'all') {
-  $n = 0
-  $jobs = foreach ($name in 'basic', 'height', 'chase', 'map', 'move', 'sound', 'solo', 'online', 'room', 'relay') {
-    $n++
-    $log = Join-Path $Shots "$name.log"
-    $p = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Part $name -Port $($Port + $n) -Shots `"$Shots`""
-    $null = $p.Handle # 終了コードを読めるように持っておく
-    [pscustomobject]@{ name = $name; process = $p; log = $log }
+# ---- 組を起動して見守る側 ----
+# 組は1つずつ別のプロセスで動かし、それぞれを Windows のジョブに入れる。組が起動したサーバーと Edge も同じジョブに入り、ジョブを閉じるとまとめて止まる。
+# 見守る側が強制終了されて finally が動かなくても、OS がジョブを閉じる。見守る側はジョブに入らないので、呼び出したシェルとその後の作業は巻き込まない。
+# 画面なしの Edge も、見えないウィンドウを作る。使っている人のウィンドウの一覧に混ざらないように、組は別のデスクトップで動かす。
+if (-not $Profiles) {
+  if (-not ('CheckJob' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+public sealed class CheckJob : IDisposable {
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateJobObject(IntPtr security, string name);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int kind, ref Extended info, int size);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, uint access, IntPtr security);
+  [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateProcThreadAttribute(IntPtr list, uint flags, IntPtr attribute, IntPtr value, IntPtr size, IntPtr previous, IntPtr returned);
+  [DllImport("kernel32.dll")] static extern void DeleteProcThreadAttributeList(IntPtr list);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateProcess(string file, string command, IntPtr process, IntPtr thread, bool inherit, uint flags, IntPtr environment, string directory, ref Startup startup, out Created created);
+  [StructLayout(LayoutKind.Sequential)] struct Basic { public long ProcessTime, JobTime; public uint Flags; public UIntPtr MinSet, MaxSet; public uint ActiveProcesses; public UIntPtr Affinity; public uint Priority, Scheduling; }
+  [StructLayout(LayoutKind.Sequential)] struct Extended { public Basic Basic; public ulong Io1, Io2, Io3, Io4, Io5, Io6; public UIntPtr ProcessMemory, JobMemory, PeakProcess, PeakJob; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Startup { public int Size; public string Reserved, Desktop, Title; public int X, Y, Width, Height, Columns, Rows, Fill, Flags; public short Show, Reserved2; public IntPtr Reserved3, Input, Output, Error, Attributes; }
+  [StructLayout(LayoutKind.Sequential)] struct Created { public IntPtr Process, Thread; public int ProcessId, ThreadId; }
+
+  IntPtr job, desktop;
+  public CheckJob(string desktopName) {
+    desktop = CreateDesktop(desktopName, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero); // GENERIC_ALL。同じ名前があれば、それを開く
+    if (desktop == IntPtr.Zero) throw new Win32Exception();
+    job = CreateJobObject(IntPtr.Zero, null);
+    if (job == IntPtr.Zero) throw new Win32Exception();
+    Extended limit = new Extended();
+    limit.Basic.Flags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if (!SetInformationJobObject(job, 9, ref limit, Marshal.SizeOf(limit))) throw new Win32Exception(); // 9 = JobObjectExtendedLimitInformation
   }
+
+  // 作る瞬間からジョブに入れて起動する。起動してから入れると、その間に見守る側が消えたときに残る
+  public Process Start(string command, string desktopName, string outputPath, string errorPath) {
+    IntPtr size = IntPtr.Zero;
+    InitializeProcThreadAttributeList(IntPtr.Zero, 2, 0, ref size);
+    IntPtr list = Marshal.AllocHGlobal(size), values = Marshal.AllocHGlobal(IntPtr.Size * 3);
+    try {
+      using (FileStream output = Open(outputPath), error = Open(errorPath)) {
+        Startup startup = new Startup();
+        startup.Size = Marshal.SizeOf(startup);
+        startup.Desktop = desktopName;
+        startup.Flags = 0x100; // STARTF_USESTDHANDLES
+        startup.Output = output.SafeFileHandle.DangerousGetHandle();
+        startup.Error = error.SafeFileHandle.DangerousGetHandle();
+        startup.Attributes = list;
+        Marshal.WriteIntPtr(values, 0, job);
+        Marshal.WriteIntPtr(values, IntPtr.Size, startup.Output);
+        Marshal.WriteIntPtr(values, IntPtr.Size * 2, startup.Error);
+        if (!InitializeProcThreadAttributeList(list, 2, 0, ref size)) throw new Win32Exception();
+        try {
+          Set(list, 0x2000D, values, 1); // PROC_THREAD_ATTRIBUTE_JOB_LIST
+          Set(list, 0x20002, IntPtr.Add(values, IntPtr.Size), 2); // PROC_THREAD_ATTRIBUTE_HANDLE_LIST。受け継がせるのは記録のファイルだけ
+          Created created;
+          if (!CreateProcess(null, command, IntPtr.Zero, IntPtr.Zero, true, 0x08080000, IntPtr.Zero, null, ref startup, out created)) throw new Win32Exception(); // CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT
+          try {
+            Process process = Process.GetProcessById(created.ProcessId);
+            IntPtr keep = process.Handle; // 開いておくと、終わった後に終了コードを読める
+            return process;
+          } finally { CloseHandle(created.Thread); CloseHandle(created.Process); }
+        } finally { DeleteProcThreadAttributeList(list); }
+      }
+    } finally { Marshal.FreeHGlobal(list); Marshal.FreeHGlobal(values); }
+  }
+  static FileStream Open(string path) { return new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Inheritable); }
+  static void Set(IntPtr list, int attribute, IntPtr value, int count) {
+    if (!UpdateProcThreadAttribute(list, 0, (IntPtr)attribute, value, (IntPtr)(IntPtr.Size * count), IntPtr.Zero, IntPtr.Zero)) throw new Win32Exception();
+  }
+
+  public void Dispose() {
+    if (job != IntPtr.Zero) { CloseHandle(job); job = IntPtr.Zero; }
+    if (desktop != IntPtr.Zero) { CloseDesktop(desktop); desktop = IntPtr.Zero; }
+  }
+}
+'@
+  }
+
+  $names = if ($Part -eq 'all') { 'basic', 'height', 'chase', 'map', 'move', 'sound', 'solo', 'online', 'room', 'relay' } else { $Part }
+  $id = "$PID-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+  $profileRoot = Join-Path $env:TEMP "blockarena-edge-$id" # この回の Edge の一時フォルダーは、すべてこの中に作る
+  $jobs = @()
   $failed = @()
-  foreach ($job in $jobs) {
-    if (-not $job.process.WaitForExit(300000)) { $failed += "$($job.name)(時間切れ)" }
-    elseif ($job.process.ExitCode -ne 0) { $failed += $job.name }
-    Write-Host "===== $($job.name) ====="
-    Get-Content $job.log, "$($job.log).err" | ForEach-Object { Write-Host $_ }
+  $ready = New-Object Threading.EventWaitHandle $false, 'ManualReset', "blockarena-ready-$id"
+  $finished = New-Object Threading.EventWaitHandle $false, 'ManualReset', "blockarena-finished-$id"
+  try {
+    # 強制終了されると、一時フォルダーは自分では消せない。代わりに消す係を、一緒に止められないように自分の子ではない所(WMI)から起動する。
+    # 係は、見守る側が終わるか、終わりの合図を受けるまで待つ。いつ強制終了されても残らないように、フォルダーは係の準備ができてから作る。
+    # 係は合図を開くだけで、作らない。もうなければ、準備の間に見守る側が終わっていて、フォルダーもない
+    $quoted = $profileRoot.Replace("'", "''")
+    $sweeper = @"
+`$owner = Get-Process -Id $PID -ErrorAction SilentlyContinue | Where-Object { `$_.StartTime.Ticks -eq $((Get-Process -Id $PID).StartTime.Ticks) }
+`$finished = `$null; `$ready = `$null
+if (-not [Threading.EventWaitHandle]::TryOpenExisting('blockarena-finished-$id', [ref]`$finished)) { exit }
+if ([Threading.EventWaitHandle]::TryOpenExisting('blockarena-ready-$id', [ref]`$ready)) { [void]`$ready.Set() }
+while (`$owner -and -not `$owner.HasExited -and -not `$finished.WaitOne(500)) { }
+for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath '$quoted'); `$i++) { Remove-Item -LiteralPath '$quoted' -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }
+"@
+    $hidden = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+    $made = Invoke-CimMethod Win32_Process Create -Arguments @{ CommandLine = "powershell -NoProfile -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($sweeper)))"; ProcessStartupInformation = $hidden }
+    if ($made.ReturnValue) { throw "一時フォルダーを消す係を起動できません ($($made.ReturnValue))" }
+    for ($i = 0; -not $ready.WaitOne(200); $i++) { if ($i -ge 150) { throw '一時フォルダーを消す係の準備ができません' } }
+    New-Item -ItemType Directory $profileRoot | Out-Null
+
+    $n = 0
+    foreach ($name in $names) {
+      $partPort = if ($Part -eq 'all') { $n++; $Port + $n } else { $Port }
+      $log = Join-Path $Shots "$name.log"
+      $job = New-Object CheckJob "blockarena-$id"
+      $entry = [pscustomobject]@{ name = $name; process = $null; job = $job; log = $log }
+      $jobs += $entry
+      $entry.process = $job.Start("powershell -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Part $name -Port $partPort -Shots `"$Shots`" -Profiles `"$profileRoot`"", "blockarena-$id", $log, "$log.err")
+    }
+    $end = (Get-Date).AddSeconds($Limit)
+    foreach ($job in $jobs) {
+      while (-not $job.process.HasExited -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 } # WaitForExit で長く待つと、その間 Ctrl+C が効かない
+      if (-not $job.process.HasExited) { $failed += "$($job.name)(時間切れ)" }
+      elseif ($job.process.ExitCode -ne 0) { $failed += $job.name }
+      $job.job.Dispose() # 残っているサーバーと Edge を止める
+      Write-Host "===== $($job.name) ====="
+      Get-Content $job.log, "$($job.log).err" | ForEach-Object { Write-Host $_ }
+    }
+  } finally {
+    foreach ($job in $jobs) { $job.job.Dispose() }
+    # 止めた直後は Edge がファイルをつかんでいることがあるので、消えるまで少し待つ
+    for ($i = 0; $i -lt 50 -and (Test-Path -LiteralPath $profileRoot); $i++) {
+      Remove-Item -LiteralPath $profileRoot -Recurse -Force -ErrorAction SilentlyContinue
+      if (Test-Path -LiteralPath $profileRoot) { Start-Sleep -Milliseconds 200 }
+    }
+    $finished.Set() | Out-Null
+    $ready.Dispose(); $finished.Dispose()
   }
   if ($failed) { Write-Host "失敗した組: $($failed -join ', ')"; exit 1 }
-  Write-Host "10組すべて成功 / 画面の写し: $Shots"
+  if ($Part -eq 'all') { Write-Host "10組すべて成功 / 画面の写し: $Shots" }
   exit 0
 }
 
+# ---- 1組を確かめる側 ----
 $script:results = @()
 $script:problems = @()
 $script:dialogs = @()
@@ -44,13 +169,13 @@ function Assert-That([string]$name, $ok, [string]$detail = '') {
 function Start-Edge([int]$debugPort, [string]$label) {
   $exe = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1
-  $userData = Join-Path $env:TEMP "blockarena-edge-$label-$PID"
+  $userData = Join-Path $Profiles "$Part-$label"
   # 拡張機能と同期を止める。止めないと、このPCの Edge の拡張機能が後から入り、その案内のタブが前面に開いて、ゲームの代わりに Ctrl+W などを受けてしまう
-  $process = Start-Process $exe -PassThru -ArgumentList "--headless=new --disable-extensions --disable-sync --remote-debugging-port=$debugPort --user-data-dir=`"$userData`" --no-first-run --mute-audio --window-size=1280,720 about:blank"
+  Start-Process $exe -ArgumentList "--headless=new --disable-extensions --disable-sync --remote-debugging-port=$debugPort --user-data-dir=`"$userData`" --no-first-run --mute-audio --window-size=1280,720 about:blank"
   for ($i = 0; $i -lt 50; $i++) {
     try { Invoke-RestMethod "http://127.0.0.1:$debugPort/json/version" | Out-Null; break } catch { Start-Sleep -Milliseconds 200 }
   }
-  [pscustomobject]@{ process = $process; port = $debugPort; userData = $userData }
+  [pscustomobject]@{ port = $debugPort }
 }
 
 function New-Page($edge, [string]$label) {
@@ -243,10 +368,10 @@ function Wait-Unguarded($page, [int]$id) {
   if (-not (Wait-Js $page "(() => { const p = window.__debug.state().latest.players.find((p) => p.id === $id); return p.alive && p.guard === 0; })()" 10)) { throw "無敵が終わりません ($($page.label))" }
 }
 
-$server = $null; $signal = $null; $edgeA = $null; $edgeB = $null
+# ここで起動したサーバーと Edge は、見守る側がジョブごと止める
 try {
-  $server = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\serve.ps1`" -Port $Port"
-  if ($Part -in 'online', 'room', 'relay') { $signal = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\signal.ps1`" -Port $($Port + 500)" }
+  Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\serve.ps1`" -Port $Port"
+  if ($Part -in 'online', 'room', 'relay') { Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\signal.ps1`" -Port $($Port + 500)" }
   for ($i = 0; $i -lt 50; $i++) { try { Invoke-WebRequest $base -UseBasicParsing | Out-Null; break } catch { Start-Sleep -Milliseconds 200 } }
   $edgeA = Start-Edge ($Port + 1000) 'a'
   $a = New-Page $edgeA 'A'
@@ -2457,14 +2582,6 @@ try {
 }
 catch { Assert-That '最後まで実行できる' $false "$_ $($_.Exception.GetBaseException().Message) ($($_.InvocationInfo.ScriptLineNumber) 行目)" }
 finally {
-  foreach ($edge in $edgeA, $edgeB) {
-    if ($edge) {
-      Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like "*$($edge.userData)*" } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    }
-  }
-  if ($signal) { Stop-Process -Id $signal.Id -Force -ErrorAction SilentlyContinue }
-  if ($server) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
   Write-Host '--- コンソールのエラーと警告 ---'
   if ($script:problems.Count) { $script:problems | ForEach-Object { Write-Host $_ } } else { Write-Host 'なし' }
   $ng = @($script:results | Where-Object { -not $_.ok }).Count

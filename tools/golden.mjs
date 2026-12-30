@@ -21,13 +21,14 @@ import { HurtFrom } from '../js/view/hurtfrom.js';
 import { becameReady, blinkAbility, scanAbility } from '../js/view/ability.js';
 
 /**
- * 弾1発の威力。スコープの一発の値と、距離による減り方(0m から滑らかに減る)は Godot 版だけの決まりで、godot/core/rules.gd と合わせる。
+ * 弾1発の威力。スコープの一発の値と、距離による減り方(通常の射撃は 0m から滑らかに減り、スコープの一発は減らない)は Godot 版だけの決まりで、godot/core/rules.gd と合わせる。
  * js/ は変えず、記録を作る間だけ射撃の威力を差し替える。ほかの動きは、今までどおり JS 版と突き合わせられる。
  */
 const SCOPED_BODY_DAMAGE = 5, SCOPED_HEAD_DAMAGE = 10;
 const { falloffStart: _start, ...GODOT_RULES } = RULES; // Godot 版に、減り始める距離の数値はない
 function godotDamage(head, distance, scoped) {
-  const full = scoped ? (head ? SCOPED_HEAD_DAMAGE : SCOPED_BODY_DAMAGE) : (head ? RULES.headDamage : RULES.bodyDamage);
+  if (scoped) return head ? SCOPED_HEAD_DAMAGE : SCOPED_BODY_DAMAGE;
+  const full = head ? RULES.headDamage : RULES.bodyDamage;
   const k = Math.max(0, Math.min(1, distance / RULES.falloffEnd));
   return Math.round(full * (1 - k * k * (3 - 2 * k) * (1 - RULES.falloffMin)));
 }
@@ -534,7 +535,7 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
   ears.end();
   return { seed, bots, perch, steps, events, samples, sounds: ears.heard, frames: seconds * 60, cloneScored };
 }
-const matches = [match(1, 3, 60), match(52, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(20, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
+const matches = [match(1, 3, 60), match(56, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(20, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
 { // 記録が中身のあるものか。倒す・頭に当てる・サーチ・高い所が一度も出ないなら、突き合わせても意味がない
   const all = matches.flatMap((m) => m.events), count = (f) => all.filter(f).length;
   // 高さごとの、姿の記録の数。屋上は、立ったままの人(先頭)と、そこまで上がったボットを分けて数える

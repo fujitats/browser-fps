@@ -106,7 +106,7 @@ func _names(seat: Seat) -> Array:
 func _face(who: Seat, x: float) -> void:
 	who.play.body = PlayerBody.at(x, 0.0, -18.0)
 	who.play.yaw = -PI / 2.0 if x < 0.0 else PI / 2.0
-	who.play.pitch = atan2(-0.7, 10.0)
+	who.play.pitch = atan2(-0.7, absf(x) * 2.0)
 
 
 func test_部屋に入ると_お互いが見える() -> void:
@@ -165,6 +165,20 @@ func test_撃つ_倒す_復活するが_両方の画面で同じ() -> void:
 		victim.play.click()
 		_run(seats, 5)
 		assert_false(victim.play.guarded, "クリックで無敵が終わる")
+
+
+func test_スコープの一発は_40m先でも威力が減らず_両方の画面で同じ() -> void:
+	var seats: Array[Seat] = _pair()
+	for attack: Array in [[seats[1], seats[0]], [seats[0], seats[1]]]:
+		_face(attack[0], -20.0)
+		_face(attack[1], 20.0)
+		_run(seats, 30)
+		_scoped_shot(seats, attack[0])
+		var victim: int = attack[1].session.my_id
+		for seat: Seat in seats:
+			var hit: GameEvent = seat.kinds(GameEvent.Kind.HIT)[-1]
+			assert_eq([hit.target, hit.head, hit.amount], [victim, false, 60], "胴に、12発 × 5")
+			assert_eq(seat.play.buffer.latest().find(victim).hp, Rules.MAX_HP - 60)
 
 
 func _scoped_shot(seats: Array[Seat], shooter: Seat) -> void:
