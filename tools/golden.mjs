@@ -81,6 +81,7 @@ class GodotWorld extends World {
     else ((this.credit ?? this.players).get(shooter.owner) ?? shooter).kills += 1; // 分身が倒した分は、持ち主の得点になる
     if (!victim.owner) this.fallen.set(victim.id, { x: victim.x, y: victim.y, z: victim.z, yaw: victim.yaw });
     if (victim.owner) victim.respawnAt = Infinity; // 分身は復活しない
+    this.resetScan(shooter); // 倒した本人だけ。分身が倒しても、持ち主の待ち時間はそのまま
   }
   /** 分身と持ち主は、互いを狙わない。相手だけが見える世界で考えさせる。 */
   update(dt) {
@@ -113,10 +114,13 @@ class GodotWorld extends World {
     this.history.push({ time: this.time, positions: new Map([...this.players.values()].map((p) => [p.id, { x: p.x, y: p.y, z: p.z, crouch: p.crouch, life: p.life }])) });
     while (this.history.length && this.history[0].time < this.time - 1) this.history.shift();
   }
-  /** 復活でサーチの待ち時間が消え、本人に残り0秒を知らせる。これも Godot 版だけの決まり。 */
   spawn(player) {
     super.spawn(player);
-    if (player.scanReadyAt === 0) return; // 前の命で使っていない。期限が過ぎていても、使っていれば知らせる
+    this.resetScan(player);
+  }
+  /** 復活したときと、自分で相手を倒したときは、サーチの待ち時間が消え、本人に残り0秒を知らせる。これも Godot 版だけの決まり。 */
+  resetScan(player) {
+    if (player.scanReadyAt === 0) return; // 前に消してから使っていない。期限が過ぎていても、使っていれば知らせる
     player.scanReadyAt = 0;
     this.events.push({ type: 'scan', only: player.id, wait: 0, marks: null });
   }

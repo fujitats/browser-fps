@@ -153,14 +153,16 @@ func _spawn(player: Fighter) -> void:
 	if player.bot: # 倒される前にたどっていた道は捨てる
 		player.brain = BotBrain.new()
 	player.weapon.refill()
-	_reset_scan(player)
+	_reset_skills(player)
 
 
-## 復活したら、サーチをすぐ使えるようにする。画面の待ち時間も消えるよう、本人に残り0秒を知らせる。
+## 復活した人と、自分で相手を倒した人の能力を、すべてすぐ使えるようにする。画面の待ち時間も消えるよう、サーチは本人に残り0秒を知らせる。
 ## 本人の待ち時間は返事が届いてから始まり、ここより後に終わる。期限が過ぎていても、使っていれば知らせる。
-## ブリンクとスライディングの待ち時間は本人の画面の体が持ち、復活で体ごと作り直すので、ここでは扱わない。
-func _reset_scan(player: Fighter) -> void:
-	if player.scan_ready_at == 0.0: # 前の命で使っていない
+## 人のブリンクとスライディングの待ち時間は本人の画面の体が持つので、本人の側(Play)が、復活と撃破の知らせを受けて消す。
+func _reset_skills(player: Fighter) -> void:
+	if player.bot:
+		player.brain.reset_waits()
+	if player.scan_ready_at == 0.0: # 前に消してから使っていない
 		return
 	player.scan_ready_at = 0.0
 	var ready: GameEvent = GameEvent.new(GameEvent.Kind.SCAN)
@@ -359,6 +361,7 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int) -> void
 	kill.target_name = victim.name
 	kill.target_clone = victim.owner != 0
 	_events.append(kill)
+	_reset_skills(shooter) # 分身が倒したときは分身だけ。持ち主の待ち時間はそのまま
 
 
 func update(dt: float) -> void:
