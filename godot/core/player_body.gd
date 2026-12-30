@@ -30,6 +30,12 @@ static func at(p_x: float, p_y: float, p_z: float) -> PlayerBody:
 	return body
 
 
+## ブリンクとスライディングを、すぐ使えるようにする。
+func reset_waits() -> void:
+	blink_wait = 0.0
+	slide_wait = 0.0
+
+
 func step(input: MoveInput, dt: float) -> void:
 	var forward: float = input.forward
 	var side: float = input.side
