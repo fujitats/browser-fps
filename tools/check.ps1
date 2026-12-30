@@ -2,66 +2,99 @@
 # 何も付けないと、独立した10組(basic / height / chase / map / move / sound / solo / online / room / relay)を同時に走らせる。-Part で1組だけにできる。
 # 使い方: powershell -ExecutionPolicy Bypass -File tools\check.ps1
 # オンラインの確認には、インターネットと PeerJS の公開サーバーが要る。
-param([ValidateSet('all', 'basic', 'height', 'chase', 'map', 'move', 'sound', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'))
+# 1組が -Limit 秒で終わらなければ、時間切れとして止める。
+# -Gate と -Profiles は、このスクリプトが組のプロセスを起動するときだけ使う。
+param([ValidateSet('all', 'basic', 'height', 'chase', 'map', 'move', 'sound', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'), [int]$Limit = 300, [string]$Gate, [string]$Profiles)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $base = "http://localhost:$Port/"
+$Shots = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Shots).TrimEnd('\') # 組のプロセスに渡すので、絶対パスにする
 New-Item -ItemType Directory -Force $Shots | Out-Null
 
-# このスクリプトが起動したもの(各組・サーバー・Edge とその子)を、どう終わっても残さない。
-# 時間切れや中断で強制終了されると finally は動かない。自分を Windows のジョブに入れておけば、自分が消えたときに OS が残りをまとめて止める。
-Add-Type -TypeDefinition @'
+# ---- 組を起動して見守る側 ----
+# 組は1つずつ別のプロセスで動かし、それぞれを Windows のジョブに入れる。組が起動したサーバーと Edge も同じジョブに入り、ジョブを閉じるとまとめて止まる。
+# 見守る側が強制終了されて finally が動かなくても、OS がジョブを閉じる。見守る側はジョブに入らないので、呼び出したシェルとその後の作業は巻き込まない。
+if (-not $Gate) {
+  if (-not ('CheckJob' -as [type])) {
+    Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
-public static class KillOnExitJob {
+public sealed class CheckJob : IDisposable {
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateJobObject(IntPtr security, string name);
-  [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int kind, IntPtr info, int size);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int kind, ref Extended info, int size);
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
   [StructLayout(LayoutKind.Sequential)] struct Basic { public long ProcessTime, JobTime; public uint Flags; public UIntPtr MinSet, MaxSet; public uint ActiveProcesses; public UIntPtr Affinity; public uint Priority, Scheduling; }
   [StructLayout(LayoutKind.Sequential)] struct Extended { public Basic Basic; public ulong Io1, Io2, Io3, Io4, Io5, Io6; public UIntPtr ProcessMemory, JobMemory, PeakProcess, PeakJob; }
-  public static void Enter() {
-    IntPtr job = CreateJobObject(IntPtr.Zero, null); // 閉じずに持ち続ける。プロセスが終わると OS が閉じ、中のものが止まる
+  IntPtr job;
+  public CheckJob() {
+    job = CreateJobObject(IntPtr.Zero, null);
     if (job == IntPtr.Zero) throw new Win32Exception();
     Extended limit = new Extended();
     limit.Basic.Flags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-    int size = Marshal.SizeOf(limit);
-    IntPtr info = Marshal.AllocHGlobal(size);
-    try {
-      Marshal.StructureToPtr(limit, info, false);
-      if (!SetInformationJobObject(job, 9, info, size)) throw new Win32Exception(); // 9 = JobObjectExtendedLimitInformation
-    } finally { Marshal.FreeHGlobal(info); }
-    if (!AssignProcessToJobObject(job, Process.GetCurrentProcess().Handle)) throw new Win32Exception();
+    if (!SetInformationJobObject(job, 9, ref limit, Marshal.SizeOf(limit))) throw new Win32Exception(); // 9 = JobObjectExtendedLimitInformation
   }
+  public void Add(IntPtr process) { if (!AssignProcessToJobObject(job, process)) throw new Win32Exception(); }
+  public void Dispose() { if (job != IntPtr.Zero) { CloseHandle(job); job = IntPtr.Zero; } }
 }
 '@
-[KillOnExitJob]::Enter()
-
-if ($Part -eq 'all') {
-  $n = 0
-  $jobs = foreach ($name in 'basic', 'height', 'chase', 'map', 'move', 'sound', 'solo', 'online', 'room', 'relay') {
-    $n++
-    $log = Join-Path $Shots "$name.log"
-    $p = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Part $name -Port $($Port + $n) -Shots `"$Shots`""
-    $null = $p.Handle # 終了コードを読めるように持っておく
-    [pscustomobject]@{ name = $name; process = $p; log = $log }
   }
+
+  $names = if ($Part -eq 'all') { 'basic', 'height', 'chase', 'map', 'move', 'sound', 'solo', 'online', 'room', 'relay' } else { $Part }
+  $id = "$PID-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+  $profileRoot = Join-Path $env:TEMP "blockarena-edge-$id" # この回の Edge の一時フォルダーは、すべてこの中に作る
+  $started = New-Object Threading.EventWaitHandle $false, 'ManualReset', "blockarena-check-$id"
+  $jobs = @()
   $failed = @()
-  foreach ($job in $jobs) {
-    if (-not $job.process.WaitForExit(300000)) {
-      $failed += "$($job.name)(時間切れ)"
-      Stop-Process -Id $job.process.Id -Force -ErrorAction SilentlyContinue # その組のサーバーと Edge も、組のジョブごと止まる
+  New-Item -ItemType Directory $profileRoot | Out-Null
+  try {
+    # 強制終了されると、一時フォルダーは自分では消せない。代わりに消す係を、一緒に止められないように自分の子ではない所(WMI)から起動する。フォルダーがなくなれば係も終わる
+    $quoted = $profileRoot.Replace("'", "''")
+    $sweeper = "while ((Test-Path -LiteralPath '$quoted') -and (Get-Process -Id $PID -ErrorAction SilentlyContinue)) { Start-Sleep 1 }; for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath '$quoted'); `$i++) { Remove-Item -LiteralPath '$quoted' -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }"
+    $hidden = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+    $made = Invoke-CimMethod Win32_Process Create -Arguments @{ CommandLine = "powershell -NoProfile -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($sweeper)))"; ProcessStartupInformation = $hidden }
+    if ($made.ReturnValue) { throw "一時フォルダーを消す係を起動できません ($($made.ReturnValue))" }
+
+    $n = 0
+    foreach ($name in $names) {
+      $partPort = if ($Part -eq 'all') { $n++; $Port + $n } else { $Port }
+      $log = Join-Path $Shots "$name.log"
+      $job = New-Object CheckJob
+      $entry = [pscustomobject]@{ name = $name; process = $null; job = $job; log = $log }
+      $jobs += $entry
+      $entry.process = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Part $name -Port $partPort -Shots `"$Shots`" -Gate blockarena-check-$id -Profiles `"$profileRoot`""
+      $job.Add($entry.process.Handle) # Handle を読んでおくと、終わった後に終了コードも読める
     }
-    elseif ($job.process.ExitCode -ne 0) { $failed += $job.name }
-    Write-Host "===== $($job.name) ====="
-    Get-Content $job.log, "$($job.log).err" | ForEach-Object { Write-Host $_ }
+    $started.Set() | Out-Null # 全員がジョブに入ってから、中身を始めさせる
+    $end = (Get-Date).AddSeconds($Limit)
+    foreach ($job in $jobs) {
+      while (-not $job.process.HasExited -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 } # WaitForExit で長く待つと、その間 Ctrl+C が効かない
+      if (-not $job.process.HasExited) { $failed += "$($job.name)(時間切れ)" }
+      elseif ($job.process.ExitCode -ne 0) { $failed += $job.name }
+      $job.job.Dispose() # 残っているサーバーと Edge を止める
+      Write-Host "===== $($job.name) ====="
+      Get-Content $job.log, "$($job.log).err" | ForEach-Object { Write-Host $_ }
+    }
+  } finally {
+    foreach ($job in $jobs) { $job.job.Dispose() }
+    $started.Dispose()
+    # 止めた直後は Edge がファイルをつかんでいることがあるので、消えるまで少し待つ
+    for ($i = 0; $i -lt 50 -and (Test-Path -LiteralPath $profileRoot); $i++) {
+      Remove-Item -LiteralPath $profileRoot -Recurse -Force -ErrorAction SilentlyContinue
+      if (Test-Path -LiteralPath $profileRoot) { Start-Sleep -Milliseconds 200 }
+    }
   }
   if ($failed) { Write-Host "失敗した組: $($failed -join ', ')"; exit 1 }
-  Write-Host "10組すべて成功 / 画面の写し: $Shots"
+  if ($Part -eq 'all') { Write-Host "10組すべて成功 / 画面の写し: $Shots" }
   exit 0
 }
+
+# ---- 1組を確かめる側 ----
+# 見守る側がこのプロセスをジョブに入れるまで、何も起動しない。その前に見守る側が消えたら、待ちきれずに終わる
+$signalStart = New-Object Threading.EventWaitHandle $false, 'ManualReset', $Gate
+if (-not $signalStart.WaitOne(30000)) { throw '開始の合図がありません' }
 
 $script:results = @()
 $script:problems = @()
@@ -77,13 +110,13 @@ function Assert-That([string]$name, $ok, [string]$detail = '') {
 function Start-Edge([int]$debugPort, [string]$label) {
   $exe = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1
-  $userData = Join-Path $env:TEMP "blockarena-edge-$label-$PID"
+  $userData = Join-Path $Profiles "$Part-$label"
   # 拡張機能と同期を止める。止めないと、このPCの Edge の拡張機能が後から入り、その案内のタブが前面に開いて、ゲームの代わりに Ctrl+W などを受けてしまう
-  $process = Start-Process $exe -PassThru -ArgumentList "--headless=new --disable-extensions --disable-sync --remote-debugging-port=$debugPort --user-data-dir=`"$userData`" --no-first-run --mute-audio --window-size=1280,720 about:blank"
+  Start-Process $exe -ArgumentList "--headless=new --disable-extensions --disable-sync --remote-debugging-port=$debugPort --user-data-dir=`"$userData`" --no-first-run --mute-audio --window-size=1280,720 about:blank"
   for ($i = 0; $i -lt 50; $i++) {
     try { Invoke-RestMethod "http://127.0.0.1:$debugPort/json/version" | Out-Null; break } catch { Start-Sleep -Milliseconds 200 }
   }
-  [pscustomobject]@{ process = $process; port = $debugPort; userData = $userData }
+  [pscustomobject]@{ port = $debugPort }
 }
 
 function New-Page($edge, [string]$label) {
@@ -276,10 +309,10 @@ function Wait-Unguarded($page, [int]$id) {
   if (-not (Wait-Js $page "(() => { const p = window.__debug.state().latest.players.find((p) => p.id === $id); return p.alive && p.guard === 0; })()" 10)) { throw "無敵が終わりません ($($page.label))" }
 }
 
-$server = $null; $signal = $null; $edgeA = $null; $edgeB = $null
+# ここで起動したサーバーと Edge は、見守る側がジョブごと止める
 try {
-  $server = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\serve.ps1`" -Port $Port"
-  if ($Part -in 'online', 'room', 'relay') { $signal = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\signal.ps1`" -Port $($Port + 500)" }
+  Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\serve.ps1`" -Port $Port"
+  if ($Part -in 'online', 'room', 'relay') { Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\signal.ps1`" -Port $($Port + 500)" }
   for ($i = 0; $i -lt 50; $i++) { try { Invoke-WebRequest $base -UseBasicParsing | Out-Null; break } catch { Start-Sleep -Milliseconds 200 } }
   $edgeA = Start-Edge ($Port + 1000) 'a'
   $a = New-Page $edgeA 'A'
@@ -2490,14 +2523,6 @@ try {
 }
 catch { Assert-That '最後まで実行できる' $false "$_ $($_.Exception.GetBaseException().Message) ($($_.InvocationInfo.ScriptLineNumber) 行目)" }
 finally {
-  foreach ($edge in $edgeA, $edgeB) {
-    if ($edge) {
-      Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like "*$($edge.userData)*" } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    }
-  }
-  if ($signal) { Stop-Process -Id $signal.Id -Force -ErrorAction SilentlyContinue }
-  if ($server) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
   Write-Host '--- コンソールのエラーと警告 ---'
   if ($script:problems.Count) { $script:problems | ForEach-Object { Write-Host $_ } } else { Write-Host 'なし' }
   $ng = @($script:results | Where-Object { -not $_.ok }).Count

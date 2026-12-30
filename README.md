@@ -105,6 +105,8 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 
 相手を見つける接続サーバーは、付属の `tools\signal.ps1` をこのPCの中で使います。PeerJS の公開サーバーには回数の制限があり、確認を繰り返すと断られるためです。公開サーバーへは、`relay` の組で1回だけつなぎます。
 
+失敗しても途中で止めても、起動した Edge とサーバー、一時フォルダーは残りません。`tools\check.ps1` の起動や後始末を変えたら、`tools\check-cleanup.ps1`(約1分)で確かめてください。GitHub Actions でも流れます。
+
 ## Godot 版
 
 `godot/` が Godot のプロジェクトです。**Godot 4.7.2**(C# なしの通常版)を使います。Web へ書き出せるよう、C# は使いません。

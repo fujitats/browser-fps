@@ -29,6 +29,14 @@ jobs:
         run: node tools/golden.mjs
       - run: bash tools/ci/test-godot.sh "$HOME/godot/godot"
 
+  cleanup:
+    name: 自動確認がプロセスと一時フォルダーを残さないか
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-cleanup.ps1
+
   build:
     name: 公開するものを作る
     runs-on: ubuntu-24.04
