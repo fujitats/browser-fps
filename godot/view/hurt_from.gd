@@ -90,7 +90,7 @@ func update(eye: PackedFloat64Array, yaw: float, dt: float) -> void:
 	queue_redraw()
 
 
-## 表示の端までの長さ(画面の長さ)。照準の外、上の知らせ2行の下に収める。
+## 表示の端までの長さ(画面の長さ)。照準の外、上の知らせの下に収める。
 static func reach(screen_height: float) -> float:
 	return maxf(0.0, minf(screen_height * 0.17, screen_height * 0.23 - 2.0 * Hud.alert_row(screen_height) - 2.0))
 

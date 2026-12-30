@@ -20,8 +20,6 @@ var _hit: Label = make_text(24)
 var _hit_left: float = 0.0
 var _seen: Label = make_text(18, 0xff8a6b)
 var _seen_left: float = 0.0
-var _found: Label = make_text(18, READY_COLOR)
-var _found_left: float = 0.0
 var _abilities: HBoxContainer = HBoxContainer.new()
 var _scan: AbilityIcon = AbilityIcon.new(AbilityIcon.Kind.SCAN)
 var _blink: AbilityIcon = AbilityIcon.new(AbilityIcon.Kind.BLINK)
@@ -56,9 +54,8 @@ func _init() -> void:
 	# 場所は画面に対する割合(左, 上, 右, 下)と、そこからのずれ(同じ順)で決める
 	_place(_hit, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-100, -24, 100, 40))
 	_place(_seen, Vector4(0, ALERT_TOP, 1, ALERT_TOP), Vector4.ZERO)
-	_place(_found, Vector4(0, ALERT_TOP, 1, ALERT_TOP), Vector4.ZERO)
 	_place(_scope_text, Vector4(0, SCOPE_TEXT_TOP, 1, SCOPE_TEXT_TOP), Vector4.ZERO)
-	_place(_guard, Vector4(0, 0.5, 1, 0.5), Vector4(0, 22, 0, 44)) # 照準の少し下。上は、低い窓でサーチの知らせに重なる
+	_place(_guard, Vector4(0, 0.5, 1, 0.5), Vector4(0, 22, 0, 44)) # 照準の少し下。上は、低い窓で、位置を見られた知らせに重なる
 	_place(_dead, Vector4(0, 0.4, 1, 0.4), Vector4(0, 0, 0, 40))
 	# 能力のアイコンは弾数の左に並べる
 	_place(_abilities, Vector4(1, 1, 1, 1), Vector4(-136, -28, -136, -28))
@@ -130,7 +127,7 @@ static func _bar_style(color: Color) -> StyleBoxFlat:
 	return style
 
 
-## 知らせ1行の高さ。2行が、下の hurt_from の弧に重ならない高さにする。
+## 知らせの行の高さ。下の hurt_from の弧との間に、もう1行ぶん空ける。
 static func alert_row(screen_height: float) -> float:
 	return minf(24.0, screen_height * 0.05)
 
@@ -138,11 +135,9 @@ static func alert_row(screen_height: float) -> float:
 ## 低い画面でも、スコープの文字と撃破の行、知らせと撃たれた向き、得点表・倒された表示と能力のアイコンが重ならないようにする。
 func _fit_height() -> void:
 	var row: float = alert_row(size.y)
-	for i: int in 2:
-		var line: Label = [_seen, _found][i]
-		line.add_theme_font_size_override("font_size", _scaled(18, 0.0375))
-		line.offset_top = row * i + (row - line.get_minimum_size().y) / 2.0 # 行の真ん中に置く
-		line.offset_bottom = line.offset_top
+	_seen.add_theme_font_size_override("font_size", _scaled(18, 0.0375))
+	_seen.offset_top = (row - _seen.get_minimum_size().y) / 2.0 # 行の真ん中に置く
+	_seen.offset_bottom = _seen.offset_top
 	_fit_scores()
 	_scope_text.add_theme_font_size_override("font_size", _scaled(16, SCOPE_TEXT_SIZE))
 	_dead.add_theme_font_size_override("font_size", _scaled(26, 0.06))
@@ -178,7 +173,6 @@ func _kill_size() -> int:
 func reset() -> void:
 	_hit_left = 0.0
 	_seen_left = 0.0
-	_found_left = 0.0
 	aim.hurt = 0.0
 	hurt_from.clear()
 	_scan.reset()
@@ -200,15 +194,10 @@ func flash_hurt() -> void:
 	aim.hurt = 1.0
 
 
-## 見られた警告と自分の結果は別の行なので、同時に届いても両方読める。
+## 位置を見られた警告。自分のサーチの結果は影だけで見せ、文字は出さない。
 func alert_seen() -> void:
 	_seen_left = ALERT_SECONDS
 	_seen.text = "位置を見られました"
-
-
-func alert_found(text: String) -> void:
-	_found_left = ALERT_SECONDS
-	_found.text = text
 
 
 ## code が空なら、1人遊びなので出さない。
@@ -249,8 +238,6 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	_hit.modulate.a = _hit_left
 	_seen_left = maxf(0.0, _seen_left - dt)
 	_seen.visible = _seen_left > 0.0
-	_found_left = maxf(0.0, _found_left - dt)
-	_found.visible = _found_left > 0.0
 	_feed.text = "\n".join(play.kill_log.texts())
 	var scan_left: float = play.scan_left if not play.shown_marks().is_empty() else 0.0 # 影がなければ効果中にしない
 	_scan.show_state(Ability.scan(play.alive, play.scan_wait, scan_left), dt)
