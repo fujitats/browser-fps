@@ -1,12 +1,15 @@
 class_name ArenaView
 extends Node3D
-## 試合の3D表示。マップ・ほかの人・弾の線・サーチの影・自分の銃を描く。
+## 試合の3D表示。マップ・ほかの人・弾の線・サーチの影・自分の分身の影・自分の銃を描く。
 
 ## 設定した視野に対する、画面の端の広がりの倍率。上下の視野が75度のとき、スコープは25度、ブリンクは87度になる。横の角度にも同じ倍率で効く
 const SCOPE_SPREAD: float = tan(deg_to_rad(25.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
 const BLINK_SPREAD: float = tan(deg_to_rad(87.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
 const SKY: int = 0x8fb6d8
 const MARK_COLOR: int = 0xff4d2e
+const OWN_CLONE_COLOR: int = 0x2eff5b
+## 影の塗りの濃さ。輪郭は透けさせない
+const GHOST_FILL: float = 0.3
 
 
 class Tracer extends RefCounted:
@@ -25,8 +28,12 @@ var _avatars: Dictionary[int, Avatar] = {}
 var _tracers: Array[Tracer] = []
 var _marks: Array[GameEvent.Mark] = []
 var _ghosts: Node3D = Node3D.new()
-var _ghost_fill: StandardMaterial3D = _ghost_material()
-var _ghost_edge: StandardMaterial3D = _ghost_material()
+var _ghost_fill: StandardMaterial3D = Ghost.material(MARK_COLOR)
+var _ghost_edge: StandardMaterial3D = Ghost.material(MARK_COLOR)
+## 自分の分身の影。分身の番号ごと
+var _own_clones: Dictionary[int, Ghost] = {}
+var _own_fill: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
+var _own_edge: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
 var _kick: float = 0.0
 ## 体を進めた前と後の目の位置。体は1秒に60回しか進まないので、描くときはこの間をなめらかにつなぐ
 var _eye_from: Vector3 = Vector3.ZERO
@@ -53,6 +60,10 @@ func _ready() -> void:
 	add_child(_camera)
 	_build_gun()
 	add_child(_ghosts)
+	_own_fill.albedo_color.a = GHOST_FILL
+	_own_edge.albedo_color.a = 1.0
+	for material: StandardMaterial3D in [_own_fill, _own_edge]:
+		material.render_priority = 1 # サーチの影と重なったら、緑を上に描く
 
 
 func _build_light() -> void:
@@ -136,15 +147,29 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool 
 		var nearest: Vector3 = Vector3(p.x, clampf(_camera.position.y, p.y, p.y + Body.top_of(p.crouch)), p.z)
 		if fallen and p.owner == my_id and nearest.distance_to(_camera.position) < Clone.HIDE_WITHIN:
 			_avatars[p.id].visible = false
+		if p.owner == my_id:
+			_show_own_clone(p, _avatars[p.id].visible)
 	for id: int in gone:
 		_avatars[id].queue_free()
 		_avatars.erase(id)
+		if _own_clones.has(id):
+			_own_clones[id].queue_free()
+			_own_clones.erase(id)
 
 
-## サーチで見つけた位置の影。当たり判定と同じ大きさの箱と輪郭を、壁にも霧にも隠れないように描く。
+## 自分の分身は、サーチと同じ作りの緑の影をいつも重ね、壁越しにも見せる。出すのは持ち主の画面だけで、ほかの人には分身だと分からない。
+func _show_own_clone(p: Snapshot.PlayerView, shown: bool) -> void:
+	if not _own_clones.has(p.id):
+		_own_clones[p.id] = Ghost.new(_own_fill, _own_edge)
+		add_child(_own_clones[p.id])
+	_own_clones[p.id].visible = shown
+	_own_clones[p.id].place(Vector3(p.x, p.y, p.z), p.crouch)
+
+
+## サーチで見つけた位置の影。
 ## opacity は 1 = はっきり 〜 0 = 消える。
 func show_marks(marks: Array[GameEvent.Mark], opacity: float) -> void:
-	_ghost_fill.albedo_color.a = 0.3 * opacity
+	_ghost_fill.albedo_color.a = GHOST_FILL * opacity
 	_ghost_edge.albedo_color.a = opacity
 	if marks == _marks:
 		return
@@ -152,23 +177,9 @@ func show_marks(marks: Array[GameEvent.Mark], opacity: float) -> void:
 	for ghost: Node in _ghosts.get_children():
 		ghost.queue_free()
 	for m: GameEvent.Mark in marks:
-		var neck: float = Body.neck_of(m.crouch)
-		_add_ghost(m, Rules.RADIUS, 0.0, neck)
-		_add_ghost(m, Rules.HEAD_RADIUS, neck, Body.top_of(m.crouch) + 0.1)
-
-
-func _add_ghost(m: GameEvent.Mark, r: float, bottom: float, top: float) -> void:
-	var low: Vector3 = Vector3(m.x - r, m.y + bottom, m.z - r)
-	var high: Vector3 = Vector3(m.x + r, m.y + top, m.z + r)
-	_ghosts.add_child(Shapes.box(high - low, _ghost_fill, (low + high) / 2.0))
-	_ghosts.add_child(Shapes.lines(Shapes.box_edges(low, high), _ghost_edge))
-
-
-static func _ghost_material() -> StandardMaterial3D:
-	var material: StandardMaterial3D = Shapes.flat(MARK_COLOR, 0.99)
-	material.no_depth_test = true
-	material.disable_fog = true
-	return material
+		var ghost: Ghost = Ghost.new(_ghost_fill, _ghost_edge)
+		ghost.place(Vector3(m.x, m.y, m.z), m.crouch)
+		_ghosts.add_child(ghost)
 
 
 func kick(heavy: bool) -> void:
