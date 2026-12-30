@@ -5,6 +5,8 @@ extends RefCounted
 const COLORS: Array[int] = [0xe2574c, 0x4c8fe2, 0x58c46b, 0xe2b44c, 0xb06ce0, 0x4cd0d0, 0xe27ab0, 0x9aa7bd]
 const HISTORY_SECONDS: float = 1.0
 const MAX_REWIND: float = 0.4
+## リロードの終わりがこの秒数以内なら、終わったことにして撃てる。人の射撃の知らせが、通信の揺らぎで早く届いた分
+const RELOAD_GRACE: float = 0.25
 
 
 class PastFrame extends RefCounted:
@@ -15,6 +17,11 @@ class PastFrame extends RefCounted:
 var random: RandomSource
 var players: Dictionary[int, Fighter] = {}
 var time: float = 0.0
+## 通常のボットの強さ。試合の途中で変えると、すぐに効く
+var bot_level: BotStrength.Level = BotStrength.DEFAULT
+## ボットがスキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を使うか。
+## false なら JS 版のボットと同じ動きになる。使うのは JS 版との突き合わせだけ
+var bots_use_skills: bool = true
 var _events: Array[GameEvent] = []
 var _history: Array[PastFrame] = []
 var _next_id: int = 1
@@ -24,17 +31,23 @@ func _init(p_random: RandomSource = null) -> void:
 	random = p_random if p_random != null else RandomSource.new()
 
 
-func add(name: String, bot: bool = false) -> Fighter:
+## strength は、試合の設定によらず強さを決めたいボット(倒された人の分身など)にだけ渡す。
+func add(name: String, bot: bool = false, strength: BotStrength = null) -> Fighter:
 	var player: Fighter = Fighter.new()
 	player.id = _next_id
 	_next_id += 1
 	player.name = name
 	player.bot = bot
+	player.strength = strength
 	player.color = _free_color(player.id)
 	player.weapon = Weapon.new(1 if bot else 4)
 	players[player.id] = player
 	_spawn(player)
 	return player
+
+
+func strength_of(player: Fighter) -> BotStrength:
+	return player.strength if player.strength != null else BotStrength.of(bot_level)
 
 
 func remove(id: int) -> void:
@@ -161,17 +174,18 @@ func shoot_from(id: int, pose: Pose, view_time: float, scoped: bool) -> bool:
 
 
 ## サーチ。生きている相手なら、どれだけ離れていても全員を見せる(JS 版は 25m まで)。結果は使った人だけに届く知らせにする。位置は押した瞬間のもので、その後の動きは渡さない。
-func scan_from(id: int, pose: Pose) -> void:
+## 本人に届くものと同じ結果を返す。倒れていて使えなければ null。
+func scan_from(id: int, pose: Pose) -> GameEvent:
 	var user: Fighter = _current(id, pose.life)
 	if user == null:
-		return
+		return null
 	move(id, pose)
 	var result: GameEvent = GameEvent.new(GameEvent.Kind.SCAN)
 	result.only = user.id
 	_events.append(result)
 	result.wait = user.scan_ready_at - time
 	if result.wait > 0.0: # まだ使えない。残りの待ち時間だけを返す
-		return
+		return result
 	user.scan_ready_at = time + Rules.SCAN_INTERVAL
 	result.wait = Rules.SCAN_INTERVAL
 	result.accepted = true
@@ -190,6 +204,7 @@ func scan_from(id: int, pose: Pose) -> void:
 			var seen: GameEvent = GameEvent.new(GameEvent.Kind.SCANNED)
 			seen.only = p.id
 			_events.append(seen)
+	return result
 
 
 ## その時刻の位置と姿勢。記録がないときと、復活をまたぐときは今のもの。
@@ -223,7 +238,9 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	if not shooter.alive:
 		return false
 	shooter.guard_until = 0.0 # 無敵のまま撃てないよう、クリックの知らせがなくてもここで終える。ボットもここを通る
-	var bullets: int = shooter.weapon.try_fire(0.25, scoped)
+	# ボットの射撃は通信を通らないので、人の手元と同じく猶予なし。JS 版との突き合わせのときだけ、JS 版と同じ猶予を残す
+	var grace: float = 0.0 if shooter.bot and bots_use_skills else RELOAD_GRACE
+	var bullets: int = shooter.weapon.try_fire(grace, scoped)
 	if bullets == 0:
 		return false
 	var origin: PackedFloat64Array = PackedFloat64Array([shooter.x, shooter.eye_height(), shooter.z])

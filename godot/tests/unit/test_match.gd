@@ -192,6 +192,7 @@ func test_試合まるごと() -> void:
 
 func _replay(scene: Dictionary) -> bool:
 	var world: GameWorld = GameWorld.new(SeededRandom.new(int(scene.seed)))
+	world.bots_use_skills = false # スキルや特別な動きを使うのは Godot 版だけなので、突き合わせでは止める
 	var me: Fighter = world.add("自分")
 	for i: int in int(scene.bots):
 		world.add("ボット%d" % (i + 1), true)

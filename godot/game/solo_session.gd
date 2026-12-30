@@ -64,5 +64,9 @@ func respawn(life: int) -> void:
 	_world.respawn(my_id, life)
 
 
+func set_bot_level(level: BotStrength.Level) -> void:
+	_world.bot_level = level
+
+
 func scan(pose: Pose) -> void:
 	_world.scan_from(my_id, pose)
