@@ -20,10 +20,8 @@ func _init(name: String, bots: int = Rules.SOLO_BOTS, random: RandomSource = nul
 func tick(dt: float) -> void:
 	var number: int = _world.clock.number
 	_world.update(dt)
-	if _world.clock.number != number:
-		_on_round_started()
 	_since_snapshot += dt
-	_deliver(false)
+	_deliver(_world.clock.number != number) # 次のラウンドが始まったら、前のマップでの操作が続かないよう、すぐに全員へ知らせる
 
 
 ## たまった出来事と試合のようすを配る。now なら、配る間隔を待たない。
@@ -40,11 +38,6 @@ func _deliver(now: bool) -> void:
 		return
 	_since_snapshot = 0.0
 	_publish(_world.snapshot(), public_events)
-
-
-## 次のラウンドが始まったとき。マップの切り替えを呼ぶのは、ここだけ。
-func _on_round_started() -> void:
-	next_map()
 
 
 ## 1人だけに届ける知らせ。

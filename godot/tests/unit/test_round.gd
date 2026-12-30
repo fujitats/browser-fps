@@ -14,6 +14,7 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	Arena.use(Arena.FIRST)
 	for network: FakeNetwork in _rooms.values():
 		network._links.clear()
 	_rooms.clear()
@@ -136,23 +137,26 @@ func test_ボット戦が_ラウンドをまたいで続く() -> void:
 	assert_ne(play.body, body, "出し直される")
 
 
-class MapCounter extends SoloSession:
-	## マップの切り替えを頼まれたときの、ラウンドの番号
-	var asked: Array[int] = []
+## 誰も倒れないので、life は出し直した回数だけ増える。
+func test_ラウンドが変わるたびに_次のマップで_1回だけ出し直す() -> void:
+	var host: HostSession = HostSession.new("親", 0, FakeNetwork.new(_rooms), SeededRandom.new(6))
+	host.set_round_seconds(1.0)
+	var online: Array[Play] = [_join(host)]
+	online.append(_join(GuestSession.new("参加者", FakeNetwork.CODE, FakeNetwork.new(_rooms))))
+	_check_rounds(online)
+	Arena.use(Arena.FIRST)
+	var solo: SoloSession = SoloSession.new("自分", 0, SeededRandom.new(6))
+	solo.set_round_seconds(1.0)
+	_check_rounds([Play.new(solo)])
 
-	func next_map() -> void:
-		asked.append(_world.clock.number)
 
-
-func test_ラウンドが変わるたびに_マップの切り替えを1回だけ頼む() -> void:
-	var session: MapCounter = MapCounter.new("自分", 0)
-	session.set_round_seconds(1.0)
-	for i: int in 60 + RESULT_FRAMES - 1:
-		session.tick(DT)
-	assert_eq(session.asked, [], "最初のラウンドと、結果の間は切り替えない")
-	for i: int in 1 + 2 * (60 + RESULT_FRAMES):
-		session.tick(DT)
-	assert_eq(session.asked, [2, 3, 4])
+func _check_rounds(plays: Array[Play]) -> void:
+	_step(plays, 20)
+	for want: Array in [[1, 1], [2, 2], [3, 3], [4, 1]]:
+		for play: Play in plays:
+			assert_eq([play.buffer.latest().clock.number, play.map, play.life], [want[0], want[1], want[0]], "ラウンド・マップ・life")
+			assert_has(Arena.spawns, Vector2i(roundi(play.body.x), roundi(play.body.z)), "いまのマップの出現地点に出る")
+		_step(plays, 60 + RESULT_FRAMES)
 
 
 # ---- 順位 ----
@@ -296,8 +300,16 @@ func test_小さい窓でも_表示が収まり重ならない() -> void:
 	for i: int in KillLog.MOST_LINES:
 		play.kill_log.add(LONG_NAME + "の分身", LONG_NAME + "の分身")
 	hud.show_room("ABC234")
-	for window: Vector2 in [Vector2(800, 240), Vector2(800, 450), Vector2(1280, 360), Vector2(1280, 720), Vector2(1920, 1080), Vector2(800, 450)]:
+	latest.clock.number = 3
+	latest.clock.left = 299.0
+	# 窓の大きさと、合計の撃破・被撃破。桁が増えると表が広がる。最後は、大きい窓から戻したとき
+	for want: Array in [[Vector2(800, 240), 128], [Vector2(650, 400), 12], [Vector2(650, 400), 128], [Vector2(720, 450), 128], [Vector2(800, 450), 128],
+			[Vector2(1280, 360), 128], [Vector2(1280, 720), 128], [Vector2(1920, 1080), 128], [Vector2(650, 400), 12]]:
+		var window: Vector2 = want[0]
 		(made[0] as Control).size = window
+		for p: Snapshot.PlayerView in latest.players:
+			p.total_kills = want[1]
+			p.total_deaths = want[1]
 		for resting: bool in [false, true]:
 			latest.clock.resting = resting
 			hud.show_play(play, 0.0, 0.0)
@@ -312,8 +324,10 @@ func test_小さい窓でも_表示が収まり重ならない() -> void:
 			var ink: Rect2 = Rect2(clock.get_center().x - width / 2.0, clock.position.y, width, clock.size.y)
 			for other: Control in [hud._scores, hud._feed, hud._room, hud._seen]:
 				assert_false(ink.intersects(other.get_global_rect()), "%s の残り時間 %s と %s" % [window, ink, other.get_global_rect()])
-			if window.y >= 450.0:
+			if window.x >= 800.0 and window.y >= 450.0:
 				assert_gte((hud._scores.get_child(0) as Label).get_theme_font_size("font_size"), 12, "%s で読める大きさ" % window)
+			if window.y >= 400.0:
+				assert_gte(hud._clock.get_theme_font_size("font_size"), 12, "%s で残り時間が読める大きさ" % window)
 
 
 func test_ラウンドごとに_3つのマップを順に回し_参加者も同じ() -> void:
@@ -330,4 +344,3 @@ func test_ラウンドごとに_3つのマップを順に回し_参加者も同�
 		_step(plays, 6)
 		_same_match(plays, "ラウンド %d" % want[0])
 		_step(plays, 60 + RESULT_FRAMES - 26)
-	Arena.use(Arena.FIRST)

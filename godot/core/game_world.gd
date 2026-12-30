@@ -183,12 +183,6 @@ func change_map(number: int) -> bool:
 	map = number
 	# 前のマップで撃った弾は、新しいマップの画面には出さない。倒した記録は残す
 	_events = _events.filter(func(e: GameEvent) -> bool: return e.kind != GameEvent.Kind.SHOT and e.kind != GameEvent.Kind.HIT)
-	_spawn_all()
-	return true
-
-
-## 分身を消し、全員を出し直す。
-func _spawn_all() -> void:
 	_fallen.clear()
 	_history.clear()
 	for p: Fighter in players.values():
@@ -197,6 +191,7 @@ func _spawn_all() -> void:
 			players.erase(p.id)
 	for p: Fighter in players.values():
 		_spawn(p)
+	return true
 
 
 ## 生きていて、知らせが今の命のものなら、その人を返す。復活前の古い知らせと、ラウンドの結果を見せている間の知らせは null にして捨てる。
@@ -410,13 +405,12 @@ func update(dt: float) -> void:
 		_history.pop_front()
 
 
-## 次のラウンドを始める。分身を消し、ラウンドの記録を0にして、全員を出し直す。全体の記録は残す。
-## マップの切り替えは、この更新のすぐ後に SoloSession._on_round_started が行う。
+## 次のラウンドを始める。ラウンドの記録を0にして、全員を次のマップに出し直す。全体の記録は残す。
 func _start_round() -> void:
 	for p: Fighter in players.values():
 		p.kills = 0
 		p.deaths = 0
-	_spawn_all()
+	change_map(Arena.after(map))
 
 
 func _act(dt: float) -> void:
