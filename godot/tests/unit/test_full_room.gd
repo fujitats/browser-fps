@@ -58,7 +58,14 @@ func test_満員でも_全員の画面に全員が違う色で違う場所に出
 ## 全員に分身が上限までいて、全員が同時に撃って倒し合った、いちばん大きい知らせ。
 func test_満員で撃ち合っても_1つの知らせが上限に収まる() -> void:
 	var copies: int = 1 + Clone.LIMIT
-	var message: Dictionary = Wire.state_of_match(_crowd(copies), _storm(copies))
+	var events: Array[GameEvent] = _storm(copies)
+	var fallen: Dictionary[int, bool] = {}
+	for e: GameEvent in events:
+		fallen[e.target] = true
+		assert_ne(e.by, e.target)
+	assert_eq(fallen.size(), (Rules.MAX_HUMANS + Rules.ROOM_BOTS) * copies, "同じ相手に偏ると、小さく詰まってしまう")
+	var message: Dictionary = Wire.state_of_match(_crowd(copies), events)
+	gut.p("いちばん大きい知らせは、詰めて %d バイト(詰めないと %d バイト)" % [_bytes(Wire.pack(message)), _bytes(message)])
 	assert_gt(_bytes(message), MESSAGE_LIMIT, "詰めないと、上限を超える")
 	assert_lt(_bytes(Wire.pack(message)), roundi(MESSAGE_LIMIT / 2.0))
 	assert_lt(_bytes(Wire.pack(Wire.welcome(1, _crowd(copies)))), roundi(MESSAGE_LIMIT / 2.0))
@@ -120,15 +127,16 @@ func _crowd(copies: int) -> Snapshot:
 	return world.snapshot()
 
 
-## 全員が同時に撃って当て、倒した出来事。
+## 全員が同時に撃って当て、倒した出来事。相手は1人ずつ違う。
 func _storm(copies: int) -> Array[GameEvent]:
 	var random: SeededRandom = SeededRandom.new(9)
 	var events: Array[GameEvent] = []
-	for i: int in (Rules.MAX_HUMANS + Rules.ROOM_BOTS) * copies:
+	var people: int = (Rules.MAX_HUMANS + Rules.ROOM_BOTS) * copies
+	for i: int in people:
 		for kind: GameEvent.Kind in [GameEvent.Kind.SHOT, GameEvent.Kind.HIT, GameEvent.Kind.KILL]:
 			var e: GameEvent = GameEvent.new(kind)
 			e.by = i + 1
-			e.target = (i * 7) % (Rules.MAX_HUMANS + Rules.ROOM_BOTS) + 1
+			e.target = (i + 1) % people + 1
 			e.by_name = LONG_NAME
 			e.target_name = LONG_NAME
 			e.from = PackedFloat64Array([random.next() * 30.0, random.next() * 7.0, random.next() * 30.0])

@@ -701,17 +701,20 @@ func test_満員なら断る() -> void:
 	assert_eq(_names(seats[0]).size(), Rules.MAX_HUMANS + 2)
 
 
+## 部屋の上限が違う版も断る。入れると、満員の案内に、部屋の上限と違う人数が出る。
 func test_版が違えば断る() -> void:
 	var host: Seat = _host()
 	_run([host], 2)
-	var network: FakeNetwork = FakeNetwork.new(_rooms)
-	watch_signals(network)
-	network.join(FakeNetwork.CODE)
-	network.send(1, {"type": "hello", "version": "古い版", "name": "参加者"})
-	_run([host], 2)
-	network.poll()
-	assert_signal_emitted_with_parameters(network, "received", [1, Wire.WRONG_VERSION])
-	assert_eq(_names(host), ["親"])
+	var before_limit: String = Wire.VERSION.get_slice("+max", 0) # 上限が8人で、版に上限が入っていなかったころ
+	for version: String in ["古い版", before_limit, before_limit + "+max%d" % (Rules.MAX_HUMANS + 1)]:
+		var network: FakeNetwork = FakeNetwork.new(_rooms)
+		watch_signals(network)
+		network.join(FakeNetwork.CODE)
+		network.send(1, {"type": "hello", "version": version, "name": "参加者"})
+		_run([host], 2)
+		network.poll()
+		assert_signal_emitted_with_parameters(network, "received", [1, Wire.WRONG_VERSION])
+		assert_eq(_names(host), ["親"], version)
 
 
 func test_返事がなければ_入るのをやめる() -> void:

@@ -2,8 +2,8 @@ extends GoldenTest
 ## 送り合う知らせの形。参加者から届いたものの検査は、正解の記録と比べる(test_golden.gd)。
 
 
-func test_版が_通信の形とマップの形に合っている() -> void:
-	assert_eq(Wire.VERSION, "%s+z+round+maps%s" % [GoldenRecorder.version(), _other_maps()], "マップの形を変えたら、Wire.VERSION も新しい値に直してください")
+func test_版が_通信の形とマップの形と部屋の上限に合っている() -> void:
+	assert_eq(Wire.VERSION, "%s+z+round+maps%s+max%d" % [GoldenRecorder.version(), _other_maps(), Rules.MAX_HUMANS], "マップの形を変えたら、Wire.VERSION も新しい値に直してください")
 
 
 ## 2つ目からのマップの形を短くまとめたもの。形が違う版どうしは、同じ部屋に入れない。

@@ -3,9 +3,9 @@ extends RefCounted
 ## 部屋の人どうしが送り合う知らせの形。
 ## 欄の名前を知っているのはこのファイルだけ。
 
-## 部屋に入るときに比べる版。通信の形と地形から作り、違う版の人は入るときに断る。z は親の知らせを詰めて送ること(pack)、maps の後は2つ目からのマップの形。
+## 部屋に入るときに比べる版。通信の形・地形・部屋の上限から作り、違う版の人は入るときに断る。z は親の知らせを詰めて送ること(pack)、maps の後は2つ目からのマップの形、max の後は部屋に入れる人の数。
 ## 地形を変えて合わなくなれば、テストが失敗する
-const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+round+maps32b395"
+const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+round+maps32b395+max%d" % Rules.MAX_HUMANS
 ## 欄に入るべきもの。ID は1以上、COUNT は0以上の整数、POINT は3つの数。数はどれも有限
 enum Is { ID, COUNT, NUMBER, FLAG, TEXT, POINT }
 
