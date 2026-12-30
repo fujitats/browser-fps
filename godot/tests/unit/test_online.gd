@@ -717,6 +717,17 @@ func test_版が違えば断る() -> void:
 		assert_eq(_names(host), ["親"], version)
 
 
+func test_版が違うと断られた人には_再読み込みを案内する() -> void:
+	var host: FakeNetwork = FakeNetwork.new(_rooms)
+	host.host(Wire.BYE)
+	var guest: Seat = _guest()
+	_run([guest], 2)
+	host.send(1, Wire.WRONG_VERSION)
+	_run([guest], 1)
+	assert_eq(guest.failure, "ゲームの版が違います。ページを再読み込みしてください。")
+	assert_null(guest.play)
+
+
 func test_返事がなければ_入るのをやめる() -> void:
 	_run([_host()], 2)
 	var guest: Seat = _guest()
