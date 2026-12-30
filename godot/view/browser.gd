@@ -23,6 +23,11 @@ static func invited_code() -> String:
 	return str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('room') ?? ''", true)) if OS.has_feature("web") else ""
 
 
+## 開発者向け。アドレスの ?map=番号 で決めた、最初のマップの番号。なければ空。
+static func first_map() -> String:
+	return str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('map') ?? ''", true)) if OS.has_feature("web") else ""
+
+
 ## 今開いているページに招待コードを付けた、相手に送るアドレス。
 static func invite_url(code: String) -> String:
 	if not OS.has_feature("web"):

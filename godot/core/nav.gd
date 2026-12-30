@@ -85,22 +85,57 @@ class OpenHeap extends RefCounted:
 		_spot[to] = _spot[from]
 
 
-static var _spots: Array[Spot] = []
-## 升目ごとの地点の番号
-static var _cells: Array[PackedInt32Array] = []
-## マップの中心のまわりに180度回した所にある地点の番号
-static var _twins: PackedInt32Array = PackedInt32Array()
-## 互いに行き来できる地点(出現地点とつながる、ほとんどの地点)なら 1。そこから行ける地点(降りたら戻れない所も含む)なら 1
-static var _mutual: PackedByteArray = PackedByteArray()
-static var _within_reach: PackedByteArray = PackedByteArray()
-## 行けない地点ごとの、最も近づける所までの隔たり。調べ終わるまで探し続けずに済む
-static var _closest_gap: Dictionary[int, float] = {}
+## 1つのマップの道のつながり。
+class Roads extends RefCounted:
+	var number: int
+	var spots: Array[Spot] = []
+	## 升目ごとの地点の番号
+	var cells: Array[PackedInt32Array] = []
+	## マップの中心のまわりに180度回した所にある地点の番号
+	var twins: PackedInt32Array = PackedInt32Array()
+	## 互いに行き来できる地点(出現地点とつながる、ほとんどの地点)なら 1。そこから行ける地点(降りたら戻れない所も含む)なら 1
+	var mutual: PackedByteArray = PackedByteArray()
+	var within_reach: PackedByteArray = PackedByteArray()
+	## 行けない地点ごとの、最も近づける所までの隔たり。調べ終わるまで探し続けずに済む
+	var closest_gap: Dictionary[int, float] = {}
+	## 調べ終えた、隣へのつながりの数。1地点につき AROUND の数だけある
+	var linked: int = 0
+	var ready: bool = false
 
 
-## 道のつながりを1回だけ作る。試合中に止まって見えないよう、始める前に呼ぶ。
+## 作り終えたか、作りかけの道。マップの番号ごと
+static var _made: Dictionary[int, Roads] = {}
+## いまのマップの道
+static var _roads: Roads = null
+
+
+## いまのマップの道を用意する。まだなければ、作り終えるまで数秒止まる。試合中に止まって見えないよう、始める前に呼ぶ。
 static func prepare() -> void:
-	if _spots.is_empty():
-		_build()
+	if _roads == null or _roads.number != Arena.number or not _roads.ready:
+		_advance(Arena.number, INF)
+		_roads = _made[Arena.number]
+
+
+## 別のマップの道を、budget 秒だけ作り進める。作り終えていれば true。
+## 試合中に毎回少しずつ呼んでおけば、マップを切り替えるときに止まらない。
+static func prepare_ahead(number: int, budget: float) -> bool:
+	if not (_made.has(number) and _made[number].ready):
+		_advance(number, budget)
+	return _made[number].ready
+
+
+## 試し歩きはいまのマップの上で行うので、作っている間だけ、そのマップに切り替える。
+static func _advance(number: int, budget: float) -> void:
+	var playing: int = Arena.number
+	var before: Roads = _roads
+	Arena.use(number)
+	if not _made.has(number):
+		_made[number] = Roads.new()
+		_made[number].number = number
+	_roads = _made[number]
+	_build(budget)
+	_roads = before
+	Arena.use(playing)
 
 
 ## 地点へまっすぐ向かうときの、差分に掛ける倍率。行き過ぎない。
@@ -155,45 +190,60 @@ static func _reaches(from: Spot, to: Spot, jump: bool) -> bool:
 	return false
 
 
-static func _build() -> void:
-	for i: int in Arena.SIZE * Arena.SIZE:
-		var x: float = i % Arena.SIZE - Arena.HALF + 0.5
-		var z: float = floori(float(i) / Arena.SIZE) - Arena.HALF + 0.5
-		var floors: PackedFloat64Array = PackedFloat64Array([0.0])
-		for b: MapBox in Arena.near(x, z):
-			if b.under(x, z) and not floors.has(b.y1):
-				floors.append(b.y1)
-		var cell: PackedInt32Array = PackedInt32Array()
-		for y: float in floors:
-			if not BodyPhysics.fits(x, y, z, 0.0):
-				continue
-			var spot: Spot = Spot.new()
-			spot.index = _spots.size()
-			spot.x = x
-			spot.y = y
-			spot.z = z
-			cell.append(spot.index)
-			_spots.append(spot)
-		_cells.append(cell)
-	for spot: Spot in _spots:
-		_twins.append(_twin_of(spot))
-	for spot: Spot in _spots:
-		for d: Vector2i in AROUND:
-			var cx: float = spot.x + d.x
-			var cz: float = spot.z + d.y
-			if absf(cx) > Arena.HALF or absf(cz) > Arena.HALF:
-				continue
-			for index: int in _cells[Arena.cell_of(cz) * Arena.SIZE + Arena.cell_of(cx)]:
-				_link(spot, _spots[index], sqrt(float(d.x * d.x + d.y * d.y)))
+static func _build(budget: float) -> void:
+	var until: float = Time.get_ticks_usec() + budget * 1e6
+	while _roads.cells.size() < Arena.SIZE * Arena.SIZE:
+		_find_spots(_roads.cells.size())
+		if Time.get_ticks_usec() >= until:
+			return
+	if _roads.twins.is_empty():
+		for spot: Spot in _roads.spots:
+			_roads.twins.append(_twin_of(spot))
+	while _roads.linked < _roads.spots.size() * AROUND.size():
+		_link_toward(_roads.spots[floori(float(_roads.linked) / AROUND.size())], AROUND[_roads.linked % AROUND.size()])
+		_roads.linked += 1
+		if Time.get_ticks_usec() >= until:
+			return
+	if not _roads.ready:
+		_mark_reach()
+		_roads.ready = true
 
 
-	_mark_reach()
+## i 番目の升目で、立てる高さを探す。
+static func _find_spots(i: int) -> void:
+	var x: float = i % Arena.SIZE - Arena.HALF + 0.5
+	var z: float = floori(float(i) / Arena.SIZE) - Arena.HALF + 0.5
+	var floors: PackedFloat64Array = PackedFloat64Array([0.0])
+	for b: MapBox in Arena.near(x, z):
+		if b.under(x, z) and not floors.has(b.y1):
+			floors.append(b.y1)
+	var cell: PackedInt32Array = PackedInt32Array()
+	for y: float in floors:
+		if not BodyPhysics.fits(x, y, z, 0.0):
+			continue
+		var spot: Spot = Spot.new()
+		spot.index = _roads.spots.size()
+		spot.x = x
+		spot.y = y
+		spot.z = z
+		cell.append(spot.index)
+		_roads.spots.append(spot)
+	_roads.cells.append(cell)
+
+
+static func _link_toward(spot: Spot, d: Vector2i) -> void:
+	var cx: float = spot.x + d.x
+	var cz: float = spot.z + d.y
+	if absf(cx) > Arena.HALF or absf(cz) > Arena.HALF:
+		return
+	for index: int in _roads.cells[Arena.cell_of(cz) * Arena.SIZE + Arena.cell_of(cx)]:
+		_link(spot, _roads.spots[index], sqrt(float(d.x * d.x + d.y * d.y)))
 
 
 ## マップは180度回しても同じなので、回した所にある地点が必ずある。
 static func _twin_of(spot: Spot) -> int:
-	for index: int in _cells[Arena.cell_of(-spot.z) * Arena.SIZE + Arena.cell_of(-spot.x)]:
-		if _spots[index].y == spot.y:
+	for index: int in _roads.cells[Arena.cell_of(-spot.z) * Arena.SIZE + Arena.cell_of(-spot.x)]:
+		if _roads.spots[index].y == spot.y:
 			return index
 	return -1
 
@@ -201,17 +251,17 @@ static func _twin_of(spot: Spot) -> int:
 ## 行き来できる地点の印を付ける。
 static func _mark_reach() -> void:
 	var back: Array[PackedInt32Array] = []
-	back.resize(_spots.size())
+	back.resize(_roads.spots.size())
 	var ahead: Array[PackedInt32Array] = []
-	for spot: Spot in _spots:
+	for spot: Spot in _roads.spots:
 		ahead.append(spot.to)
 		for to: int in spot.to:
 			back[to].append(spot.index)
-	var start: int = _nearest(Arena.SPAWNS[0].x, 0.0, Arena.SPAWNS[0].y).index
-	_within_reach = _flood(start, ahead)
-	_mutual = _flood(start, back)
-	for i: int in _mutual.size():
-		_mutual[i] &= _within_reach[i]
+	var start: int = _nearest(Arena.spawns[0].x, 0.0, Arena.spawns[0].y).index
+	_roads.within_reach = _flood(start, ahead)
+	_roads.mutual = _flood(start, back)
+	for i: int in _roads.mutual.size():
+		_roads.mutual[i] &= _roads.within_reach[i]
 
 
 static func _flood(start: int, links: Array[PackedInt32Array]) -> PackedByteArray:
@@ -234,12 +284,12 @@ static func _link(from: Spot, to: Spot, length: float) -> void:
 	if rise > JUMP_HEIGHT:
 		return
 	var jump: bool
-	var twin: int = _twins[from.index]
-	if twin >= 0 and twin < from.index and _twins[to.index] >= 0: # 回した所はもう試し歩きをしたので、結果を写す
-		var found: int = _spots[twin].to.find(_twins[to.index])
+	var twin: int = _roads.twins[from.index]
+	if twin >= 0 and twin < from.index and _roads.twins[to.index] >= 0: # 回した所はもう試し歩きをしたので、結果を写す
+		var found: int = _roads.spots[twin].to.find(_roads.twins[to.index])
 		if found < 0:
 			return
-		jump = _spots[twin].jump[found]
+		jump = _roads.spots[twin].jump[found]
 	else:
 		jump = not _open_ground(from, to) and not _reaches(from, to, false)
 		if jump and (rise <= Rules.STEP_HEIGHT or not _reaches(from, to, true)):
@@ -256,8 +306,8 @@ static func _nearest(x: float, y: float, z: float) -> Spot:
 	var best_score: float = INF
 	for iz: int in range(maxi(0, cz - 2), mini(Arena.SIZE - 1, cz + 2) + 1):
 		for ix: int in range(maxi(0, cx - 2), mini(Arena.SIZE - 1, cx + 2) + 1):
-			for index: int in _cells[iz * Arena.SIZE + ix]:
-				var spot: Spot = _spots[index]
+			for index: int in _roads.cells[iz * Arena.SIZE + ix]:
+				var spot: Spot = _roads.spots[index]
 				# 高さの違いを重く見て、別の階の地点を選ばないようにする。跳んでいる途中に、横の木箱の上なども選ばない
 				var higher: float = 10.0 if spot.y > y + Rules.STEP_HEIGHT else 0.0
 				var score: float = _flat_distance(spot, x, z) + absf(spot.y - y) * 3.0 + higher
@@ -273,15 +323,15 @@ static func _gap(spot: Spot, goal: Spot) -> float:
 
 ## start から goal へ行けないと分かっているときの、最も近づける所の隔たり。行けるか、分からなければ -1。
 static func _least_gap(start: Spot, goal: Spot) -> float:
-	if not _mutual[start.index] or _within_reach[goal.index]:
+	if not _roads.mutual[start.index] or _roads.within_reach[goal.index]:
 		return -1.0
-	if not _closest_gap.has(goal.index):
+	if not _roads.closest_gap.has(goal.index):
 		var least: float = INF
-		for spot: Spot in _spots:
-			if _within_reach[spot.index]:
+		for spot: Spot in _roads.spots:
+			if _roads.within_reach[spot.index]:
 				least = minf(least, _gap(spot, goal))
-		_closest_gap[goal.index] = least
-	return _closest_gap[goal.index]
+		_roads.closest_gap[goal.index] = least
+	return _roads.closest_gap[goal.index]
 
 
 static func _flat_distance(spot: Spot, x: float, z: float) -> float:
@@ -296,15 +346,15 @@ static func find_path(x: float, y: float, z: float, goal_x: float, goal_y: float
 	var start: Spot = _nearest(x, y, z)
 	var goal: Spot = _nearest(goal_x, goal_y, goal_z)
 	var cost: PackedFloat64Array = PackedFloat64Array()
-	cost.resize(_spots.size())
+	cost.resize(_roads.spots.size())
 	cost.fill(INF)
 	var came: PackedInt32Array = PackedInt32Array()
-	came.resize(_spots.size())
+	came.resize(_roads.spots.size())
 	came.fill(-1)
 	var came_jump: PackedByteArray = PackedByteArray()
-	came_jump.resize(_spots.size())
+	came_jump.resize(_roads.spots.size())
 	var done: PackedByteArray = PackedByteArray()
-	done.resize(_spots.size())
+	done.resize(_roads.spots.size())
 	var open: OpenHeap = OpenHeap.new()
 	var end: Spot = start
 	var end_gap: float = _gap(start, goal)
@@ -312,7 +362,7 @@ static func find_path(x: float, y: float, z: float, goal_x: float, goal_y: float
 	cost[start.index] = 0.0
 	open.push(0.0, start.index)
 	while not open.is_empty():
-		var spot: Spot = _spots[open.pop()]
+		var spot: Spot = _roads.spots[open.pop()]
 		if done[spot.index]:
 			continue
 		var gap: float = _gap(spot, goal)
@@ -333,14 +383,14 @@ static func find_path(x: float, y: float, z: float, goal_x: float, goal_y: float
 			cost[to] = next
 			came[to] = spot.index
 			came_jump[to] = 1 if spot.jump[i] else 0
-			open.push(next + _flat_distance(_spots[to], goal.x, goal.z), to)
+			open.push(next + _flat_distance(_roads.spots[to], goal.x, goal.z), to)
 	var path: Array[PathPoint] = []
 	var at: int = end.index
 	while at >= 0:
 		var point: PathPoint = PathPoint.new()
-		point.x = _spots[at].x
-		point.y = _spots[at].y
-		point.z = _spots[at].z
+		point.x = _roads.spots[at].x
+		point.y = _roads.spots[at].y
+		point.z = _roads.spots[at].z
 		point.jump = came_jump[at] == 1
 		path.append(point)
 		at = came[at]

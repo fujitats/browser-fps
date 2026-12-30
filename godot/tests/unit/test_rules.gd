@@ -29,9 +29,9 @@ func test_マップが同じ() -> void:
 		var b: MapBox = Arena.boxes[i]
 		assert_true(same([b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color], boxes[i], "箱 %d" % i))
 	var spawns: Array = golden("spawns")
-	assert_eq(Arena.SPAWNS.size(), spawns.size())
+	assert_eq(Arena.spawns.size(), spawns.size())
 	for i: int in spawns.size():
-		assert_true(same([Arena.SPAWNS[i].x, Arena.SPAWNS[i].y], spawns[i], "出現地点 %d" % i))
+		assert_true(same([Arena.spawns[i].x, Arena.spawns[i].y], spawns[i], "出現地点 %d" % i))
 	var points: Array = golden("waypoints") # JS 版は [x, z, 高さ]
 	assert_eq(Arena.waypoints.size(), points.size() * 3)
 	for i: int in points.size():
