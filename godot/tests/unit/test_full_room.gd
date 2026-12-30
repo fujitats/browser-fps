@@ -1,5 +1,5 @@
 extends GutTest
-## 満員の部屋(人12人とボット4体)が、オンラインでも同じように動き、通信が上限に収まるか。
+## 満員の部屋(人8人とボット3体)が、オンラインでも同じように動き、通信が上限に収まるか。
 
 const DT: float = 1.0 / 60.0
 ## PeerJS が1つの知らせで送れる大きさ(バイト)。超えると接続が切れる
@@ -7,10 +7,12 @@ const MESSAGE_LIMIT: int = 16300
 const LONG_NAME: String = "ながいなまえのプレイヤー"
 
 
-func test_人数の上限は_JS版の2倍() -> void:
-	assert_eq(Rules.MAX_HUMANS, 6 * 2)
-	assert_eq(1 + Rules.SOLO_BOTS, (1 + 3) * 2, "1人用の、自分とボットの合計")
-	assert_eq(Rules.MAX_HUMANS + Rules.ROOM_BOTS, (6 + 2) * 2, "部屋の、人とボットの合計")
+func test_人とボットの数() -> void:
+	assert_eq(Rules.MAX_HUMANS, 8, "部屋に入れる人")
+	assert_eq(Rules.ROOM_BOTS, 3, "部屋のボット")
+	var solo: Play = Play.new(SoloSession.new("自分", Rules.SOLO_BOTS, SeededRandom.new(1)))
+	solo.tick(DT, 0.0)
+	assert_eq(solo.buffer.latest().players.size(), 1 + 7, "1人用は、自分とボット7体")
 
 
 func test_満員でも_全員の画面に全員が違う色で違う場所に出て_動きが届く() -> void:
@@ -56,7 +58,7 @@ func test_満員でも_全員の画面に全員が違う色で違う場所に出
 ## 全員に分身がいて、全員が同時に撃って倒し合った、いちばん大きい知らせ。
 func test_満員で撃ち合っても_1つの知らせが上限に収まる() -> void:
 	var message: Dictionary = Wire.state_of_match(_crowd(2), _storm(2))
-	assert_gt(_bytes(message), MESSAGE_LIMIT, "詰めないと収まらない")
+	assert_gt(_bytes(message), roundi(MESSAGE_LIMIT * 0.9), "詰めないと、上限すれすれになる")
 	assert_lt(_bytes(Wire.pack(message)), roundi(MESSAGE_LIMIT / 2.0))
 	assert_lt(_bytes(Wire.pack(Wire.welcome(1, _crowd(2)))), roundi(MESSAGE_LIMIT / 2.0))
 
@@ -125,7 +127,7 @@ func _storm(copies: int) -> Array[GameEvent]:
 		for kind: GameEvent.Kind in [GameEvent.Kind.SHOT, GameEvent.Kind.HIT, GameEvent.Kind.KILL]:
 			var e: GameEvent = GameEvent.new(kind)
 			e.by = i + 1
-			e.target = (i * 7) % 16 + 1
+			e.target = (i * 7) % (Rules.MAX_HUMANS + Rules.ROOM_BOTS) + 1
 			e.by_name = LONG_NAME
 			e.target_name = LONG_NAME
 			e.from = PackedFloat64Array([random.next() * 30.0, random.next() * 7.0, random.next() * 30.0])

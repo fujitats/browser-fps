@@ -36,8 +36,8 @@ const { becameReady, blinkAbility, scanAbility } = await import('../js/view/abil
  */
 const SCOPED_BODY_DAMAGE = 5, SCOPED_HEAD_DAMAGE = 10;
 const { falloffStart: _start, ...SHARED_RULES } = RULES; // Godot 版に、減り始める距離の数値はない
-/** 部屋に入れる人の数と、ボットの数。人とボットの合計が JS 版の2倍になる Godot 版だけの決まりで、godot/core/rules.gd と合わせる。 */
-const GODOT_RULES = { ...SHARED_RULES, maxHumans: 12, soloBots: 7, roomBots: 4 };
+/** 部屋に入れる人の数と、ボットの数。広いマップに合わせた Godot 版だけの決まりで、godot/core/rules.gd と合わせる。 */
+const GODOT_RULES = { ...SHARED_RULES, maxHumans: 8, soloBots: 7, roomBots: 3 };
 function godotDamage(head, distance, scoped) {
   if (scoped) return head ? SCOPED_HEAD_DAMAGE : SCOPED_BODY_DAMAGE;
   const full = head ? RULES.headDamage : RULES.bodyDamage;

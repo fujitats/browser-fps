@@ -21,10 +21,10 @@ const RELOAD_TIME: float = 1.4
 const RESPAWN_DELAY: float = 3.0
 ## 復活してから無敵でいられる秒。左右どちらかのクリックか、撃った時点で先に終わる
 const GUARD_TIME: float = 5.0
-## 部屋に入れる人の数と、1人用・部屋に出るボットの数。どれも、人とボットを合わせた数が JS 版の2倍になる(1人用は 4 → 8、部屋は 8 → 16)
-const MAX_HUMANS: int = 12
+## 部屋に入れる人の数と、1人用・部屋に出るボットの数。広いマップに合わせて、どれも JS 版(6・3・2)より多い
+const MAX_HUMANS: int = 8
 const SOLO_BOTS: int = 7
-const ROOM_BOTS: int = 4
+const ROOM_BOTS: int = 3
 const WALK_SPEED: float = 6.0
 const SPRINT_SPEED: float = 9.0
 const CROUCH_SPEED: float = 3.0

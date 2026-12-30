@@ -154,7 +154,7 @@ func _scaled(largest: int, share: float) -> int:
 	return clampi(floori(size.y * share), 1, largest)
 
 
-## 見出しと全員分(満員で16人)が、能力のアイコンの上に収まる大きさにする。
+## 見出しと全員分(満員で11人)が、能力のアイコンの上に収まる大きさにする。
 func _fit_scores() -> void:
 	var row: float = minf(22.0, (size.y - 100.0) / maxf(9.0, _scores.get_child_count() / 3.0))
 	var font_size: int = clampi(floori(row * 0.65), 1, 13)
