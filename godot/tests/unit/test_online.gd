@@ -216,6 +216,7 @@ func test_待たずに復活すると_両方の画面で同じ() -> void:
 func test_復活すると_親の側でもサーチの待ち時間が消える() -> void:
 	var seats: Array[Seat] = _pair()
 	var world: GameWorld = seats[0].session._world
+	var killer: Fighter = world.add("倒す人") # 倒した人の待ち時間は消えるので、2人とは別の人が倒す
 	for victim: Seat in seats:
 		var id: int = victim.session.my_id
 		var other: Seat = seats[2 - id]
@@ -224,7 +225,7 @@ func test_復活すると_親の側でもサーチの待ち時間が消える() 
 			for seat: Seat in seats:
 				seat.play.scan()
 			_run(seats, 5)
-			world._damage(world.players[3 - id], world.players[id], false, Rules.MAX_HP)
+			world._damage(killer, world.players[id], false, Rules.MAX_HP)
 			_run(seats, 5)
 			assert_gt(victim.play.scan_wait, 11.0)
 			var told: int = other.kinds(GameEvent.Kind.SCAN).size()
@@ -241,6 +242,54 @@ func test_復活すると_親の側でもサーチの待ち時間が消える() 
 			_run(seats, 5)
 			assert_true(victim.kinds(GameEvent.Kind.SCAN)[-1].accepted, "親も断らない")
 			assert_almost_eq(victim.play.scan_wait, world.players[id].scan_ready_at - world.time, 0.1)
+
+
+## 部屋の親でも参加者でも、自分で倒すと、親の側も本人の画面も使える状態にそろう。分身が倒しても、持ち主は変わらない。
+func test_自分で倒すと_親の側でも本人の画面でも能力の待ち時間が消える() -> void:
+	_keep_clones = true
+	var seats: Array[Seat] = _pair()
+	var world: GameWorld = seats[0].session._world
+	for shooter: Seat in seats:
+		var id: int = shooter.session.my_id
+		var me: Fighter = world.players[id]
+		var other: Seat = seats[2 - id]
+		var prey: Fighter = world.add("獲物")
+		for by_clone: bool in [true, false]:
+			var label: String = "%s、%s" % [me.name, "分身が倒す" if by_clone else "自分で倒す"]
+			_run(seats, 800) # 前の回の待ち時間が終わるまで
+			var by: Fighter = me
+			if by_clone:
+				world._add_clone(me, Pose.of(me, 0.0, 0.0, 1))
+				by = world.clones_of(id)[-1]
+			for seat: Seat in seats:
+				seat.play.scan()
+			_run(seats, 5)
+			for seat: Seat in seats:
+				seat.play.body.blink_wait = Rules.BLINK_INTERVAL
+				seat.play.body.slide_wait = Rules.SLIDE_INTERVAL
+			var told: int = other.kinds(GameEvent.Kind.SCAN).size()
+			prey.guard_until = 0.0
+			prey.alive = true
+			world._damage(by, prey, false, Rules.MAX_HP)
+			_run(seats, 5)
+			assert_eq(shooter.kinds(GameEvent.Kind.KILL)[-1].by, by.id, label)
+			var waits: Array[float] = [shooter.play.scan_wait, shooter.play.body.blink_wait, shooter.play.body.slide_wait]
+			if by_clone:
+				for left: float in waits:
+					assert_gt(left, 0.3, label)
+				assert_gt(me.scan_ready_at, world.time + 11.0, label)
+			else:
+				assert_eq(waits, [0.0, 0.0, 0.0] as Array[float], label)
+				shooter.play.scan()
+				_run(seats, 5)
+				assert_true(shooter.kinds(GameEvent.Kind.SCAN)[-1].accepted, label + ": 親も断らない")
+				assert_almost_eq(shooter.play.scan_wait, me.scan_ready_at - world.time, 0.1, label)
+			assert_gt(other.play.scan_wait, 11.0, label + ": ほかの人の待ち時間はそのまま")
+			assert_gt(other.play.body.blink_wait, 1.5, label)
+			assert_eq(other.kinds(GameEvent.Kind.SCAN).size(), told, label + ": ほかの人には知らせない")
+			for clone: Fighter in world.clones_of(id):
+				world.players.erase(clone.id)
+		world.remove(prey.id)
 
 
 ## 本人の待ち時間は返事が届いてから始まるので、返事が遅れると親より後に終わる。親の側だけ期限が過ぎた間に復活しても、本人はすぐに使える。
