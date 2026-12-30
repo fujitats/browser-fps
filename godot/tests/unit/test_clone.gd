@@ -18,6 +18,10 @@ func before_each() -> void:
 	_run(1)
 
 
+func after_each() -> void:
+	Arena.use(Arena.FIRST)
+
+
 func _put(p: Fighter, x: float, z: float = -18.0) -> void:
 	p.x = x
 	p.y = 0.0
@@ -64,7 +68,7 @@ func _shots(by: Fighter) -> int:
 func test_1位の人が倒されると_離れた所に_持ち主と同じ色の分身が1体出る() -> void:
 	var clone: Fighter = _clone_of(_me, _foe)
 	assert_eq(_world.players.size(), 3)
-	assert_true(Vector2i(roundi(clone.x), roundi(clone.z)) in Arena.SPAWNS, "出現地点に出る")
+	assert_true(Vector2i(roundi(clone.x), roundi(clone.z)) in Arena.spawns, "出現地点に出る")
 	assert_gt(_apart(clone, _me), CloneSpots.AWAY - 0.2)
 	assert_eq([clone.name, clone.color, clone.bot, clone.hp, clone.alive], ["自分の分身", _me.color, true, Rules.MAX_HP, true])
 	assert_eq(_me.deaths, 1)
@@ -336,45 +340,83 @@ func test_満員で全員が最下位で倒されても_分身は1人4体まで(
 	assert_eq(_world.players.size(), 11 + 44)
 
 
-## 1人に出る数までは、1体ずつ別の出現地点に出る。それより多い数でも、倒された所から離れ、壁にも、互いにも、立っている人にも重ならない。
-## 倒す場所は、マップの端から端までの床と箱の上を、等間隔に試す。
-func test_分身は_倒された所から離れた別々の所に_重ならずに出る() -> void:
+## どのマップでも、1人に出る数までは、1体ずつ別の出現地点に出る。それより多い数でも、倒された所から離れ、壁にも、互いにも、立っている人にも重ならない。
+## 倒す場所は、マップの端から端までを等間隔に試す。
+func test_分身は_どのマップでも_倒された所から離れた別々の所に_重ならずに出る() -> void:
 	var random: SeededRandom = SeededRandom.new(8)
-	var closest: float = INF
-	for row: Array in [[Clone.LIMIT, 3], [Arena.SPAWNS.size() * 2, 10]]: # [分身の数, 倒す場所の間隔]
-		var count: int = row[0]
-		for x: float in range(-30, 31, row[1]):
-			for z: float in range(-30, 31, row[1]):
-				var fallen: Pose = Pose.new()
-				fallen.x = x
-				fallen.z = z
-				var spots: Array[Body] = CloneSpots.find(fallen, count, [_me, _foe], random)
-				if spots.size() != count:
-					fail_test("%d 体のはずが %d 体" % [count, spots.size()])
-					return
-				var used: Dictionary[Vector2i, bool] = {}
-				for i: int in count:
-					var spot: Body = spots[i]
-					used[_nearest_spawn(spot)] = true
-					var bad: bool = Vector2(spot.x - x, spot.z - z).length() < CloneSpots.AWAY or not BodyPhysics.fits(spot.x, spot.y, spot.z, 0.0) \
-							or not spot.stands_on_ground() or _overlap(spot, _me) or _overlap(spot, _foe)
-					for other: Body in spots.slice(0, i):
-						bad = bad or _overlap(spot, other)
-						if count <= Clone.LIMIT:
-							closest = minf(closest, _apart(spot, other))
-					if bad:
-						fail_test("(%s, %s) で倒されたときの %d 体目 (%s, %s, %s)" % [x, z, i + 1, spot.x, spot.y, spot.z])
+	for number: int in range(Arena.FIRST, Arena.FIRST + Arena.COUNT):
+		assert_true(_world.change_map(number))
+		var closest: float = INF
+		for row: Array in [[Clone.LIMIT, 3], [Arena.spawns.size() * 2, 10]]: # [分身の数, 倒す場所の間隔]
+			for x: float in range(-30, 31, row[1]):
+				for z: float in range(-30, 31, row[1]):
+					var gap: float = _gap_of_spots(x, z, row[0], random)
+					if gap < 0.0:
 						return
-				if count <= Clone.LIMIT and used.size() != count:
-					fail_test("(%s, %s) で倒されたとき、%d 体が %d か所に出ました" % [x, z, count, used.size()])
-					return
-	assert_gt(closest, 8.0, "いちばん近い2体でも離れている")
-	gut.p("いちばん近い2体の間は %.1f m" % closest)
+					if row[0] <= Clone.LIMIT:
+						closest = minf(closest, gap)
+		assert_gt(closest, 8.0, "いちばん近い2体でも離れている")
+		gut.p("マップ%d: いちばん近い2体の間は %.1f m" % [number, closest])
+
+
+## (x, z) で倒された人の分身を count 体出し、いちばん近い2体の間を返す。決まりに合わなければ失敗にして負の数を返す。
+func _gap_of_spots(x: float, z: float, count: int, random: SeededRandom) -> float:
+	var label: String = "マップ%d の (%s, %s) で倒されたとき、" % [Arena.number, x, z]
+	var fallen: Pose = Pose.new()
+	fallen.x = x
+	fallen.z = z
+	var spots: Array[Body] = CloneSpots.find(fallen, count, [_me, _foe], random)
+	if spots.size() != count:
+		fail_test(label + "%d 体のはずが %d 体" % [count, spots.size()])
+		return -1.0
+	var closest: float = INF
+	var used: Dictionary[Vector2i, bool] = {}
+	for i: int in count:
+		var spot: Body = spots[i]
+		used[_nearest_spawn(spot)] = true
+		var bad: bool = Vector2(spot.x - x, spot.z - z).length() < CloneSpots.AWAY or not BodyPhysics.fits(spot.x, spot.y, spot.z, 0.0) \
+				or not spot.stands_on_ground() or _overlap(spot, _me) or _overlap(spot, _foe)
+		for other: Body in spots.slice(0, i):
+			bad = bad or _overlap(spot, other)
+			closest = minf(closest, _apart(spot, other))
+		if bad:
+			fail_test(label + "%d 体目 (%s, %s, %s)" % [i + 1, spot.x, spot.y, spot.z])
+			return -1.0
+	if count <= Clone.LIMIT and used.size() != count:
+		fail_test(label + "%d 体が %d か所に出ました" % [count, used.size()])
+		return -1.0
+	return closest
+
+
+## 満員の部屋でマップを替えながら、全員を最下位で倒す。替えた後の分身は、替えた先のマップの出現地点に出る。
+func test_マップを替えても_替えた先の出現地点に_離れて出る() -> void:
+	_world = GameWorld.new(SeededRandom.new(4))
+	var people: Array[Fighter] = []
+	for i: int in Rules.MAX_HUMANS + Rules.ROOM_BOTS:
+		people.append(_world.add("人%d" % i, i >= Rules.MAX_HUMANS))
+	for number: int in [2, 3, 1]:
+		_kill(people[0], people[1]) # 分身が出る前に替えたら、その分は出ない
+		assert_true(_world.change_map(number))
+		_world._settle_clones()
+		assert_eq(_world.players.size(), people.size(), "前のマップの分身は残らない")
+		for fallen: Fighter in people:
+			for p: Fighter in people:
+				p.kills = 0 if p == fallen else 5
+			fallen.guard_until = 0.0
+			_kill(people[1] if fallen == people[0] else people[0], fallen)
+			_world._settle_clones()
+			var used: Dictionary[Vector2i, bool] = {}
+			for clone: Fighter in _world.clones_of(fallen.id):
+				var spawn: Vector2i = _nearest_spawn(clone)
+				used[spawn] = true
+				assert_gt(_apart(clone, fallen), CloneSpots.AWAY - 0.01)
+				assert_lt(Vector2(clone.x - spawn.x, clone.z - spawn.y).length(), 4.0, "マップ%d の出現地点に出る" % number)
+			assert_eq(used.size(), Clone.LIMIT, "マップ%d で、別々の地点に4体" % number)
 
 
 func _nearest_spawn(spot: Body) -> Vector2i:
-	var best: Vector2i = Arena.SPAWNS[0]
-	for at: Vector2i in Arena.SPAWNS:
+	var best: Vector2i = Arena.spawns[0]
+	for at: Vector2i in Arena.spawns:
 		if Vector2(at.x - spot.x, at.y - spot.z).length() < Vector2(best.x - spot.x, best.y - spot.z).length():
 			best = at
 	return best

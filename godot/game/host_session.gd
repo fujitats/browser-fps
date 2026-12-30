@@ -17,8 +17,8 @@ var _network: Network
 var _guests: Dictionary[int, Guest] = {}
 
 
-func _init(name: String, bots: int, network: Network, random: RandomSource = null) -> void:
-	super(name, bots, random)
+func _init(name: String, bots: int, network: Network, random: RandomSource = null, first_map: int = Arena.FIRST) -> void:
+	super(name, bots, random, first_map)
 	_network = network
 	_network.opened.connect(_on_opened)
 	_network.failed.connect(failed.emit)

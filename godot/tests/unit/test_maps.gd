@@ -1,0 +1,247 @@
+extends GutTest
+## 3つのマップが遊べる形か、ボットが動けるか、試合中に切り替えられるか。部屋の全員がそろうかは test_online.gd で確かめる。
+
+const DT: float = 1.0 / 60.0
+
+
+func after_each() -> void:
+	Arena.use(Arena.FIRST)
+
+
+func _numbers() -> Array:
+	return range(Arena.FIRST, Arena.FIRST + Arena.COUNT)
+
+
+func test_マップは3つあり_番号で選べて_順に回る() -> void:
+	assert_eq(Arena.COUNT, 3)
+	var sizes: Dictionary[int, bool] = {}
+	for number: int in _numbers():
+		Arena.use(number)
+		assert_eq(Arena.number, number)
+		sizes[Arena.boxes.size()] = true
+	assert_eq(sizes.size(), 3, "どれも違う形")
+	assert_eq(_numbers().map(Arena.after), [2, 3, 1], "最後の次は最初に戻る")
+	assert_false(Arena.has(0) or Arena.has(4))
+
+
+## 満員でも同じ場所に重ならず、どこからでもほかの場所へ歩いて行ける。
+func test_出現地点は_マップの中で_壁に重ならず_互いに行き来できる() -> void:
+	for number: int in _numbers():
+		Arena.use(number)
+		assert_eq(Arena.spawns.size(), 16)
+		var first: Vector2i = Arena.spawns[0]
+		for s: Vector2i in Arena.spawns:
+			var label: String = "マップ%d の %s" % [number, s]
+			assert_lt(maxf(absf(s.x), absf(s.y)), Arena.HALF - Rules.RADIUS, label + " はマップの中")
+			assert_true(BodyPhysics.fits(s.x, 0.0, s.y, 0.0), label + " で立てる")
+			assert_has(Arena.spawns, -s, label + " の向かい側にもある")
+			for other: Vector2i in Arena.spawns:
+				assert_true(other == s or Vector2(s).distance_to(Vector2(other)) >= 8.0, "%s と %s は離れている" % [label, other])
+			for way: Array in [[first, s], [s, first]]:
+				_reaches(Vector3(way[0].x, 0.0, way[0].y), Vector3(way[1].x, 0.0, way[1].y), label)
+
+
+func test_ボットが巡回する地点は_すべてたどり着けて_戻れなくなる所もない() -> void:
+	for number: int in _numbers():
+		Arena.use(number)
+		for i: int in range(0, Arena.waypoints.size(), 3):
+			_reaches(Vector3(Arena.spawns[0].x, 0.0, Arena.spawns[0].y), Vector3(Arena.waypoints[i], Arena.waypoints[i + 1], Arena.waypoints[i + 2]), "マップ%d" % number)
+		Nav.prepare()
+		for spot: Nav.Spot in Nav._roads.spots:
+			if Nav._roads.within_reach[spot.index] and not Nav._roads.mutual[spot.index]:
+				fail_test("マップ%d の (%s, %s, %s) に入ると戻れない" % [number, spot.x, spot.y, spot.z])
+
+
+func _reaches(from: Vector3, to: Vector3, label: String) -> void:
+	var end: Nav.PathPoint = Nav.find_path(from.x, from.y, from.z, to.x, to.y, to.z)[-1]
+	assert_lt(Vector3(end.x, end.y, end.z).distance_to(to), 1.5, "%s: %s から %s へ行ける" % [label, from, to])
+
+
+## どちらの側に出ても有利不利がない。
+func test_どのマップも_180度回すと同じ形() -> void:
+	for number: int in _numbers():
+		Arena.use(number)
+		var known: Dictionary[String, bool] = {}
+		for b: MapBox in Arena.boxes:
+			known[_key(b)] = true
+		assert_true(Arena.boxes.all(func(b: MapBox) -> bool: return known.has(_key(b.turned()))), "マップ%d" % number)
+
+
+func _key(b: MapBox) -> String:
+	return str([b.x0, b.x1, b.z0, b.z1, b.y0, b.y1].map(func(v: float) -> int: return roundi(v * 1000.0)))
+
+
+## 遊び方の違い。段丘は遠くまで見通せて、織り路地はすぐ近くで遮られる。屋上の町はその間。
+func test_見通しの長さが_マップごとに大きく違う() -> void:
+	var far: Array[float] = []
+	for number: int in _numbers():
+		Arena.use(number)
+		Nav.prepare()
+		var total: float = 0.0
+		var count: int = 0
+		for spot: Nav.Spot in Nav._roads.spots:
+			if spot.index % 7 != 0 or not Nav._roads.mutual[spot.index]:
+				continue
+			for i: int in 8:
+				total += BodyPhysics.ray_map(PackedFloat64Array([spot.x, spot.y + Rules.EYE, spot.z]), BodyPhysics.look_dir(i * PI / 4.0 + 0.2, 0.0))
+				count += 1
+		far.append(total / count)
+	gut.p("見通しの平均(m): %s" % [far])
+	assert_gt(far[1], far[0] * 1.2, "段丘は、屋上の町より遠くまで見える")
+	assert_lt(far[2], far[0] * 0.8, "織り路地は、屋上の町より近くで遮られる")
+
+
+## 段丘の段は、跳べばどこからでも上がれ、跳ばずには上がれない。織り路地の壁と布の上には、いちばん高い床からブリンクしても届かない。
+func test_段と壁の高さは_跳べる高さに合っている() -> void:
+	assert_between(TerracesMap.TIER, Rules.STEP_HEIGHT + 0.1, Nav.JUMP_HEIGHT - 0.05)
+	var body: PlayerBody = PlayerBody.at(-18.0, WeaveMap.LEVEL2, -18.0)
+	Arena.use(3)
+	var input: MoveInput = MoveInput.new()
+	input.pitch = 1.5
+	var top: float = 0.0
+	for i: int in 90:
+		input.jump = i == 0 or i == 21 # 跳んで、いちばん高い所でブリンク
+		body.step(input, DT)
+		top = maxf(top, body.y)
+	assert_gt(top, WeaveMap.LEVEL2 + 4.0, "真上に上がった")
+	assert_lt(top, WeaveMap.WALL_TOP)
+
+
+## 1人用の人数で戦わせる。行き先があるのに同じ場所から動けなければ、はまっている。
+func test_ボットは_どのマップでも_動き回って撃ち合い_はまらない() -> void:
+	for number: int in _numbers():
+		Arena.use(number)
+		var world: GameWorld = GameWorld.new(SeededRandom.new(40 + number))
+		for i: int in Rules.SOLO_BOTS + 1:
+			world.add("ボット%d" % i, true)
+		var from: Dictionary[int, Vector3] = {}
+		var still: Dictionary[int, int] = {}
+		var longest: int = 0
+		var where: String = ""
+		var highest: float = 0.0
+		var walked: float = 0.0
+		var counts: Dictionary[GameEvent.Kind, int] = {}
+		for frame: int in 40 * 60:
+			world.update(DT)
+			for e: GameEvent in world.take_events():
+				counts[e.kind] = counts.get(e.kind, 0) + 1
+			for p: Fighter in world.players.values():
+				var at: Vector3 = Vector3(p.x, p.y, p.z)
+				highest = maxf(highest, p.y if p.on_ground else 0.0)
+				if not p.alive or not from.has(p.id) or from[p.id].distance_to(at) > 1.0 or p.brain._target_id != 0:
+					walked += from[p.id].distance_to(at) if from.has(p.id) and p.alive else 0.0
+					from[p.id] = at
+					still[p.id] = 0
+				still[p.id] += 1
+				if still[p.id] > longest:
+					longest = still[p.id]
+					where = "%s %s" % [p.name, at]
+		var label: String = "マップ%d" % number
+		gut.p("%s: 射撃 %d、命中 %d、撃破 %d、最も高い所 %.1f m、動かなかった最長 %.1f 秒(%s)" % [label, counts.get(GameEvent.Kind.SHOT, 0), counts.get(GameEvent.Kind.HIT, 0), counts.get(GameEvent.Kind.KILL, 0), highest, longest / 60.0, where])
+		assert_gt(counts.get(GameEvent.Kind.SHOT, 0), 60, label + ": 撃ち合う")
+		assert_gt(counts.get(GameEvent.Kind.KILL, 0), 5, label + ": 倒し合う")
+		assert_gt(highest, 2.0, label + ": 高い所にも上がる")
+		assert_gt(walked, 300.0, label + ": 動き回る")
+		assert_lt(longest / 60.0, 4.0, label + ": 同じ場所から動けないボットがいない")
+
+
+# ---- 切り替え ----
+
+func test_切り替えると_全員が新しいマップの出現地点に出直し_分身は消え_得点は残る() -> void:
+	var world: GameWorld = GameWorld.new(SeededRandom.new(5))
+	var me: Fighter = world.add("自分")
+	for i: int in Rules.MAX_HUMANS + Rules.ROOM_BOTS - 1:
+		world.add("相手%d" % i, i >= Rules.MAX_HUMANS - 1)
+	var foe: Fighter = world.players[2]
+	world._damage(me, foe, false, Rules.MAX_HP)
+	world.update(DT)
+	assert_gt(world.clones_of(foe.id).size(), 0)
+	world._damage(me, world.players[3], false, Rules.MAX_HP) # 分身が出る前に切り替わる
+	me.hp = 10
+	me.weapon.ammo = 1
+	me.scan_ready_at = world.time + 9.0
+	world.fire(me, 0.0, 0.0, world.time, false)
+	var lives: Dictionary[int, int] = {}
+	for p: Fighter in world.players.values():
+		lives[p.id] = p.life
+	for number: int in [2, 3, 1]:
+		assert_true(world.change_map(number))
+		assert_eq([Arena.number, world.snapshot().map], [number, number])
+		assert_eq(world.players.size(), Rules.MAX_HUMANS + Rules.ROOM_BOTS, "分身だけが消える")
+		var used: Dictionary[Vector2i, bool] = {}
+		for p: Fighter in world.players.values():
+			var at: Vector2i = Vector2i(roundi(p.x), roundi(p.z))
+			assert_has(Arena.spawns, at)
+			used[at] = true
+			lives[p.id] += 1
+			assert_eq([p.alive, p.hp, p.life, p.y], [true, Rules.MAX_HP, lives[p.id], 0.0], p.name)
+			assert_gt(world.guard_left(p), 4.9, "復活と同じ無敵")
+		assert_eq(used.size(), world.players.size(), "満員でも、1人ずつ違う場所に出る")
+		var kinds: Array = world.take_events().map(func(e: GameEvent) -> GameEvent.Kind: return e.kind)
+		assert_does_not_have(kinds, GameEvent.Kind.SHOT, "前のマップの弾は映さない")
+		world.update(DT)
+		assert_eq(world.players.size(), Rules.MAX_HUMANS + Rules.ROOM_BOTS, "後から分身が出てこない")
+	assert_eq([me.kills, foe.deaths, me.weapon.ammo, me.scan_ready_at], [2, 1, Rules.MAGAZINE, 0.0])
+
+
+func test_ない番号には切り替わらない() -> void:
+	var world: GameWorld = GameWorld.new(SeededRandom.new(1))
+	var me: Fighter = world.add("自分")
+	for number: int in [0, 4, -1]:
+		assert_false(world.change_map(number))
+	assert_eq([Arena.number, world.map, me.life], [1, 1, 1])
+
+
+func test_1人用で_選んだマップから始まり_次へ回る() -> void:
+	var session: SoloSession = SoloSession.new("自分", 3, SeededRandom.new(1), 2)
+	var play: Play = Play.new(session)
+	var seen: Array[int] = []
+	play.map_changed.connect(func(number: int) -> void: seen.append(number))
+	play.tick(DT, DT)
+	for want: int in [3, 1]:
+		play.scan_left = 2.0
+		session.next_map()
+		assert_eq([Arena.number, play.map], [want, want], "呼んだらすぐに、画面にも届く")
+		assert_has(Arena.spawns, Vector2i(roundi(play.body.x), roundi(play.body.z)), "自分の体も出直す")
+		assert_eq(play.buffer.sample(DT).size(), 4)
+		for shown: Snapshot.PlayerView in play.buffer.sample(DT): # 前のマップでの位置を映さない
+			assert_has(Arena.spawns, Vector2i(roundi(shown.x), roundi(shown.z)))
+		assert_eq(play.scan_left, 0.0)
+		play.tick(DT, DT * 2.0)
+	assert_eq(seen, [2, 3, 1])
+
+
+## 試合中に少しずつ作った道も、一度に作った道と同じ。作っている間も、いまのマップは変わらない。
+func test_次のマップの道は_試合を止めずに少しずつ作れて_同じものになる() -> void:
+	Arena.use(2)
+	Nav.prepare()
+	var whole: Nav.Roads = Nav._roads
+	Arena.use(1)
+	Nav.prepare()
+	var playing: Nav.Roads = Nav._roads
+	Nav._made.erase(2)
+	var steps: int = 0
+	while not Nav.prepare_ahead(2, 0.02):
+		steps += 1
+		assert_eq(Arena.number, 1)
+		assert_eq(Nav._roads, playing)
+	assert_gt(steps, 5)
+	var made: Nav.Roads = Nav._made[2]
+	assert_eq(made.spots.size(), whole.spots.size())
+	assert_eq(made.mutual, whole.mutual)
+	assert_true(range(made.spots.size()).all(func(i: int) -> bool: return made.spots[i].to == whole.spots[i].to and made.spots[i].jump == whole.spots[i].jump))
+
+
+func test_画面は_いまのマップだけを見せる() -> void:
+	var arena: ArenaView = add_child_autofree(ArenaView.new())
+	arena.prepare_maps()
+	assert_eq(Arena.number, 1, "用意しても、いまのマップは変わらない")
+	var skies: Dictionary[Color, bool] = {}
+	for number: int in _numbers():
+		Arena.use(number)
+		arena.add_tracer(PackedFloat64Array([0, 1, 0]), PackedFloat64Array([0, 1, 9]), false, false)
+		arena.show_map()
+		assert_eq(arena._maps.keys().filter(func(n: int) -> bool: return arena._maps[n].visible), [number])
+		assert_eq(arena._tracers.size(), 0)
+		skies[arena._environment.background_color] = true
+	assert_eq(skies.size(), 3, "空の色も違う")

@@ -4,9 +4,9 @@ extends RefCounted
 ## 地形が JS 版と違うので、JS 版の部屋とはつながらない(版が合わず、入るときに断る)。
 ## 欄の名前を知っているのはこのファイルだけ。
 
-## 部屋に入るときに比べる版。JS 版の VERSION と同じ作り方(通信の形と地形から作る)で、地形は Godot 版のもの。最後の欄は、親の知らせを詰めて送ること(pack)。
+## 部屋に入るときに比べる版。JS 版の VERSION と同じ作り方(通信の形と地形から作る)で、地形は Godot 版のもの。z は親の知らせを詰めて送ること(pack)、maps の後は2つ目からのマップの形。
 ## 地形を変えて合わなくなれば、テストが失敗する
-const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z"
+const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+maps32b395"
 ## 欄に入るべきもの。ID は1以上、COUNT は0以上の整数、POINT は3つの数。数はどれも有限
 enum Is { ID, COUNT, NUMBER, FLAG, TEXT, POINT }
 
@@ -197,7 +197,10 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 		if p.owner != 0: # 分身だけに付ける、Godot 版だけの欄。JS 版は読まずに捨て、ふつうのボットとして描く
 			row.owner = p.owner
 		players.append(row)
-	return {"time": snapshot.time, "players": players}
+	var made: Dictionary = {"time": snapshot.time, "players": players}
+	if snapshot.map != Arena.FIRST: # 最初のマップでないときだけに付ける、Godot 版だけの欄
+		made.map = snapshot.map
+	return made
 
 
 ## 人の番号。1以上の整数でなければ 0。
@@ -237,6 +240,10 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		return null
 	var snapshot: Snapshot = Snapshot.new()
 	snapshot.time = value.time
+	if value.has("map"):
+		if not _is(value.map, Is.ID) or not Arena.has(int(value.map)):
+			return null
+		snapshot.map = int(value.map)
 	for d: Variant in value.players:
 		if not _has(d, PLAYER_FIELDS) or (d.has("owner") and not _is(d.owner, Is.ID)):
 			return null

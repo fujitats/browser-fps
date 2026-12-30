@@ -25,7 +25,7 @@ class Place extends RefCounted:
 ## others は、生きている人と、ほかの分身。足元の位置だけを持つ体を count 個返す。
 static func find(fallen: Pose, count: int, others: Array[Fighter], random: RandomSource) -> Array[Body]:
 	var places: Array[Place] = []
-	for at: Vector2i in Arena.SPAWNS:
+	for at: Vector2i in Arena.spawns:
 		var place: Place = Place.new()
 		place.at = at
 		if _far(fallen, at.x, at.y):
