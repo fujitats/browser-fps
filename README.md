@@ -130,6 +130,7 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 | 場所 | 役割 |
 | --- | --- |
 | `godot/core/` | ルール、マップ、動き方、当たり判定、ボットとその道案内(表示を知らない) |
+| `godot/assets/` | 文字の形と、前もって作ったボットの道 |
 | `godot/game/` | 1試合の進行(1人用・部屋の親・参加者)と、操作・表示・音のつなぎ |
 | `godot/net/` | 送り合う知らせの形と、通信の口 |
 | `godot/web/` | 書き出したページで動く JavaScript(JS 版の `js/net/peer.js` とのつなぎと、裏のタブで試合を止めない時計) |
@@ -144,7 +145,9 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 - JS 版の数値と動きを正とします。`js/core/` を変えたら `godot/core/` も合わせます。`js/view/hud.js` の倒した記録(文・行数・残る秒数)、`js/view/hurtfrom.js` の撃たれた向き、`js/view/ability.js` の能力のアイコンの状態と、音(`js/view/` の `audio.js`・`mixer.js`・`soundscape.js`・`footing.js`)も同じです。食い違うと GitHub Actions のテストが失敗します。
 - マップは Godot 版だけのものです。形は `godot/core/` の `map_rooftops.gd`（1）・`map_terraces.gd`（2）・`map_weave.gd`（3）、空と光と地面の色は `godot/view/map_look.gd` にあり、番号で選んだいまのマップを `Arena` が持ちます。どれも180度回すと同じ形にします（どちらの側でも有利不利がなく、ボットの道もその前提で作ります）。
 - JS 版との突き合わせは、JS 版の計算をマップ1の地形の上で動かして行います。マップ1の地形・リスポーンの場所・巡回地点を変えたら、下の「テスト」の2つの手順で記録を作り直します。マップ2と3は突き合わせに使わないので、記録の作り直しは要りません。どのマップでも、地形を変えたら `Wire.VERSION` をテストが示す値に直します。
-- 試合中にマップを切り替えるには、部屋を作った人（か1人用）の試合で `Session.next_map()` か `Session.change_map(番号)` を呼びます。全員が新しいマップに出直し、分身は消え、得点は残ります。番号は試合のようすの `map` の欄（1 なら省く）で参加者に届きます。次のマップのボットの道は、試合中に少しずつ作っておきます（`Nav.prepare_ahead`）。
+- 試合中にマップを切り替えるには、部屋を作った人（か1人用）の試合で `Session.next_map()` か `Session.change_map(番号)` を呼びます。全員が新しいマップに出直し、分身は消え、得点は残ります。番号は試合のようすの `map` の欄（1 なら省く）で参加者に届きます。3つのマップのボットの道は、試合を始めるときにすべて読んでおくので、いつ、どのマップへ切り替えても止まりません。
+- ボットの道は、作るのに数秒かかるので、作ったものを `godot/assets/roads/` に置いてあります。どのマップでも、地形か、歩く・跳ぶ動きを変えたら、下の「テスト」の `export_roads.gd` で作り直します。忘れるとテストが失敗します。
+- 描き方の新しい素材（透ける・光る・影を付けないなど、設定の組み合わせが今までにないもの）を試合中に出すときは、`ArenaView._make_samples` にも足します。ブラウザーでは、初めて描くときに画面が止まるので、始める前に一度描いておくためです。
 - 開発中にマップを選ぶには、アドレスに `?map=2` を付けて開くか、`godot --path godot -- --map=2` で起動します。選んで起動したときだけ、試合中に M キーで次のマップに切り替えられます（オンラインでは部屋を作った人だけ）。
 - ボットの強さで変わる数値は `godot/core/bot_strength.gd` だけに置きます。「中」の撃ち方（狙い・反応・撃つ割合）は JS 版と同じ値にします。スキルや特別な動きは Godot 版だけのもので、いつ使うかは `bot_brain.gd`、動き方は `bot_moves.gd` にあります。JS 版との突き合わせでは、`GameWorld.bots_use_skills` を false にして止めます。試合の設定によらず強さを決めたいボットは、`GameWorld.add` に `BotStrength` を渡します。
 - オンラインの知らせの形(`godot/net/wire.gd`)の欄は、JS 版の `js/core/protocol.js` と `js/session.js` に合わせます。`Wire.VERSION` は、JS 版の `VERSION` と同じ作り方を Godot 版のマップ1でした値に、Godot 版だけの印（`+z+round` と、マップ2・3の形から作る `+maps…`）を付けたものです。通信の形を変えたら、印も変えます。例外は、すぐに復活する知らせ(`respawn`)と、それを受け取れることを伝える入室の返事の欄(`canRespawn`)、マップの番号の欄(`map`)、分身の持ち主の欄(`owner`)、倒されたのが分身だと伝える欄(`targetClone`)、ラウンドの欄(`round`)、全体の合計の欄(`totalKills`・`totalDeaths`)です。Godot 版だけのものです。
@@ -172,6 +175,7 @@ Web 版の Godot では、鳴らす途中で残響やフィルターをかけら
 
 ```powershell
 godot --headless --path godot --import                            # 初回と、ファイルを足したとき。ほかの行より先に流す
+godot --headless --path godot -s tests/export_roads.gd            # マップか、歩く・跳ぶ動きを変えたときだけ
 godot --headless --path godot -s tests/export_arena.gd            # マップ1を変えたときだけ。続けて次の行も流す
 node tools/golden.mjs                                             # js/core/ か音かマップ1か、人とボットの数を変えたときだけ(Node.js 24)
 godot --headless --path godot -s addons/gut/gut_cmdln.gd
