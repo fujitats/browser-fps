@@ -12,8 +12,9 @@ func test_数値が同じ() -> void:
 		wanted[key.to_snake_case().to_upper()] = golden("body")[key]
 	for key: String in golden("scan"): # 届く距離は記録に入っていない。Godot 版のサーチに距離の限りはない
 		wanted["SCAN_" + key.to_snake_case().to_upper()] = golden("scan")[key]
-	wanted["SCOPED_BODY_DAMAGE"] = golden("scopedBodyDamage") # この2つは Godot 版だけの数値
+	wanted["SCOPED_BODY_DAMAGE"] = golden("scopedBodyDamage") # この3つは Godot 版だけの数値
 	wanted["SCOPED_HEAD_DAMAGE"] = golden("scopedHeadDamage")
+	wanted["SCOPED_FALLOFF_STRETCH"] = golden("scopedFalloffStretch")
 	for key: String in wanted:
 		assert_eq(float(constants.get(key, NAN)), float(wanted[key]), key)
 	assert_eq(constants.size(), wanted.size(), "数値の数")
@@ -51,8 +52,13 @@ func test_威力の値() -> void:
 	for row: Array in [[0.0, 25, 50], [10.0, 23, 45], [15.0, 20, 41], [20.0, 18, 35], [30.0, 12, 25], [40.0, 10, 20], [100.0, 10, 20]]:
 		assert_eq(Rules.bullet_damage(false, row[0], false), row[1], "頭以外 %s m" % row[0])
 		assert_eq(Rules.bullet_damage(true, row[0], false), row[2], "頭 %s m" % row[0])
-		assert_eq(Rules.bullet_damage(false, row[0], true), 5, "スコープで頭以外 %s m。離れても減らない" % row[0])
-		assert_eq(Rules.bullet_damage(true, row[0], true), 10, "スコープで頭 %s m。離れても減らない" % row[0])
+
+
+## スコープの一発の、弾1発の威力。80m で 0.4 倍になり、その先は変わらない。
+func test_スコープの威力の値() -> void:
+	for row: Array in [[0.0, 5, 10], [20.0, 5, 9], [40.0, 4, 7], [60.0, 2, 5], [80.0, 2, 4], [80.1, 2, 4], [100.0, 2, 4]]:
+		assert_eq(Rules.bullet_damage(false, row[0], true), row[1], "頭以外 %s m" % row[0])
+		assert_eq(Rules.bullet_damage(true, row[0], true), row[2], "頭 %s m" % row[0])
 
 
 ## 弾1発では四捨五入で見えないので、威力の大きい頭で、離れるほど増えず、1m で急に変わらないことを確かめる。
