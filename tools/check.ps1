@@ -517,6 +517,17 @@ try {
   Invoke-Look $b 200 0
   Assert-That 'マウスで視点が回る' (Wait-Js $a "Math.abs($onA.yaw - $yaw + 0.44) < 0.01" 3)
   Invoke-Look $b -200 0
+  # 1回の 900 は 1.98 ラジアン。10回で3回転と少し
+  Assert-That '視点が元の向きに戻る' (Wait-Js $a "Math.abs($onA.yaw - $yaw) < 0.01" 3)
+  foreach ($way in @('右', 900), @('左', -900)) {
+    $from = (Invoke-Js $a $onA).yaw
+    for ($i = 0; $i -lt 10; $i++) { Invoke-Look $b $way[1] 0 }
+    Assert-That "$($way[0])へ3回転しても止まらない" (Wait-Js $a "Math.abs($onA.yaw - $from + $($way[1] * 0.022)) < 0.01" 3) "$([Math]::Round((Invoke-Js $a $onA).yaw - $from, 2)) ラジアン"
+  }
+  Invoke-Js $b "document.querySelector('canvas').dispatchEvent(new MouseEvent('mouseleave')); 1" | Out-Null
+  Invoke-Look $b 200 0
+  Assert-That 'マウスの固定中にポインターが外へ出たと知らされても、視点が回る' (Wait-Js $a "Math.abs($onA.yaw - $yaw + 0.44) < 0.01" 3)
+  Invoke-Look $b -200 0
   # 参加者が送ったもののうち、ここから後の分
   function Reset-Sent { Invoke-Js $b 'window.__seen.sent.length = 0; 1' | Out-Null }
   Reset-Sent
