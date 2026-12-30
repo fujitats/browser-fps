@@ -363,6 +363,18 @@ func test_分身が_両方の画面で同じに見え_得点もそろう() -> vo
 		before_each()
 
 
+func test_参加者が抜けると_その分身もいなくなる() -> void:
+	_keep_clones = true
+	var seats: Array[Seat] = _pair()
+	var world: GameWorld = seats[0].session._world
+	world._damage(world.players[1], world.players[2], false, Rules.MAX_HP)
+	_run(seats, 3)
+	assert_eq(_names(seats[0]), ["親", "参加者", "参加者の分身"])
+	seats[1].session.leave()
+	_run([seats[0]], 5)
+	assert_eq(_names(seats[0]), ["親"])
+
+
 ## 色が人ごとに違うと、同じ色が2人いるか、だれも使っていなかった色が増えたときに、分身だと分かる。
 func test_本人も分身もボットも_どの画面でも同じ色() -> void:
 	_keep_clones = true
@@ -388,18 +400,6 @@ func test_本人も分身もボットも_どの画面でも同じ色() -> void:
 			looks[avatar._materials.map(func(m: StandardMaterial3D) -> Color: return Color(m.albedo_color, 1.0))] = true
 		assert_eq(looks.size(), 1, "体の色の組み合わせは1通り")
 		arena.clear()
-
-
-func test_参加者が抜けると_その分身もいなくなる() -> void:
-	_keep_clones = true
-	var seats: Array[Seat] = _pair()
-	var world: GameWorld = seats[0].session._world
-	world._damage(world.players[1], world.players[2], false, Rules.MAX_HP)
-	_run(seats, 3)
-	assert_eq(_names(seats[0]), ["親", "参加者", "参加者の分身"])
-	seats[1].session.leave()
-	_run([seats[0]], 5)
-	assert_eq(_names(seats[0]), ["親"])
 
 
 func test_サーチの結果は使った人だけに届く() -> void:
