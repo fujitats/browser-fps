@@ -696,7 +696,7 @@ func test_満員なら断る() -> void:
 		seats.append(_guest("参加者%d" % (i + 1)))
 	_run(seats, 10)
 	var last: Seat = seats.pop_back()
-	assert_eq(last.failure, "この部屋は満員です(最大8人)。")
+	assert_eq(last.failure, "この部屋は満員です(最大4人)。")
 	assert_true(seats.all(func(s: Seat) -> bool: return s.play != null))
 	assert_eq(_names(seats[0]).size(), Rules.MAX_HUMANS + 2)
 
@@ -831,6 +831,9 @@ func test_部屋を作ると_招待の画面が出る() -> void:
 	main.start()
 	await wait_process_frames(4)
 	assert_false(main.menu._invite.visible, "1人遊びでは出さない")
+	main._physics_process(DT)
+	var solo: Array[Snapshot.PlayerView] = main.play.buffer.latest().players
+	assert_eq([solo.size(), solo.filter(func(p: Snapshot.PlayerView) -> bool: return p.bot).size()], [4, 3], "1人用は、自分とボット3体")
 	assert_eq(main.hud._room.text, "")
 	main.leave()
 

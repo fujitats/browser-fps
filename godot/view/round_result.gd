@@ -85,7 +85,7 @@ static func _fill(table: GridContainer, cells: PackedStringArray, mine: int) -> 
 		table.add_child(cell)
 
 
-## 満員の11人でも、低い窓と狭い窓の中に収まる大きさにする。
+## 満員の7人でも、低い窓と狭い窓の中に収まる大きさにする。
 func _fit() -> void:
 	var lines: float = maxf(12.0, _round_table.get_child_count() / float(COLUMNS)) + 5.0
 	var font_size: int = clampi(floori(minf(size.y / lines / 1.5, size.x / 50.0)), 1, 16)
