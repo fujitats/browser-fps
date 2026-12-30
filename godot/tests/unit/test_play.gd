@@ -403,6 +403,44 @@ func test_ほかの人の頭の上に名前を出さない() -> void:
 	assert_eq(_main.arena.find_children("*", "Label3D", true, false).size(), 0)
 
 
+## 画面を開かずに動かすと、マウスは固定されない。ブラウザに断られたときと同じになる。
+func test_マウスが固定されなければ知らせ_一時停止の間は隠す() -> void:
+	var notice: Label = _main.hud._unheld
+	_main.resume()
+	_main._watch_mouse(DT)
+	assert_false(notice.visible, "すぐには出さない")
+	_main._watch_mouse(Main.HOLD_NOTICE)
+	assert_true(notice.visible)
+	assert_false(_main.paused, "固定されるまでも遊べる")
+	_main.hud._playing.visible = false
+	assert_true(notice.is_visible_in_tree(), "ラウンドの結果を見せている間も出す")
+	var yaw: float = _main.play.yaw
+	for x: float in [100.0, -100.0, -100.0]:
+		var moved: InputEventMouseMotion = InputEventMouseMotion.new()
+		moved.relative = Vector2(x, 0.0)
+		_main._input(moved)
+		assert_eq(_main.play.yaw, yaw, "固定されていなければ、左右どちらにも回らない")
+	_main.pause()
+	_main._watch_mouse(DT)
+	assert_false(notice.visible)
+	_button(MOUSE_BUTTON_LEFT) # 一時停止の間のクリックでは再開しない
+	assert_true(_main.paused)
+	_main.resume()
+	_main._watch_mouse(Main.HOLD_NOTICE)
+	assert_true(notice.visible)
+	_button(MOUSE_BUTTON_LEFT)
+	_main._watch_mouse(DT)
+	assert_false(notice.visible, "クリックで、固定を頼み直す")
+
+
+func test_固定が外れると一時停止になる() -> void:
+	_main.resume()
+	_main._was_captured = true
+	_main._watch_mouse(DT)
+	assert_true(_main.paused)
+	assert_true(_main.menu.visible)
+
+
 func test_一時停止と退出() -> void:
 	_key(KEY_W)
 	_key(KEY_ESCAPE)

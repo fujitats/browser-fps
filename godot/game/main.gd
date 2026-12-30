@@ -3,6 +3,11 @@ extends Node
 ## 画面の組み立てと操作。キーとマウスを試合に伝え、起きたことを表示と音に振り分ける。
 
 const MOUSE_SPEED: float = 0.0022
+## マウスの固定を断られたとき、頼み直す間隔と、あきらめるまでの秒。Esc で外した直後の約1秒は、ブラウザが必ず断る
+const HOLD_RETRY: float = 1.0
+const HOLD_GIVE_UP: float = 4.5
+## これだけ待っても固定されなければ、クリックするように知らせる
+const HOLD_NOTICE: float = 0.5
 
 ## 参加中の試合。タイトル画面では null
 var play: Play = null
@@ -27,6 +32,8 @@ var _testing_maps: bool = false
 var _held: Dictionary[int, Key] = {}
 ## マウスが一度でも固定されたか。固定が外れたら(Esc など)一時停止にする
 var _was_captured: bool = false
+## 遊び始めてから、まだ一度も固定されていない秒
+var _unheld_for: float = 0.0
 
 
 func _ready() -> void:
@@ -154,6 +161,7 @@ func resume() -> void:
 	paused = false
 	menu.visible = false
 	_was_captured = false
+	_unheld_for = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -253,16 +261,31 @@ func _physics_process(delta: float) -> void:
 		return
 	if play == null:
 		return
-	if not paused:
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			_was_captured = true
-		elif _was_captured:
-			pause()
+	_watch_mouse(delta)
 	play.tick(delta, _now())
 	arena.follow(play)
 	soundscape.settle()
 	if not _ended.is_empty():
 		leave(_ended)
+
+
+## マウスの固定は、頼んだ後に断られたり、Esc やウィンドウの切り替えで外れたりする。外れたら一時停止にし、断られたら頼み直して知らせる。
+func _watch_mouse(delta: float) -> void:
+	var captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if paused:
+		if captured: # 頼んでいた固定が、一時停止の後に届いた
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif captured:
+		_was_captured = true
+		_unheld_for = 0.0
+	elif _was_captured:
+		pause()
+	else:
+		var before: float = _unheld_for
+		_unheld_for += delta
+		if _unheld_for < HOLD_GIVE_UP and floorf(before / HOLD_RETRY) != floorf(_unheld_for / HOLD_RETRY):
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	hud.show_unheld(not paused and not captured and _unheld_for >= HOLD_NOTICE)
 
 
 func _process(delta: float) -> void:

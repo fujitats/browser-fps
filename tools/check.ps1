@@ -334,7 +334,15 @@ $pretendLock = @'
   let locked = null;
   const set = (element) => { locked = element; document.dispatchEvent(new Event('pointerlockchange')); };
   Object.defineProperty(Document.prototype, 'pointerLockElement', { get: () => locked });
-  Element.prototype.requestPointerLock = function () { set(this); return Promise.resolve(); };
+  // asked: 頼まれ方の記録、refuse: 断る残りの回数、old: 動きを直接読む方式がないことにする
+  const lock = window.__lock = { asked: [], refuse: 0, old: false };
+  Element.prototype.requestPointerLock = function (options) {
+    lock.asked.push(options?.unadjustedMovement ? 'direct' : 'plain');
+    if (lock.old && options?.unadjustedMovement) return Promise.reject(new DOMException('', 'NotSupportedError'));
+    if (lock.refuse > 0) { lock.refuse--; return Promise.reject(new DOMException('', 'SecurityError')); }
+    set(this);
+    return Promise.resolve();
+  };
   Document.prototype.exitPointerLock = () => set(null);
 })();
 '@
@@ -473,6 +481,29 @@ try {
   Save-Shot $a '5-pause'
   Invoke-Click $a 'resume'
   Assert-That '「ゲームに戻る」で続きを遊べる' (Wait-Js $a '!!document.pointerLockElement && window.__playing' 3)
+
+  Write-Host '--- マウスの固定の頼み方 ---'
+  $asked = { Invoke-Js $a "window.__lock.asked.splice(0).join()" }
+  $how = & $asked
+  Assert-That '動きをマウスから直接読む方式で頼む' ($how -match '^direct(,direct)*$') $how
+  Invoke-Js $a 'window.__lock.refuse = 2; document.exitPointerLock(); 1' | Out-Null
+  Start-Sleep -Milliseconds 300
+  Invoke-Click $a 'resume'
+  Start-Sleep -Milliseconds 800
+  Save-Shot $a '5-unheld'
+  $refused = Invoke-Js $a '!document.pointerLockElement'
+  Assert-That '断られても、クリックせずに頼み直して固定する' ($refused -and (Wait-Js $a '!!document.pointerLockElement' 4)) (& $asked)
+  $still = "for (let i = 0; i < 25; i++) document.querySelector('canvas').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: BUTTONS })); 1"
+  Invoke-Js $a $still.Replace('BUTTONS', 'i % 2') | Out-Null
+  $how = & $asked
+  Assert-That 'ボタンの上げ下げだけでは、頼み方を変えない' ($how -eq '') $how
+  Invoke-Js $a $still.Replace('BUTTONS', '0') | Out-Null
+  $how = & $asked
+  Assert-That '動きが0の知らせが続いたら、ふつうの方式で頼み直す' ($how -eq 'plain') $how
+  Open-Game $a
+  Invoke-Js $a 'window.__lock.old = true; 1' | Out-Null
+  Invoke-Click $a 'solo'
+  Assert-That '直接読む方式がなければ、ふつうの方式で固定する' ((Test-Playing $a) -and (Wait-Js $a '!!document.pointerLockElement' 3)) (& $asked)
   Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'
   Wait-Js $a '!document.pointerLockElement' 3 | Out-Null
   Start-Sleep -Milliseconds 300
