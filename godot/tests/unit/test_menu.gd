@@ -119,6 +119,7 @@ func _check_width(shade: Control, width: int) -> void:
 func test_狭い窓でも_数値と操作部分が横にはみ出さない() -> void:
 	_menu.show_volume({Settings.Volume.MASTER: 100, Settings.Volume.EFFECTS: 100}) # いちばん長い数値
 	_menu.show_invite("ABC234", "https://example.com/?room=ABC234")
+	_menu.show_bot_rule(true)
 	for fov: float in [Settings.DEFAULT_FOV, Settings.MAX_FOV]: # いちばん長い数値と、右端
 		_menu.show_fov(fov)
 		for width: int in [480, 560, 660, 1280]:

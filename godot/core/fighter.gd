@@ -20,3 +20,5 @@ var guard_until: float = 0.0
 var scan_ready_at: float = 0.0
 var weapon: Weapon
 var brain: BotBrain = null
+## このボットだけの強さ。null なら、試合の設定(GameWorld.bot_level)に従う
+var strength: BotStrength = null
