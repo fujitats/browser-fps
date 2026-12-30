@@ -79,16 +79,18 @@ function cloneSpots(fallen, count, others, random) {
         if (to) { seen.add(`${cell}`); queue.push({ ...to, cell }); }
       }
     }
-    return start;
+    return null;
   };
-  while (spots.length < count) {
+  while (spots.length < count && places.length) {
     let best = null, bestScore = 0;
     for (const place of places) {
       const score = place.nearest + random() * 4;
       if (!best || place.used < best.used || (place.used === best.used && score > bestScore)) { best = place; bestScore = score; }
     }
+    const spot = openSpot(best);
+    if (!spot) { places.splice(places.indexOf(best), 1); continue; } // 周りが埋まっているので、別の地点で選び直す
     best.used += 1;
-    const { x, y, z } = openSpot(best);
+    const { x, y, z } = spot;
     spots.push({ x, y, z });
     for (const place of places) comeNear(place, spots.at(-1));
   }

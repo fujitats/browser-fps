@@ -437,6 +437,51 @@ func test_マップを替えても_替えた先の出現地点に_離れて出�
 			assert_eq(used.size(), Clone.LIMIT, "マップ%d で、別々の地点に4体" % number)
 
 
+## 満員の部屋で、分身が残ったまま続けて倒されても、出てきた分身は、生きている人にも、ほかの分身にも重ならない。
+## マップ3には、周りへ少ししか歩けない出現地点がある。そこが埋まっていたら、別の地点に出す。
+func test_混み合っていても_生きている人にもほかの分身にも重ならずに出る() -> void:
+	for number: int in range(Arena.FIRST, Arena.FIRST + Arena.COUNT):
+		for i: int in 12:
+			for together: bool in [false, true]:
+				_fill_room(number, i, together)
+
+
+## 全員を最下位で2回ずつ倒す。together なら、全員の分身が同じ更新で出る。
+func _fill_room(number: int, chance: int, together: bool) -> void:
+	_world = GameWorld.new(SeededRandom.new(chance))
+	_world.change_map(number)
+	var people: Array[Fighter] = []
+	for i: int in Rules.MAX_HUMANS + Rules.ROOM_BOTS:
+		people.append(_world.add("人%d" % i, i >= Rules.MAX_HUMANS))
+	for turn: int in 2:
+		for fallen: Fighter in people:
+			for p: Fighter in people:
+				p.kills = 0 if p == fallen else 5
+			fallen.guard_until = 0.0
+			_kill(people[1] if fallen == people[0] else people[0], fallen)
+			if not together:
+				_settle_apart([fallen], number)
+				if turn == 0: # 1回目は倒れたままにせず、立っている人も混ぜる
+					_world.respawn(fallen.id, fallen.life)
+		if together:
+			_settle_apart(people, number)
+			for p: Fighter in people:
+				_world.respawn(p.id, p.life)
+
+
+## 分身を出し、出てきた分身が、4体ずつ、倒された所から離れ、だれとも重なっていないことを確かめる。
+func _settle_apart(owners: Array[Fighter], number: int) -> void:
+	_world._settle_clones()
+	for owner: Fighter in owners:
+		var clones: Array[Fighter] = _world.clones_of(owner.id)
+		assert_eq(clones.size(), Clone.LIMIT)
+		for clone: Fighter in clones:
+			assert_gte(_apart(clone, owner), CloneSpots.AWAY)
+			for p: Fighter in _world.players.values():
+				if p != clone and p.alive and _overlap(clone, p):
+					fail_test("マップ%d で、%s が %s に重なりました (%s, %s)" % [number, clone.name, p.name, clone.x, clone.z])
+
+
 func _nearest_spawn(spot: Body) -> Vector2i:
 	var best: Vector2i = Arena.spawns[0]
 	for at: Vector2i in Arena.spawns:

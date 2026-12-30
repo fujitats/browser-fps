@@ -23,6 +23,7 @@ class Place extends RefCounted:
 
 
 ## others は、生きている人と、ほかの分身。足元の位置だけを持つ体を count 個返す。
+## どの地点の周りも埋まっていれば、重ねて出さずに、そこまでの数で終える。
 static func find(fallen: Pose, count: int, others: Array[Fighter], random: RandomSource) -> Array[Body]:
 	var places: Array[Place] = []
 	for at: Vector2i in Arena.spawns:
@@ -33,7 +34,7 @@ static func find(fallen: Pose, count: int, others: Array[Fighter], random: Rando
 		for p: Fighter in others:
 			_come_near(place, p)
 	var spots: Array[Body] = []
-	while spots.size() < count:
+	while spots.size() < count and not places.is_empty():
 		var best: Place = null
 		var best_score: float = 0.0
 		for place: Place in places:
@@ -41,8 +42,11 @@ static func find(fallen: Pose, count: int, others: Array[Fighter], random: Rando
 			if best == null or place.used < best.used or (place.used == best.used and score > best_score):
 				best = place
 				best_score = score
-		best.used += 1
 		var spot: Body = _open_spot(best.at, fallen, spots, others)
+		if spot == null: # この地点の周りは埋まっている。別の地点で選び直す
+			places.erase(best)
+			continue
+		best.used += 1
 		spots.append(spot)
 		for place: Place in places:
 			_come_near(place, spot)
@@ -57,7 +61,7 @@ static func _come_near(place: Place, p: Body) -> void:
 	place.nearest = minf(place.nearest, sqrt((p.x - place.at.x) * (p.x - place.at.x) + (p.z - place.at.y) * (p.z - place.at.y)))
 
 
-## 地点から歩いて行ける近い順に、壁とも人とも重ならない所を探す。
+## 地点から歩いて行ける近い順に、壁とも人とも重ならない所を探す。なければ null。
 static func _open_spot(at: Vector2i, fallen: Pose, spots: Array[Body], others: Array[Fighter]) -> Body:
 	var start: Body = Body.new()
 	start.x = at.x
@@ -80,7 +84,7 @@ static func _open_spot(at: Vector2i, fallen: Pose, spots: Array[Body], others: A
 				queue.append(to)
 				cells.append(cell)
 		i += 1
-	return start # マップのどこにも空きがないときだけ、重なっても数をそろえる
+	return null
 
 
 ## 1間隔ぶん歩く。途中に壁か、下りられない縁があれば null。
