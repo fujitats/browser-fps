@@ -10,8 +10,12 @@ var yaw: float = 0.0
 var pitch: float = 0.0
 var hp: int = Rules.MAX_HP
 var alive: bool = true
+## 撃破と被撃破。このラウンドの分
 var kills: int = 0
 var deaths: int = 0
+## 試合全体の合計。ラウンドが変わっても残る
+var total_kills: int = 0
+var total_deaths: int = 0
 ## 何回目の命か。復活する前の古い知らせを見分ける
 var life: int = 0
 var respawn_at: float = 0.0

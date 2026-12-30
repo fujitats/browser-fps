@@ -18,9 +18,10 @@ func _init(name: String, bots: int = Rules.SOLO_BOTS, random: RandomSource = nul
 
 
 func tick(dt: float) -> void:
+	var number: int = _world.clock.number
 	_world.update(dt)
 	_since_snapshot += dt
-	_deliver(false)
+	_deliver(_world.clock.number != number) # 次のラウンドが始まったら、前のマップでの操作が続かないよう、すぐに全員へ知らせる
 
 
 ## たまった出来事と試合のようすを配る。now なら、配る間隔を待たない。
@@ -73,6 +74,10 @@ func respawn(life: int) -> void:
 
 func set_bot_level(level: BotStrength.Level) -> void:
 	_world.bot_level = level
+
+
+func set_round_seconds(seconds: float) -> void:
+	_world.clock.set_length(seconds)
 
 
 func change_map(number: int) -> void:

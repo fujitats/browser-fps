@@ -36,6 +36,8 @@ const { becameReady, blinkAbility, scanAbility } = await import('../js/view/abil
  */
 const SCOPED_BODY_DAMAGE = 5, SCOPED_HEAD_DAMAGE = 10, SCOPED_FALLOFF_STRETCH = 2;
 const { falloffStart: _start, ...SHARED_RULES } = RULES; // Godot 版に、減り始める距離の数値はない
+/** 1ラウンドの長さ(秒)。Godot 版だけの決まりで、godot/core/round_clock.gd と合わせる。 */
+const ROUND_SECONDS = 300;
 /** 部屋に入れる人の数と、ボットの数。広いマップに合わせた Godot 版だけの決まりで、godot/core/rules.gd と合わせる。 */
 const GODOT_RULES = { ...SHARED_RULES, maxHumans: 8, soloBots: 7, roomBots: 3 };
 function godotDamage(head, distance, scoped) {
@@ -266,7 +268,9 @@ function hostMessages() {
   const events = [...world.takeEvents(), { type: 'joined', name: '参加者' }, { type: 'left', name: '参加者' }];
   for (const e of events) seen.set(e.type + (e.marks === null), e);
   if (seen.size !== 8) throw new Error(`部屋の親が配る出来事がそろっていません: ${[...seen.keys()]}`);
-  return { snapshot: world.snapshot(), events: [...seen.values()] };
+  // ラウンドと、全体の合計は Godot 版だけのもの。最初のラウンドなので、合計はラウンドの分と同じ
+  const snapshot = world.snapshot(), players = snapshot.players.map((p) => ({ ...p, totalKills: p.kills, totalDeaths: p.deaths }));
+  return { snapshot: { ...snapshot, players, round: { number: 1, resting: false, left: ROUND_SECONDS - world.time } }, events: [...seen.values()] };
 }
 
 // ---- 倒した記録(左上) ----

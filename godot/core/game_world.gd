@@ -19,6 +19,7 @@ class PastFrame extends RefCounted:
 var random: RandomSource
 var players: Dictionary[int, Fighter] = {}
 var time: float = 0.0
+var clock: RoundClock = RoundClock.new()
 ## いまのマップの番号。変えるときは change_map() を使う
 var map: int = Arena.number
 ## 通常のボットの強さ。試合の途中で変えると、すぐに効く
@@ -180,12 +181,12 @@ func change_map(number: int) -> bool:
 		return false
 	Arena.use(number)
 	map = number
-	_fallen.clear()
-	_history.clear()
 	# 前のマップで撃った弾は、新しいマップの画面には出さない。倒した記録は残す
 	_events = _events.filter(func(e: GameEvent) -> bool: return e.kind != GameEvent.Kind.SHOT and e.kind != GameEvent.Kind.HIT)
+	_fallen.clear()
+	_history.clear()
 	for p: Fighter in players.values():
-		p.alive = false # 前のマップでの位置を、出す場所選びに使わない
+		p.alive = false # 前にいた位置を、出す場所選びに使わない
 		if p.owner != 0:
 			players.erase(p.id)
 	for p: Fighter in players.values():
@@ -193,10 +194,10 @@ func change_map(number: int) -> bool:
 	return true
 
 
-## 生きていて、知らせが今の命のものなら、その人を返す。復活前の古い知らせは null にして捨てる。
+## 生きていて、知らせが今の命のものなら、その人を返す。復活前の古い知らせと、ラウンドの結果を見せている間の知らせは null にして捨てる。
 func _current(id: int, life: int) -> Fighter:
 	var p: Fighter = players.get(id)
-	return p if p != null and p.alive and life == p.life else null
+	return p if p != null and p.alive and life == p.life and not clock.resting else null
 
 
 ## 復活した人と、出てきた分身を無敵にする。長さと終わり方はどちらも同じ。
@@ -221,7 +222,7 @@ func drop_guard(id: int, life: int) -> void:
 ## 倒された本人が、時間を待たずに復活する。life が違えば、復活した後に届いた古い知らせなので捨てる。
 func respawn(id: int, life: int) -> void:
 	var p: Fighter = players.get(id)
-	if p != null and not p.alive and life == p.life:
+	if p != null and not p.alive and life == p.life and not clock.resting:
 		_spawn(p)
 
 
@@ -371,10 +372,12 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int) -> void
 		return
 	victim.alive = false
 	victim.deaths += 1
+	victim.total_deaths += 1
 	victim.respawn_at = time + Rules.RESPAWN_DELAY
 	var scorer: Fighter = players.get(shooter.side()) # 分身が倒した分は、持ち主の得点になる
 	if victim.owner == 0 and scorer != null:
 		scorer.kills += 1
+		scorer.total_kills += 1
 	if victim.owner == 0: # 分身の分身は出さない
 		_fallen[victim.id] = Pose.of(victim, victim.yaw, victim.pitch, victim.life)
 	var kill: GameEvent = GameEvent.new(GameEvent.Kind.KILL)
@@ -389,6 +392,28 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int) -> void
 
 func update(dt: float) -> void:
 	time += dt
+	if clock.advance(dt):
+		_start_round()
+	if not clock.resting: # 結果を見せている間は、全員がその場で止まる
+		_act(dt)
+	var frame: PastFrame = PastFrame.new()
+	frame.time = time
+	for p: Fighter in players.values():
+		frame.poses[p.id] = Pose.of(p, p.yaw, p.pitch, p.life)
+	_history.append(frame)
+	while not _history.is_empty() and _history[0].time < time - HISTORY_SECONDS:
+		_history.pop_front()
+
+
+## 次のラウンドを始める。ラウンドの記録を0にして、全員を次のマップに出し直す。全体の記録は残す。
+func _start_round() -> void:
+	for p: Fighter in players.values():
+		p.kills = 0
+		p.deaths = 0
+	change_map(Arena.after(map))
+
+
+func _act(dt: float) -> void:
 	for p: Fighter in players.values():
 		p.weapon.update(dt)
 		if not p.alive:
@@ -397,13 +422,6 @@ func update(dt: float) -> void:
 		elif p.bot:
 			p.brain.think(self, p, dt)
 	_settle_clones()
-	var frame: PastFrame = PastFrame.new()
-	frame.time = time
-	for p: Fighter in players.values():
-		frame.poses[p.id] = Pose.of(p, p.yaw, p.pitch, p.life)
-	_history.append(frame)
-	while not _history.is_empty() and _history[0].time < time - HISTORY_SECONDS:
-		_history.pop_front()
 
 
 ## たまった出来事を取り出して空にする。
@@ -416,6 +434,7 @@ func take_events() -> Array[GameEvent]:
 func snapshot() -> Snapshot:
 	var s: Snapshot = Snapshot.new()
 	s.time = time
+	s.clock = clock.copy()
 	s.map = map
 	for p: Fighter in players.values():
 		var v: Snapshot.PlayerView = Snapshot.PlayerView.new()
@@ -434,6 +453,8 @@ func snapshot() -> Snapshot:
 		v.alive = p.alive
 		v.kills = p.kills
 		v.deaths = p.deaths
+		v.total_kills = p.total_kills
+		v.total_deaths = p.total_deaths
 		v.life = p.life
 		v.guard = guard_left(p)
 		v.owner = p.owner
