@@ -823,6 +823,7 @@ func test_部屋を作ると_招待の画面が出る() -> void:
 	assert_true(main.menu._invite.visible)
 	assert_eq(main.menu._invite_code.text, "招待コード ABC234")
 	assert_true(main.menu._invite_note.is_visible_in_tree(), "招待のしかたを、招待する人に知らせる")
+	assert_eq(main.menu._invite_note.text, "相手には招待URLを送ってください。")
 	assert_eq(main.hud._room.text, "招待コード ABC234")
 	main._physics_process(DT)
 	assert_eq(main.play.buffer.latest().players.size(), 1 + Rules.ROOM_BOTS)
