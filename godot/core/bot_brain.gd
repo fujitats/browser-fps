@@ -81,6 +81,9 @@ func think(world: GameWorld, bot: Fighter, dt: float) -> void:
 	_plan_age += dt
 	_hold_left -= dt
 	_approach_left -= dt
+	# 低い通路に出た分身は、抜けたところで立つ。滑っている間の姿勢は BotMoves に任せる
+	if _bot.crouch > 0.0 and not _moves.busy and BodyPhysics.fits(_bot.x, _bot.y, _bot.z, 0.0):
+		_bot.crouch = 0.0
 	_look(world)
 	if _strayed and not _moves.busy and _bot.on_ground:
 		_strayed = false
@@ -106,7 +109,7 @@ func _look(world: GameWorld) -> void:
 	_found_dist = SIGHT_RANGE
 	var eye: PackedFloat64Array = PackedFloat64Array([_bot.x, _bot.eye_height(), _bot.z])
 	for p: Fighter in world.players.values():
-		if p == _bot or not p.alive:
+		if p.is_ally(_bot) or not p.alive:
 			continue
 		# 胴が見えれば胴を、隠れていて頭だけ見えていれば頭を狙う。低い姿勢ならその高さを狙う
 		var neck: float = Body.neck_of(p.crouch)

@@ -7,6 +7,8 @@ const ONLY_ID: Dictionary = {"time": 99, "players": [{"id": 2}]}
 
 var _rooms: Dictionary
 var _time: float
+## 分身を残すか。ふだんは、2人だけの場面を作れるように消す
+var _keep_clones: bool
 
 
 ## 部屋にいる1人。試合への参加と、その画面。
@@ -59,6 +61,7 @@ func before_each() -> void:
 	_forget_rooms()
 	_rooms = {}
 	_time = 0.0
+	_keep_clones = false
 
 
 func _host(bots: int = 0) -> Seat:
@@ -76,6 +79,14 @@ func _run(seats: Array[Seat], frames: int) -> void:
 		_time += DT
 		for seat: Seat in seats:
 			seat.step(_time)
+			if not _keep_clones and seat.session is SoloSession:
+				_drop_clones(seat.session._world)
+
+
+func _drop_clones(world: GameWorld) -> void:
+	for p: Fighter in world.players.values():
+		if p.owner != 0:
+			world.players.erase(p.id)
 
 
 ## 部屋を作り、1人が入ったところまで。
@@ -286,6 +297,58 @@ func test_JS版の部屋では_待つ秒数を出す() -> void:
 	add_child_autofree(hud)
 	hud.show_play(guest.play, 0.0, DT)
 	assert_eq(hud._dead.text, "倒されました\n3秒後にリスポーンします")
+
+
+## 分身は部屋の親の側で動く。どちらの分身も、両方の画面で同じ場所に同じ持ち主で見え、得点と記録もそろう。
+func test_分身が_両方の画面で同じに見え_得点もそろう() -> void:
+	for turn: int in 2:
+		_keep_clones = true
+		var seats: Array[Seat] = _pair()
+		var world: GameWorld = seats[0].session._world
+		var owner: Seat = seats[turn]
+		var enemy: Seat = seats[1 - turn]
+		_face(owner, 5.0)
+		_face(enemy, -5.0)
+		_run(seats, 10)
+		world._damage(world.players[enemy.session.my_id], world.players[owner.session.my_id], false, Rules.MAX_HP)
+		_run(seats, 4)
+		var id: int = world.clones_of(owner.session.my_id)[0].id
+		for seat: Seat in seats:
+			var shown: Snapshot.PlayerView = seat.play.buffer.latest().find(id)
+			assert_eq([shown.owner, shown.name, shown.bot, shown.alive], [owner.session.my_id, "%sの分身" % ["親", "参加者"][turn], true, true])
+			assert_almost_eq(shown.x, 5.0, 0.7, "倒された場所から動き始めたところ")
+			assert_almost_eq(shown.z, -18.0, 0.7)
+		var a: Snapshot.PlayerView = seats[0].play.buffer.latest().find(id)
+		var b: Snapshot.PlayerView = seats[1].play.buffer.latest().find(id)
+		assert_almost_eq(Vector3(a.x, a.y, a.z), Vector3(b.x, b.y, b.z), Vector3.ONE * 0.2)
+		world._damage(world.players[id], world.players[enemy.session.my_id], false, Rules.MAX_HP)
+		_run(seats, 3)
+		for seat: Seat in seats:
+			assert_eq(seat.play.buffer.latest().find(owner.session.my_id).kills, 1, "分身が倒した分は持ち主の得点")
+			assert_eq(seat.play.kill_log.texts()[-1], "%sの分身 が %s を倒しました" % [["親", "参加者"][turn], ["参加者", "親"][turn]])
+		var recorder: SoundRecorder = autofree(SoundRecorder.new())
+		var ears: Soundscape = Soundscape.new(recorder)
+		enemy.play.event_happened.connect(func(e: GameEvent) -> void: ears.event(e, enemy.session.my_id, _time))
+		world._damage(world.players[enemy.session.my_id], world.players[id], false, Rules.MAX_HP)
+		_run(seats, 3)
+		assert_eq(recorder.names, "hit cloneKill", "倒した人の画面で鳴る音")
+		for seat: Seat in seats:
+			assert_null(seat.play.buffer.latest().find(id), "倒されたら消える")
+			assert_true(seat.kinds(GameEvent.Kind.KILL)[-1].target_clone)
+			assert_eq(seat.play.buffer.latest().find(enemy.session.my_id).kills, 1, "分身を倒しても増えない")
+		before_each()
+
+
+func test_参加者が抜けると_その分身もいなくなる() -> void:
+	_keep_clones = true
+	var seats: Array[Seat] = _pair()
+	var world: GameWorld = seats[0].session._world
+	world._damage(world.players[1], world.players[2], false, Rules.MAX_HP)
+	_run(seats, 3)
+	assert_eq(_names(seats[0]), ["親", "参加者", "参加者の分身"])
+	seats[1].session.leave()
+	_run([seats[0]], 5)
+	assert_eq(_names(seats[0]), ["親"])
 
 
 func test_サーチの結果は使った人だけに届く() -> void:

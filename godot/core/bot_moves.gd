@@ -124,7 +124,8 @@ func _run_input(vx: float, vz: float, jump: bool, dt: float) -> MoveInput:
 	var fixed: bool = _dash_left > 0.0 and (_dir_x != 0.0 or _dir_z != 0.0)
 	var x: float = _dir_x if fixed else vx
 	var z: float = _dir_z if fixed else vz
-	if _body.crouch > 0.0 and not _body.sliding and not BodyPhysics.fits(_body.x, _body.y, _body.z, 0.0): # 立てない所で止まったら、来たほうへ戻る
+	var slid: bool = _body.slide_x != 0.0 or _body.slide_z != 0.0 # 低い通路に出た分身は、滑って入ったのではないので、行こうとしている向きのまま進む
+	if slid and _body.crouch > 0.0 and not _body.sliding and not BodyPhysics.fits(_body.x, _body.y, _body.z, 0.0): # 立てない所で止まったら、来たほうへ戻る
 		x = -_body.slide_x
 		z = -_body.slide_z
 	if x != 0.0 or z != 0.0:

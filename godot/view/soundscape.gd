@@ -158,7 +158,7 @@ func event(e: GameEvent, my_id: int, now: float) -> void:
 				cue.head = e.head
 				_sounds.play(cue)
 		GameEvent.Kind.KILL when mine:
-			_sounds.play_name(SoundCue.Name.KILL)
+			_sounds.play_name(SoundCue.Name.CLONE_KILL if e.target_clone else SoundCue.Name.KILL)
 		GameEvent.Kind.SCAN when e.accepted:
 			_sounds.play_name(SoundCue.Name.SCAN)
 		GameEvent.Kind.SCANNED:

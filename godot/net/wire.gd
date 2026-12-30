@@ -148,9 +148,12 @@ static func single_event(event: GameEvent) -> Dictionary:
 static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 	var players: Array = []
 	for p: Snapshot.PlayerView in snapshot.players:
-		players.append({"id": p.id, "name": p.name, "bot": p.bot, "color": p.color, "x": p.x, "y": p.y, "z": p.z,
+		var row: Dictionary = {"id": p.id, "name": p.name, "bot": p.bot, "color": p.color, "x": p.x, "y": p.y, "z": p.z,
 			"yaw": p.yaw, "pitch": p.pitch, "crouch": p.crouch, "sliding": p.sliding, "hp": p.hp, "alive": p.alive,
-			"kills": p.kills, "deaths": p.deaths, "life": p.life, "guard": p.guard, "respawnIn": p.respawn_in})
+			"kills": p.kills, "deaths": p.deaths, "life": p.life, "guard": p.guard, "respawnIn": p.respawn_in}
+		if p.owner != 0: # 分身だけに付ける、Godot 版だけの欄。JS 版は読まずに捨て、ふつうのボットとして描く
+			row.owner = p.owner
+		players.append(row)
 	return {"time": snapshot.time, "players": players}
 
 
@@ -192,7 +195,7 @@ static func to_snapshot(value: Variant) -> Snapshot:
 	var snapshot: Snapshot = Snapshot.new()
 	snapshot.time = value.time
 	for d: Variant in value.players:
-		if not _has(d, PLAYER_FIELDS):
+		if not _has(d, PLAYER_FIELDS) or (d.has("owner") and not _is(d.owner, Is.ID)):
 			return null
 		var p: Snapshot.PlayerView = Snapshot.PlayerView.new()
 		p.id = int(d.id)
@@ -213,6 +216,7 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		p.life = int(d.life)
 		p.guard = d.guard
 		p.respawn_in = d.respawnIn
+		p.owner = int(_number(d, "owner"))
 		snapshot.players.append(p)
 	return snapshot
 
@@ -224,7 +228,10 @@ static func from_event(e: GameEvent) -> Dictionary:
 		GameEvent.Kind.HIT:
 			return {"type": "hit", "by": e.by, "target": e.target, "head": e.head, "amount": e.amount, "from": Array(e.from)}
 		GameEvent.Kind.KILL:
-			return {"type": "kill", "by": e.by, "target": e.target, "byName": e.by_name, "targetName": e.target_name}
+			var kill: Dictionary = {"type": "kill", "by": e.by, "target": e.target, "byName": e.by_name, "targetName": e.target_name}
+			if e.target_clone: # 分身を倒したときだけに付ける、Godot 版だけの欄
+				kill.targetClone = true
+			return kill
 		GameEvent.Kind.SCAN:
 			var marks: Variant = null # まだ使えなかったときは null
 			if e.accepted:
@@ -256,6 +263,7 @@ static func to_event(value: Variant) -> GameEvent:
 	e.amount = int(_number(d, "amount"))
 	e.by_name = _text(d, "byName")
 	e.target_name = _text(d, "targetName")
+	e.target_clone = _flag(d, "targetClone")
 	e.name = _text(d, "name")
 	e.wait = _number(d, "wait")
 	e.from = _point(d.get("from"))

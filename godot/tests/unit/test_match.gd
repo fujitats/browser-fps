@@ -38,6 +38,7 @@ func test_画面に出す位置の補間() -> void:
 func test_復活後の無敵() -> void:
 	for steps: Array in golden("guard"):
 		var world: GameWorld = GameWorld.new(SeededRandom.new(21))
+		world.bots_use_skills = false # 途中で出る分身も、JS 版のボットと同じ動きにする
 		var a: Fighter = world.add("a")
 		var b: Fighter = world.add("b")
 		for i: int in steps.size():
@@ -267,6 +268,7 @@ func _replay(scene: Dictionary) -> bool:
 		if i % 30 == 29:
 			var row: Array = scene.samples[floori(i / 30.0)]
 			var n: int = 0
+			assert_eq(world.players.size(), row.size(), "%s の %d フレーム目の人数" % [label, i])
 			for p: Fighter in world.players.values():
 				if not same([p.x, p.y, p.z, p.yaw, p.pitch, p.hp, p.kills, p.deaths, p.weapon.ammo, world.guard_left(p)], row[n], "%s の %d フレーム目の %s" % [label, i, p.name]):
 					return false
