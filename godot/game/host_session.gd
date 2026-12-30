@@ -93,7 +93,7 @@ func _welcome(link: int, guest: Guest, m: Wire.GuestMessage) -> void:
 		return
 	var player: Fighter = _world.add(m.name)
 	guest.id = player.id
-	_network.send(link, Wire.welcome(player.id, _world.snapshot()))
+	_network.send(link, Wire.pack(Wire.welcome(player.id, _world.snapshot())))
 	_announce(GameEvent.Kind.JOINED, player.name)
 
 
@@ -125,7 +125,7 @@ func _tell(event: GameEvent) -> void:
 
 
 func _publish(snapshot: Snapshot, events: Array[GameEvent]) -> void:
-	var message: Dictionary = {} if _guests.is_empty() else Wire.state_of_match(snapshot, events)
+	var message: Dictionary = {} if _guests.is_empty() else Wire.pack(Wire.state_of_match(snapshot, events))
 	for link: int in _guests:
 		var id: int = _guests[link].id
 		if id != 0:

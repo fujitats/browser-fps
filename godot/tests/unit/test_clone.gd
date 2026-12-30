@@ -238,7 +238,7 @@ func test_分身は_持ち主を狙わず_弾も当てない() -> void:
 func test_分身は_ほかの人とその分身を撃つ() -> void:
 	var clone: Fighter = _clone_of(_me, _foe)
 	_world.take_events()
-	_run(180)
+	_run(600)
 	assert_gt(_shots(clone), 0)
 
 

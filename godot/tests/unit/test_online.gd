@@ -538,7 +538,7 @@ func test_満員なら断る() -> void:
 		seats.append(_guest("参加者%d" % (i + 1)))
 	_run(seats, 10)
 	var last: Seat = seats.pop_back()
-	assert_eq(last.failure, "この部屋は満員です(最大6人)。")
+	assert_eq(last.failure, "この部屋は満員です(最大8人)。")
 	assert_true(seats.all(func(s: Seat) -> bool: return s.play != null))
 	assert_eq(_names(seats[0]).size(), Rules.MAX_HUMANS + 2)
 
@@ -664,6 +664,7 @@ func test_部屋を作ると_招待の画面が出る() -> void:
 	assert_true(main.paused, "まず招待URLを見せる")
 	assert_true(main.menu._invite.visible)
 	assert_eq(main.menu._invite_code.text, "招待コード ABC234")
+	assert_true(main.menu._invite_note.is_visible_in_tree(), "JS 版の人は入れないことを、招待する人に知らせる")
 	assert_eq(main.hud._room.text, "招待コード ABC234")
 	main._physics_process(DT)
 	assert_eq(main.play.buffer.latest().players.size(), 1 + Rules.ROOM_BOTS)

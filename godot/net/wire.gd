@@ -1,10 +1,12 @@
 class_name Wire
 extends RefCounted
-## 部屋の人どうしが送り合う知らせの形。JS 版 js/core/protocol.js と js/session.js と同じ欄にして、JS 版の部屋ともつながるようにする。
+## 部屋の人どうしが送り合う知らせの形。欄は JS 版 js/core/protocol.js と js/session.js と同じ。
+## 地形が JS 版と違うので、JS 版の部屋とはつながらない(版が合わず、入るときに断る)。
 ## 欄の名前を知っているのはこのファイルだけ。
 
-## 部屋に入るときに比べる版。JS 版の VERSION(通信の形と地形から作る)の写しで、違えばテストが失敗する
-const VERSION: String = "4+scan+hitfrom+guard+map1ti02lv"
+## 部屋に入るときに比べる版。JS 版の VERSION と同じ作り方(通信の形と地形から作る)で、地形は Godot 版のもの。最後の欄は、親の知らせを詰めて送ること(pack)。
+## 地形を変えて合わなくなれば、テストが失敗する
+const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z"
 ## 欄に入るべきもの。ID は1以上、COUNT は0以上の整数、POINT は3つの数。数はどれも有限
 enum Is { ID, COUNT, NUMBER, FLAG, TEXT, POINT }
 
@@ -27,6 +29,8 @@ const EVENT_FIELDS: Dictionary[String, Dictionary] = {
 const MARK_FIELDS: Dictionary[String, Is] = {"id": Is.ID, "life": Is.ID, "x": Is.NUMBER, "y": Is.NUMBER, "z": Is.NUMBER, "crouch": Is.NUMBER}
 ## 桁落ちせずに表せる整数の上限
 const LARGEST_WHOLE: float = 9007199254740991.0
+## 詰めた知らせを開いた大きさの上限。相手がおかしなものを送ってきても、これ以上は開かない
+const UNPACKED_MAX: int = 1 << 20
 const BYE: Dictionary = {"type": "bye"}
 const FULL: Dictionary = {"type": "full"}
 const WRONG_VERSION: Dictionary = {"type": "version"}
@@ -139,6 +143,45 @@ static func can_respawn(m: Dictionary) -> bool:
 
 static func state_of_match(snapshot: Snapshot, events: Array[GameEvent]) -> Dictionary:
 	return {"type": "snapshot", "snapshot": from_snapshot(snapshot), "events": events.map(from_event)}
+
+
+## 試合のようすと入室の返事を、小さく詰める。人数が増えても、1つの知らせの上限(PeerJS は約16KB で、超えると接続が切れる)と、親の回線に収めるため。
+## 親は1回だけ詰めて、同じものを全員に送る。type と events は、js/net/peer.js が混雑で捨ててよいかを見るので外に残す(撃破が載っていれば捨てない)。
+static func pack(message: Dictionary) -> Dictionary:
+	var packed: Dictionary = {"type": message.type}
+	if message.has("events"):
+		packed.events = message.events.filter(func(e: Dictionary) -> bool: return e.type == "kill").map(func(_e: Dictionary) -> Dictionary: return {"type": "kill"})
+	packed.z = Marshalls.raw_to_base64(JSON.stringify(_short(message)).to_utf8_buffer().compress(FileAccess.COMPRESSION_DEFLATE))
+	return packed
+
+
+## 詰めた知らせを開く。詰めていないものはそのまま、開けないものは空で返す。
+static func unpack(message: Dictionary) -> Dictionary:
+	if not message.has("z"):
+		return message
+	if not message.z is String:
+		return {}
+	var bytes: PackedByteArray = Marshalls.base64_to_raw(message.z)
+	if bytes.is_empty():
+		return {}
+	var json: JSON = JSON.new() # parse_string と違い、読めなくてもエラーを出さない
+	if json.parse(bytes.decompress_dynamic(UNPACKED_MAX, FileAccess.COMPRESSION_DEFLATE).get_string_from_utf8()) != OK:
+		return {}
+	return json.data if json.data is Dictionary else {}
+
+
+## 小数を4桁(0.1mm)までにした写し。時刻だけは、分身が出た時刻と比べるので丸めない。
+static func _short(value: Variant) -> Variant:
+	if value is float:
+		return snappedf(value, 0.0001)
+	if value is Array:
+		return (value as Array).map(_short)
+	if value is Dictionary:
+		var made: Dictionary = {}
+		for key: String in value:
+			made[key] = value[key] if key == "time" else _short(value[key])
+		return made
+	return value
 
 
 static func single_event(event: GameEvent) -> Dictionary:

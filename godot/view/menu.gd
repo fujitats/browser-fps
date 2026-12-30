@@ -19,7 +19,6 @@ signal bot_level_changed(value: BotStrength.Level)
 
 const TITLE_HELP: String = """WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / E: サーチ / Space: ジャンプ / Esc: メニュー
 E: 遠くや壁の向こうも含む相手全員の、押した瞬間の位置を3秒表示(使うと12秒待つ)
-JS 版の人が作った部屋では、E で見えるのは25m以内の相手だけです。
 右クリックを押している間: スコープ(撃つと残弾をすべて使う強力な一発)
 空中で Space: ブリンク(WASD で向きを選び、上を向くと高く上がる)
 Shift + 前進: ダッシュ / C か Ctrl: しゃがみ / ダッシュ中に C か Ctrl: スライディング
@@ -33,7 +32,7 @@ const COPY: String = "招待URLをコピー"
 const PANEL_HEIGHT: float = 0.97
 ## 板の幅。1280×720 の窓で、タイトルの説明がスクロールなしで収まる。狭い窓では、窓の幅まで縮める
 const PANEL_WIDTH: float = 660.0
-const PAUSE_HELP: String = """E: サーチ(壁の向こうも含む、相手全員の位置を見る。JS 版の人が作った部屋では25m以内)
+const PAUSE_HELP: String = """E: サーチ(壁の向こうも含む、相手全員の位置を見る)
 Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)
 撃ち続けると弾が散ります。短く区切るか、しゃがんで撃つと当てやすくなります。"""
 
@@ -56,6 +55,7 @@ var _code: LineEdit = LineEdit.new()
 var _invite: VBoxContainer = VBoxContainer.new()
 var _invite_code: Label = Label.new()
 var _invite_url: LineEdit = LineEdit.new()
+var _invite_note: Label = Label.new()
 var _copy: Button
 var _status: Label = Label.new()
 var _reticle_buttons: Array[Button] = []
@@ -179,7 +179,9 @@ func _raise_code(text: String) -> void:
 func _fill_invite() -> void:
 	_copy = _button(COPY, copy_pressed)
 	_invite_url.editable = false
-	for item: Control in [_invite_code, _invite_url, _copy]:
+	_invite_note.text = "Godot 版どうしで遊べます。相手には招待URLを送ってください。"
+	_invite_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for item: Control in [_invite_code, _invite_note, _invite_url, _copy]:
 		_invite.add_child(item)
 	_invite.visible = false
 

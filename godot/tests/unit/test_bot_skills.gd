@@ -262,6 +262,22 @@ func test_立てない通路へは滑り込まない() -> void:
 	assert_eq(bot.crouch, 0.0, "立っている")
 
 
+## 北の低い通路の角で滑り終わり、来たほうが壁でふさがっている所。
+func test_立てない所で止まり_戻る向きがふさがっていても抜け出す() -> void:
+	var world: GameWorld = GameWorld.new(SeededRandom.new(1))
+	var bot: Fighter = world.add("ボット", true)
+	bot.x = -4.345
+	bot.z = -9.4001
+	bot.crouch = 1.0
+	assert_false(BodyPhysics.fits(bot.x, bot.y, bot.z, 0.0), "立てない所")
+	var moves: BotMoves = BotMoves.new()
+	moves._body.crouch = 1.0
+	moves._body.slide_z = -1.0
+	for i: int in 120:
+		moves.step(bot, -0.7, 4.0, false, DT)
+	assert_eq(bot.crouch, 0.0, "出て、立っている")
+
+
 func test_参加者の画面にも_ボットの動きと一発とサーチが届く() -> void:
 	var rooms: Dictionary = {}
 	var near: FakeNetwork = FakeNetwork.new(rooms)
@@ -293,6 +309,10 @@ func test_参加者の画面にも_ボットの動きと一発とサーチが届
 	bot.weapon.refill()
 	world.fire(bot, 0.0, 0.0, world.time, true)
 	world.scan_from(bot.id, Pose.of(bot, 0.0, 0.0, bot.life))
+	var ahead: Nav.PathPoint = Nav.PathPoint.new() # 行き先が滑る向きと違うと、すぐに立つ
+	ahead.x = 12.0
+	ahead.z = -18.0
+	bot.brain._path = [ahead]
 	bot.brain._moves.slide(1.0, 0.0)
 	for i: int in 40:
 		host.tick(DT)
