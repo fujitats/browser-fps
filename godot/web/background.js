@@ -1,5 +1,5 @@
 // タブを裏に回すと、ブラウザは画面の更新(requestAnimationFrame)を止める。Godot はそれで動いているので、部屋を作った人が
-// 別のタブを見ると、全員の試合が止まる。試合中だけ、裏でも止まらない Worker の時計で同じ更新を呼ぶ。JS 版の js/main.js の ticker と同じ考え方。
+// 別のタブを見ると、全員の試合が止まる。試合中だけ、裏でも止まらない Worker の時計で同じ更新を呼ぶ。
 const native = window.requestAnimationFrame.bind(window), waiting = new Map();
 window.requestAnimationFrame = (run) => {
   const id = native((time) => { if (waiting.delete(id)) run(time); });

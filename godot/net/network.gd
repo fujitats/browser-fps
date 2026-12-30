@@ -42,7 +42,7 @@ func poll() -> void:
 	pass
 
 
-## 打ち込まれた招待コードをそろえる。6文字にならなければ空。JS 版 js/net/peer.js の normalizeCode と同じ。
+## 打ち込まれた招待コードをそろえる。6文字にならなければ空。godot/web/peer.js が作るコードの形に合わせる。
 static func normalize_code(text: String) -> String:
 	var code: String = ""
 	for c: String in text.to_upper():

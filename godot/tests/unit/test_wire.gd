@@ -1,12 +1,12 @@
 extends GoldenTest
-## 送り合う知らせの形と、相手から届いたものの検査が JS 版と同じか。違うと、JS 版の部屋とつながらない。
+## 送り合う知らせの形。参加者から届いたものの検査は、正解の記録と比べる(test_golden.gd)。
 
 
-func test_版が同じ() -> void:
-	assert_eq(Wire.VERSION, "%s+z+round+maps%s" % [golden("version"), _other_maps()], "Wire.VERSION を、この記録とマップの版に合わせてください")
+func test_版が_通信の形とマップの形に合っている() -> void:
+	assert_eq(Wire.VERSION, "%s+z+round+maps%s" % [GoldenRecorder.version(), _other_maps()], "マップの形を変えたら、Wire.VERSION も新しい値に直してください")
 
 
-## JS 版との突き合わせに使わない、2つ目からのマップの形を短くまとめたもの。形が違う版どうしは、同じ部屋に入れない。
+## 2つ目からのマップの形を短くまとめたもの。形が違う版どうしは、同じ部屋に入れない。
 func _other_maps() -> String:
 	var shape: PackedStringArray = PackedStringArray()
 	for number: int in range(Arena.FIRST + 1, Arena.FIRST + Arena.COUNT):
@@ -28,39 +28,7 @@ func test_マップの番号は_正しいものだけを読む() -> void:
 		assert_null(Wire.to_snapshot(raw), str(bad))
 
 
-func test_招待コードのそろえ方() -> void:
-	for row: Array in golden("codes"):
-		assert_eq(Network.normalize_code(row[0]), "" if row[1] == null else str(row[1]), "「%s」" % row[0])
-
-
-func test_参加者から届いた知らせの検査() -> void:
-	for row: Array in golden("guestMessages"):
-		var parsed: Wire.GuestMessage = Wire.parse_guest(row[0])
-		assert_eq(_as_js(parsed), row[1], JSON.stringify(row[0]))
-
-
-## 検査を通った知らせを、JS 版の検査の答えと同じ形にする。
-func _as_js(m: Wire.GuestMessage) -> Variant:
-	if m == null:
-		return null
-	var made: Dictionary
-	match m.type:
-		"hello":
-			made = Wire.hello(m.name)
-			if m.version.is_empty():
-				made.erase("version")
-			else:
-				made.version = m.version
-		"fire":
-			made = Wire.fire(m.pose, m.view_time, m.scoped)
-		"state", "scan":
-			made = Wire.with_pose(m.type, m.pose)
-		_:
-			made = Wire.with_life(m.type, m.life)
-	return JSON.parse_string(JSON.stringify(made))
-
-
-## JS 版の親が配るものを読み、書き戻すと元と同じになる。欄の抜けや名前の違いはここで見つかる。
+## 部屋の親が配るものを読み、書き戻すと元と同じになる。欄の抜けや名前の違いはここで見つかる。
 func test_部屋の親が配る知らせ() -> void:
 	var raw: Dictionary = golden("hostMessages")
 	_same_tree(Wire.from_snapshot(Wire.to_snapshot(raw.snapshot)), raw.snapshot, "試合のようす")
@@ -79,12 +47,12 @@ func _same_tree(got: Variant, want: Variant, label: String) -> void:
 		for i: int in want.size():
 			_same_tree(got[i], want[i], "%s の %d 番目" % [label, i])
 	elif want is float:
-		assert_almost_eq(float(got), want, TOLERANCE, label)
+		assert_almost_eq(float(got), want, GoldenRecorder.TOLERANCE, label)
 	else:
 		assert_eq(got, want, label)
 
 
-## 分身の欄は、分身のときだけ付く。JS 版の親が配るものにはないので、なくても読める。
+## 分身の欄は、分身のときだけ付くので、なくても読める。
 func test_分身の欄() -> void:
 	var raw: Dictionary = golden("hostMessages")
 	var player: Dictionary = raw.snapshot.players[1]
@@ -110,7 +78,7 @@ func test_読めない知らせは捨てる() -> void:
 		assert_null(Wire.to_snapshot(raw), str(raw))
 
 
-## JS 版が実際に配った正しいものから、欄を1つずつ消すか、違う型に替える。どれか1つでも欠ければ読まない。
+## 実際の試合で配った正しいものから、欄を1つずつ消すか、違う型に替える。どれか1つでも欠ければ読まない。
 func test_欄が1つでも足りないか型が違えば読まない() -> void:
 	var raw: Dictionary = golden("hostMessages")
 	assert_not_null(Wire.to_snapshot(raw.snapshot))

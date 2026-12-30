@@ -1,7 +1,6 @@
 class_name SoundMixer
 extends Node
 ## 音の鳴らし方。位置と距離、同時に鳴る数の上限、音割れの防止、音量を受け持つ。何の音かは知らない。
-## 決まりは JS 版 js/view/mixer.js と同じ。
 
 const BUS: StringName = &"Effects"
 ## 上限のうち、消えかけの音のために空けておく数

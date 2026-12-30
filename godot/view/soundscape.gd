@@ -1,7 +1,6 @@
 class_name Soundscape
 extends RefCounted
 ## 1試合の音のきっかけ。届いた知らせと、自分と相手の動きの変わり目から、どの音をどこで鳴らすかを決める。
-## JS 版 js/view/soundscape.js と同じ判断をする。
 
 ## 1歩で進む距離(m)
 const STRIDE_WALK: float = 2.1

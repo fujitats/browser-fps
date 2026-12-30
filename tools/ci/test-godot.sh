@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Godot 版のテストを、画面を開かずに流す。
+# テストを、画面を開かずに流す。
 # 使い方: tools/ci/test-godot.sh <Godot の実行ファイル>
 set -uo pipefail
 cd "$(dirname "$0")/../.."

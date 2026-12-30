@@ -1,5 +1,5 @@
-extends GoldenTest
-## 音の中身・鳴らし方・波形が JS 版の決まりどおりか。いつどこで鳴るかの突き合わせは test_match.gd にもある。
+extends GutTest
+## 音の鳴らし方・波形・きっかけ。音の中身の数値と、試合の中でいつどこで鳴るかは、正解の記録と比べる(test_golden.gd)。
 
 const AT: Array[float] = [1.0, 2.0, 3.0]
 
@@ -14,50 +14,6 @@ func before_each() -> void:
 	_time = 0.0
 
 
-func test_音の中身() -> void:
-	assert_gt(golden("recipes").size(), 100)
-	for want: Dictionary in golden("recipes"):
-		var o: Array = want.options
-		var cue: SoundCue = SoundCue.new(SoundCue.Name[(want.name as String).to_snake_case().to_upper()], PackedFloat64Array() if o[0] == null else PackedFloat64Array(o.slice(0, 3)))
-		cue.floor_kind = int(o[3]) as Footing.Kind
-		cue.indoor = o[4] > 0.0
-		cue.blocked = o[5] > 0.0
-		cue.level = int(o[6])
-		cue.left = o[7] > 0.0
-		cue.heat = o[8]
-		cue.strength = o[9]
-		cue.elapsed = o[10]
-		cue.amount = int(o[11])
-		cue.head = o[12] > 0.0
-		cue.up = o[13] > 0.0
-		cue.out = o[14] > 0.0
-		var s: SoundSpec = SoundRecipes.make(cue)
-		var label: String = "%s %s" % [want.name, o]
-		if not same([int(not s.at.is_empty()), s.volume, s.priority, s.near, s.reach, int(s.blocked), s.echo], want.place, label + " の鳴らし方"):
-			return
-		if s.layers.size() != want.layers.size():
-			fail_test("%s: 層の数が違います。Godot %d、JS %d" % [label, s.layers.size(), want.layers.size()])
-			return
-		for i: int in s.layers.size():
-			if not same(s.layers[i].numbers(), want.layers[i], "%s の %d 番目の層" % [label, i]):
-				return
-
-
-func test_遠さと壁による聞こえ方() -> void:
-	for want: Array in golden("hearing"):
-		var spec: SoundSpec = SoundSpec.new()
-		spec.reach = INF if want[2] == null else float(want[2])
-		spec.blocked = want[3] > 0.0
-		var far: float = want[0]
-		assert_true(same([SoundMixer.reach_gain(far, spec), SoundMixer.distance_gain(far, want[1]), SoundMixer.air_cutoff(far, spec.blocked)], want.slice(4), "%s m" % far))
-
-
-func test_足元の様子() -> void:
-	for want: Array in golden("footings"):
-		var f: Footing = Footing.at(want[0], want[1], want[2])
-		assert_true(same([f.height, int(f.kind), int(f.indoor)], want.slice(3), "%s の足元" % [want.slice(0, 3)]))
-
-
 func _mixer() -> SoundMixer:
 	var mixer: SoundMixer = SoundMixer.new()
 	add_child_autofree(mixer)
@@ -65,14 +21,8 @@ func _mixer() -> SoundMixer:
 	return mixer
 
 
-func test_音量と全体の決まり() -> void:
-	var want: Dictionary = golden("mixing")
+func test_音量を0にすると無音() -> void:
 	var mixer: SoundMixer = _mixer()
-	assert_true(same([SoundMixer.BUS_GAIN, SoundMixer.LIMIT_FROM, SoundMixer.LIMIT_RATIO, SoundMixer.LIMIT_RELEASE, SoundEcho.SECONDS, mixer.max_voices],
-			[want.bus] + want.limit + [want.echoSeconds, want.maxVoices], "全体の決まり"))
-	mixer.set_volume(0.8, 0.35)
-	assert_almost_eq(db_to_linear(AudioServer.get_bus_volume_db(0)), float(want.volume[0]), 1e-4)
-	assert_almost_eq(mixer.effects_gain, float(want.volume[1]), 1e-6)
 	mixer.set_volume(0.0, 1.0)
 	assert_true(AudioServer.is_bus_mute(0), "0 なら無音")
 	mixer.set_volume(0.8, 0.8)
@@ -121,8 +71,8 @@ func test_どの音も_割れずに鳴り_同じ中身なら使い回す() -> vo
 	var mixer: SoundMixer = _mixer()
 	for sound: SoundCue.Name in SoundCue.Name.values():
 		var take: SoundSynth.Take = mixer.take(_spec(sound))
-		assert_between(take.dry_scale, 0.005, 3.0, SoundRecorder.js_name(sound))
-		assert_between(take.seconds, 0.05, 1.5, SoundRecorder.js_name(sound))
+		assert_between(take.dry_scale, 0.005, 3.0, SoundRecorder.name_of(sound))
+		assert_between(take.seconds, 0.05, 1.5, SoundRecorder.name_of(sound))
 		assert_eq(mixer.echo(_spec(sound)) != null, _spec(sound).echo > 0.0)
 		assert_same(mixer.take(_spec(sound)), take)
 	assert_almost_eq(SoundMixer._curve(0.2), 0.2, 1e-9, "静かな音は抑えない")

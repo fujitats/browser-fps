@@ -4,7 +4,7 @@ extends RefCounted
 ## マップは番号(1 から COUNT)で選び、use() で切り替える。形は map_rooftops.gd・map_terraces.gd・map_weave.gd にある。
 ## どのマップも 62m 四方で、中心のまわりに180度回しても同じ形(どちらの側でも有利不利がない)。
 
-## 中心から端まで。JS 版は 22 で、面積は (31 / 22)² = 1.99 倍
+## 中心から端まで。もとのマップの 22 から広げてあり、面積は (31 / 22)² = 1.99 倍
 const HALF: float = 31.0
 ## 最初のマップの番号と、マップの数
 const FIRST: int = 1

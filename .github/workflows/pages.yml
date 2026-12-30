@@ -1,4 +1,4 @@
-# JS 版と Godot 版を確かめて、GitHub Pages に公開する。公開は main に入ったときだけ。
+# ゲームを確かめて、GitHub Pages に公開する。公開は main に入ったときだけ。
 name: テストと公開
 
 on:
@@ -12,21 +12,16 @@ permissions:
 
 jobs:
   test:
-    name: Godot 版が JS 版と同じ動きか
+    name: 自動テスト(正解の記録と同じ動きか)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
       - uses: actions/cache@v6
         with:
           path: ~/godot
           key: godot-${{ hashFiles('tools/ci/setup-godot.sh') }}
       - run: bash tools/ci/setup-godot.sh
-      - name: 今の JS 版から正解の記録を作り直す
-        run: node tools/golden.mjs
       - run: bash tools/ci/test-godot.sh "$HOME/godot/godot"
 
   cleanup:

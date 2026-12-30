@@ -1,6 +1,6 @@
 class_name HostSession
 extends SoloSession
-## 部屋を作った人の試合。1人遊びと同じ試合をここで動かし、参加者の操作を受け取って、結果を全員に配る。JS 版 js/session.js の createHostSession と同じ。
+## 部屋を作った人の試合。1人遊びと同じ試合をここで動かし、参加者の操作を受け取って、結果を全員に配る。
 
 const GUEST_TIMEOUT: float = 8.0
 ## 断る知らせが届いてから切るまでの秒

@@ -1,4 +1,4 @@
-ブロックアリーナ Godot 版に含まれる、ほかの人が作ったもの
+ブロックアリーナに含まれる、ほかの人が作ったもの
 
 == Godot Engine 4.7.2 (MIT License) ==
 Godot 自身が使っているものの一覧: https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt

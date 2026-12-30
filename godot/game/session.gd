@@ -16,7 +16,7 @@ var my_id: int = 0
 var is_host: bool = true
 ## 招待コード。1人遊びでは空
 var code: String = ""
-## 倒されたとき、待たずに復活できるか。JS 版の人が作った部屋ではできない
+## 倒されたとき、待たずに復活できるか。部屋の親が受け取れると返事をしたときだけできる
 var can_respawn: bool = true
 
 

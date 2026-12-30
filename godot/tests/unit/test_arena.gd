@@ -1,12 +1,12 @@
 extends GutTest
-## 広げたマップ1が、遊べる形になっているか。出現地点と巡回地点は、どのマップも同じ決まりなので test_maps.gd にある。動きや道の計算そのものは、JS 版との突き合わせ(test_match.gd など)で確かめる。
+## 広げたマップ1が、遊べる形になっているか。出現地点と巡回地点は、どのマップも同じ決まりなので test_maps.gd にある。動きや道の計算そのものは、正解の記録との突き合わせ(test_golden.gd)で確かめる。
 
-## JS 版のマップの、中心から端まで
-const JS_HALF: float = 22.0
+## 広げる前のマップの、中心から端まで
+const OLD_HALF: float = 22.0
 
 
-func test_面積は_JS版の約2倍() -> void:
-	assert_almost_eq((Arena.HALF / JS_HALF) ** 2, 2.0, 0.05)
+func test_面積は_もとのマップの約2倍() -> void:
+	assert_almost_eq((Arena.HALF / OLD_HALF) ** 2, 2.0, 0.05)
 	assert_eq(Arena.SIZE, int(Arena.HALF * 2.0))
 
 
@@ -25,7 +25,7 @@ func test_広げた所の地面は_どこからでも_近くに身を隠せる�
 	var worst: float = 0.0
 	for x: int in range(-30, 31):
 		for z: int in range(-30, 31):
-			if maxi(absi(x), absi(z)) <= JS_HALF:
+			if maxi(absi(x), absi(z)) <= OLD_HALF:
 				continue
 			var nearest: float = INF
 			for b: MapBox in Arena.boxes.slice(4): # 先頭の4つは外周の壁

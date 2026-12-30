@@ -1,7 +1,6 @@
 class_name AbilityIcon
 extends Control
 ## 能力1つのアイコン。待っている間は暗くなって残り秒数が出て、縁が上の真ん中から時計回りに戻る。使えるようになると短く光る。
-## 形と色は JS 版の index.html の #abilities と style.css の .ability に合わせる。
 
 enum Kind { SCAN, BLINK }
 

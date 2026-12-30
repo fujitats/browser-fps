@@ -5,11 +5,11 @@ extends RefCounted
 ## 作り方: 音を細かくにじませてから、長さの違う4つの遅れに回し続ける。
 
 const RATE: int = 22050
-## 響きの長さ。JS 版と同じ
+## 響きの長さ
 const SECONDS: float = 0.7
 const DECAY: float = 0.2
 const FADE_SECONDS: float = 0.2
-## 部屋の響きのエネルギー。JS 版の残響の元を Web Audio の決まりで正規化したときの値
+## 部屋の響きのエネルギー。もとは Web Audio で鳴らしていたので、残響の元をその決まりで正規化したときの値にしてある
 const ENERGY: float = 0.227
 const DELAYS: Array[int] = [331, 421, 557, 677]
 const SMEARS: Array[int] = [37, 113, 241]

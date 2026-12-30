@@ -1,8 +1,8 @@
 class_name GameWorld
 extends RefCounted
-## 試合の正本。命中・体力・得点・復活・サーチを決めるのはここだけ。JS 版 js/core/world.js と js/core/scan.js と同じ判定をする。
+## 試合の正本。命中・体力・得点・復活・サーチを決めるのはここだけ。
 
-## 最初の8色は JS 版と同じ。満員(人とボットで11人)でも、全員が違う色になる
+## 満員(人とボットで11人)でも、全員が違う色になる
 const COLORS: Array[int] = [0xe2574c, 0x4c8fe2, 0x58c46b, 0xe2b44c, 0xb06ce0, 0x4cd0d0, 0xe27ab0, 0x9aa7bd,
 	0xf2f2f2, 0x8a4b2a, 0x2f4fa8]
 const HISTORY_SECONDS: float = 1.0
@@ -31,7 +31,7 @@ var map: int = Arena.number
 ## 通常のボットの強さ。試合の途中で変えると、すぐに効く
 var bot_level: BotStrength.Level = BotStrength.DEFAULT
 ## ボットがスキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を使うか。
-## false なら JS 版のボットと同じ動きになる。使うのは JS 版との突き合わせだけ
+## false にするのは、正解の記録(tests/golden/golden.json)との突き合わせだけ。記録の試合は、スキルを使わない基本の動きで行う
 var bots_use_skills: bool = true
 var _events: Array[GameEvent] = []
 var _history: Array[PastFrame] = []
@@ -266,7 +266,7 @@ func shoot_from(id: int, pose: Pose, view_time: float, scoped: bool) -> bool:
 	return fire(p, pose.yaw, pose.pitch, view_time, scoped)
 
 
-## サーチ。生きている相手なら、どれだけ離れていても全員を見せる(JS 版は 25m まで)。結果は使った人だけに届く知らせにする。位置は押した瞬間のもので、その後の動きは渡さない。
+## サーチ。生きている相手なら、どれだけ離れていても全員を見せる。結果は使った人だけに届く知らせにする。位置は押した瞬間のもので、その後の動きは渡さない。
 ## 本人に届くものと同じ結果を返す。倒れていて使えなければ null。
 func scan_from(id: int, pose: Pose) -> GameEvent:
 	var user: Fighter = _current(id, pose.life)
@@ -331,7 +331,7 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	if not shooter.alive:
 		return false
 	shooter.guard_until = 0.0 # 無敵のまま撃てないよう、クリックの知らせがなくてもここで終える。ボットもここを通る
-	# ボットの射撃は通信を通らないので、人の手元と同じく猶予なし。JS 版との突き合わせのときだけ、JS 版と同じ猶予を残す
+	# ボットの射撃は通信を通らないので、人の手元と同じく猶予なし。正解の記録との突き合わせのときだけ、猶予を残す
 	var grace: float = 0.0 if shooter.bot and bots_use_skills else RELOAD_GRACE
 	var bullets: int = shooter.weapon.try_fire(grace, scoped)
 	if bullets == 0:

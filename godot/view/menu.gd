@@ -179,7 +179,7 @@ func _raise_code(text: String) -> void:
 func _fill_invite() -> void:
 	_copy = _button(COPY, copy_pressed)
 	_invite_url.editable = false
-	_invite_note.text = "Godot 版どうしで遊べます。相手には招待URLを送ってください。"
+	_invite_note.text = "相手には招待URLを送ってください。"
 	_invite_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for item: Control in [_invite_code, _invite_note, _invite_url, _copy]:
 		_invite.add_child(item)

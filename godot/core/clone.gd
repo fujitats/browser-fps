@@ -1,7 +1,7 @@
 class_name Clone
 extends RefCounted
 ## 倒された人とボットの分身の決まり。倒されるたびに、そのときの順位(Ranking)と同じ数が、LIMIT 体まで出て、前の分身と入れ替わる。
-## 変えたいときは、ここの数値だけを直す。Godot 版だけのもので、tools/golden.mjs の CLONE と合わせる。
+## 変えたいときは、ここの数値だけを直す。変えたら tests/export_golden.gd で記録し直す。
 
 ## 1人が一度に持てる数。これより下の順位でも、この数までしか出ない
 const LIMIT: int = 4

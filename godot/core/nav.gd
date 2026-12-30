@@ -1,6 +1,6 @@
 class_name Nav
 extends RefCounted
-## ボットの道案内。行ける所のつながり(RoadData)から、通る地点の列を探す。JS 版 js/core/nav.js と同じ結果になる。
+## ボットの道案内。行ける所のつながり(RoadData)から、通る地点の列を探す。
 ## つながりは、作るのに数秒かかるので、前もって作ったものを読む(tests/export_roads.gd)。
 
 ## ボットが道をたどる速さ(m/秒)。試し歩きも同じ速さで行う。

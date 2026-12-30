@@ -1,6 +1,6 @@
 class_name SoundRecorder
 extends Sounds
-## 鳴らす代わりに、頼まれた音を書き取る。1行は [コマ, 名前, 数値…]。数値の順は tools/golden.mjs の cueNumbers() と同じ。
+## 鳴らす代わりに、頼まれた音を書き取る。1行は [コマ, 名前, 数値…]。数値の順は numbers() のとおり。
 
 var frame: int = 0
 var heard: Array[Array] = []
@@ -27,8 +27,8 @@ class SilentVoice extends SoundMixer.Voice:
 		recorder.heard.append([recorder.frame, sound + ":stop"])
 
 
-## 音の名前。JS 版の書き方(stepWalk など)に合わせる。
-static func js_name(sound: SoundCue.Name) -> String:
+## 記録に使う、音の名前(stepWalk など)。
+static func name_of(sound: SoundCue.Name) -> String:
 	return (SoundCue.Name.find_key(sound) as String).to_lower().to_camel_case()
 
 
@@ -40,5 +40,5 @@ static func numbers(cue: SoundCue) -> Array:
 
 
 func play(cue: SoundCue) -> SoundMixer.Voice:
-	heard.append([frame, js_name(cue.name)] + numbers(cue))
-	return SilentVoice.new(self, js_name(cue.name))
+	heard.append([frame, name_of(cue.name)] + numbers(cue))
+	return SilentVoice.new(self, name_of(cue.name))
