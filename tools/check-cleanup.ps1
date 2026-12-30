@@ -104,6 +104,24 @@ try {
   Assert-That '起動しかけた組が残らない' (Wait-Until { @(Get-CimInstance Win32_Process | Where-Object { "$($_.CommandLine)" -like "*blockarena-edge-$($shell.Id)-*" }).Count -eq 0 } 30)
   Assert-That '消す係も残らない' (Wait-Until { @(Get-Sweeper @(Get-CimInstance Win32_Process) $shell.Id).Count -eq 0 } 30)
 
+  # 消す係が準備している間に中断する。呼び出し元(このプロセス)は終わらないので、係は合図だけで終わらなければならない。係の起動にかかる時間は毎回違うので、時点をずらして繰り返す
+  Write-Host '--- ctrl-c-early ---'
+  $seen = @()
+  foreach ($delay in 0, 0, 0, 100, 200, 300, 400) {
+    $p = [powershell]::Create().AddScript("$run -Port $($Port + 5)")
+    $null = $p.BeginInvoke()
+    $new = $null
+    $end = (Get-Date).AddSeconds(30)
+    while (-not $new -and (Get-Date) -lt $end) { $new = Get-Sweeper @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'") $PID | Where-Object { $seen -notcontains $_.ProcessId } | Select-Object -First 1 }
+    Start-Sleep -Milliseconds $delay
+    $p.Stop()
+    $p.Dispose()
+    if ($new) { $seen += $new.ProcessId }
+  }
+  Assert-That '消す係が毎回動き出した' ($seen.Count -eq 7) "$($seen.Count) 回"
+  Assert-That '準備の間に中断しても、消す係が残らない' (Wait-Until { @(Get-Sweeper @(Get-CimInstance Win32_Process) $PID).Count -eq 0 } 15) "残り $(@(Get-Sweeper @(Get-CimInstance Win32_Process) $PID).Count)"
+  Assert-That '一時フォルダーが残らない' (Wait-Until { (Get-Folders $PID).Count -eq 0 } 30)
+
   # 別の作業は、確認が残したものがないと確かめた後で始める
   $shell = Test-Case 'timeout' "$run -Port $($Port + 2) -Limit 15; `$LASTEXITCODE | Set-Content '$work\exit'; while (-not (Test-Path '$work\go1')) { Start-Sleep -Milliseconds 200 }; $(Get-OtherWork 'timeout')" { param($shell) }
   Assert-That '時間切れは終了コード 1 になる' ((Wait-Until { (Get-Content "$work\exit" -ErrorAction SilentlyContinue) -eq '1' } 10))

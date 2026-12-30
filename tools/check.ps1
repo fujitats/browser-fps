@@ -104,13 +104,14 @@ public sealed class CheckJob : IDisposable {
   $finished = New-Object Threading.EventWaitHandle $false, 'ManualReset', "blockarena-finished-$id"
   try {
     # 強制終了されると、一時フォルダーは自分では消せない。代わりに消す係を、一緒に止められないように自分の子ではない所(WMI)から起動する。
-    # 係は、見守る側が終わるか、終わりの合図を受けるまで待つ。いつ強制終了されても残らないように、フォルダーは係の準備ができてから作る
+    # 係は、見守る側が終わるか、終わりの合図を受けるまで待つ。いつ強制終了されても残らないように、フォルダーは係の準備ができてから作る。
+    # 係は合図を開くだけで、作らない。もうなければ、準備の間に見守る側が終わっていて、フォルダーもない
     $quoted = $profileRoot.Replace("'", "''")
     $sweeper = @"
 `$owner = Get-Process -Id $PID -ErrorAction SilentlyContinue | Where-Object { `$_.StartTime.Ticks -eq $((Get-Process -Id $PID).StartTime.Ticks) }
-`$finished = New-Object Threading.EventWaitHandle `$false, 'ManualReset', 'blockarena-finished-$id'
-`$ready = New-Object Threading.EventWaitHandle `$false, 'ManualReset', 'blockarena-ready-$id'
-[void]`$ready.Set()
+`$finished = `$null; `$ready = `$null
+if (-not [Threading.EventWaitHandle]::TryOpenExisting('blockarena-finished-$id', [ref]`$finished)) { exit }
+if ([Threading.EventWaitHandle]::TryOpenExisting('blockarena-ready-$id', [ref]`$ready)) { [void]`$ready.Set() }
 while (`$owner -and -not `$owner.HasExited -and -not `$finished.WaitOne(500)) { }
 for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath '$quoted'); `$i++) { Remove-Item -LiteralPath '$quoted' -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }
 "@
