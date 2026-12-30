@@ -291,19 +291,28 @@ func test_分身の強さは中で_ふつうのボットの強さに左右され
 	assert_gt(used.size(), 0, "スキルを使っている")
 
 
+## ほかの人の画面で、本人か分身かを見分けられない。人の分身も、ボットの分身も。
 func test_分身の見た目は_持ち主と同じ() -> void:
-	_clone_of(_me, _foe)
-	var players: Array[Snapshot.PlayerView] = _world.snapshot().players
-	players[0].alive = true
-	var owner: Avatar = autofree(Avatar.new(players[0]))
-	var clone: Avatar = autofree(Avatar.new(players[2]))
-	owner.show_state(players[0])
-	clone.show_state(players[2])
-	assert_eq(clone._materials.size(), owner._materials.size())
-	for i: int in owner._materials.size():
-		var a: StandardMaterial3D = owner._materials[i]
-		var b: StandardMaterial3D = clone._materials[i]
-		assert_eq([b.albedo_color, b.transparency, b.emission_enabled], [a.albedo_color, a.transparency, a.emission_enabled])
+	for original: Fighter in [_me, _world.add("ボット1", true)]:
+		var id: int = _clone_of(original, _foe).id
+		var arena: ArenaView = ArenaView.new()
+		add_child_autofree(arena)
+		var players: Array[Snapshot.PlayerView] = _world.snapshot().players
+		for p: Snapshot.PlayerView in players:
+			p.alive = true # 倒れた本人も並べて見る
+		arena.show_players(players, _foe.id)
+		var owner: Avatar = arena._avatars[original.id]
+		var clone: Avatar = arena._avatars[id]
+		assert_true(clone.visible)
+		assert_eq(clone.find_children("*", "", true, false).map(_shape), owner.find_children("*", "", true, false).map(_shape), "形と、付いている物")
+		for i: int in owner._materials.size():
+			var a: StandardMaterial3D = owner._materials[i]
+			var b: StandardMaterial3D = clone._materials[i]
+			assert_eq([b.albedo_color, b.transparency, b.emission_enabled], [a.albedo_color, a.transparency, a.emission_enabled])
+
+
+func _shape(part: Node) -> Array:
+	return [part.get_class(), ((part as MeshInstance3D).mesh as BoxMesh).size if part is MeshInstance3D else Vector3.ZERO]
 
 
 ## 見た目では分からないので、倒したときと倒されたときの表示で分かるようにする。本人のときは「の分身」を付けない。
