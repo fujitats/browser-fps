@@ -46,7 +46,7 @@ function godotDamage(head, distance, scoped) {
 }
 const { range: _, ...GODOT_SCAN } = SCAN; // Godot 版のサーチに、届く距離の数値はない
 /** 倒された人の分身。数は倒されたときの順位と同じ。これも Godot 版だけの決まりで、godot/core/clone.gd と合わせる。 */
-const CLONE = { hp: RULES.maxHp, name: (owner) => `${owner}の分身` };
+const CLONE = { limit: 4, hp: RULES.maxHp, name: (owner) => `${owner}の分身` };
 /** 得点の表の上から何番目か。godot/core/ranking.gd と同じ。 */
 const placeOf = (who, players) => 1 + players.filter((p) => p !== who && !p.owner && (p.kills - who.kills || who.deaths - p.deaths || who.id - p.id) > 0).length;
 /** 分身を出す場所。godot/core/clone_spots.gd と同じ順に同じ計算をする。 */
@@ -146,7 +146,7 @@ class GodotWorld extends World {
     for (const [id, at] of this.fallen) {
       const owner = this.players.get(id);
       for (const old of this.clonesOf(id)) this.players.delete(old.id);
-      for (const spot of cloneSpots(at, at.place, [...this.players.values()].filter((p) => p.alive), () => this.random())) this.addClone(owner, spot);
+      for (const spot of cloneSpots(at, Math.min(at.place, CLONE.limit), [...this.players.values()].filter((p) => p.alive), () => this.random())) this.addClone(owner, spot);
     }
     this.fallen.clear();
   }

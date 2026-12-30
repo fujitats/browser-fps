@@ -85,7 +85,7 @@ func _settle_clones() -> void:
 			players.erase(p.id)
 	for id: int in _fallen:
 		if players.has(id): # 倒された直後に部屋を抜けた人には出さない
-			_add_clones(players[id], _fallen[id].pose, _fallen[id].place)
+			_add_clones(players[id], _fallen[id].pose, mini(_fallen[id].place, Clone.LIMIT))
 	_fallen.clear()
 
 

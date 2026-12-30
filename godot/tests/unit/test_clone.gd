@@ -265,11 +265,12 @@ func test_分身は_ほかの人とその分身を撃つ() -> void:
 	assert_gt(_shots(clone), 0)
 
 
-## 8人の試合で、得点の表のとおりの数が出る。撃破の数、倒された数、入った順の順に比べる。
-func test_倒されたときの順位と同じ数の分身が出る() -> void:
+## 8人の試合で、得点の表のとおりの数が出る。4位から下は、何位でも4体。撃破の数、倒された数、入った順の順に比べる。
+func test_倒されたときの順位と同じ数の分身が_4体まで出る() -> void:
 	# [撃破, 倒された数]。入った順に並べる。3位と4位は倒された数で、5位と6位は入った順で決まる
 	var scores: Array[Vector2i] = [Vector2i(2, 3), Vector2i(9, 0), Vector2i(4, 1), Vector2i(2, 3), Vector2i(4, 0), Vector2i(7, 5), Vector2i(0, 0), Vector2i(0, 9)]
 	var places: Array[int] = [5, 1, 4, 6, 3, 2, 7, 8]
+	var counts: Array[int] = [4, 1, 4, 4, 3, 2, 4, 4]
 	for i: int in scores.size():
 		_world = GameWorld.new(SeededRandom.new(i))
 		for n: int in scores.size():
@@ -282,8 +283,8 @@ func test_倒されたときの順位と同じ数の分身が出る() -> void:
 		assert_eq((shown._scores.get_child(places[i] * 3) as Label).text, fallen.name, "画面の表でも %d 番目" % places[i])
 		_kill(_world.players.values()[(i + 1) % 8], fallen)
 		_run(1)
-		assert_eq(_world.clones_of(fallen.id).size(), places[i], "%s は %d 位" % [fallen.name, places[i]])
-		assert_eq(_world.players.size(), 8 + places[i], "ほかの人の分身は出ない")
+		assert_eq(_world.clones_of(fallen.id).size(), counts[i], "%s は %d 位" % [fallen.name, places[i]])
+		assert_eq(_world.players.size(), 8 + counts[i], "ほかの人の分身は出ない")
 
 
 ## 倒した人がこの1点で追い越しても、追い越される前の順位で数える。倒された数が増えて下がる分も入れない。
@@ -313,13 +314,34 @@ func test_前の分身が残っていれば_新しい分身と入れ替わる() 
 		assert_eq(_me.kills, kills + 1, "入れ替わりで消えた分身は、だれの得点にもならない")
 
 
-## 満員の最下位(11位)までは、1体ずつ別の出現地点に出る。それより多い数でも、倒された所から離れ、壁にも、互いにも、立っている人にも重ならない。
+## 満員の部屋で、全員が最下位で続けて倒されても、分身は1人4体、全部で44体まで。前の4体が残っていても増えない。
+func test_満員で全員が最下位で倒されても_分身は1人4体まで() -> void:
+	_world = GameWorld.new(SeededRandom.new(4))
+	var people: Array[Fighter] = []
+	for i: int in Rules.MAX_HUMANS + Rules.ROOM_BOTS:
+		people.append(_world.add("人%d" % i, i >= Rules.MAX_HUMANS))
+	for turn: int in 2:
+		for fallen: Fighter in people:
+			for p: Fighter in people:
+				p.kills = 0 if p == fallen else 5
+			var old: Array[Fighter] = _world.clones_of(fallen.id)
+			assert_eq(old.size(), 4 * turn)
+			assert_eq(Ranking.place_of(fallen, _world.players.values()), 11)
+			_world.respawn(fallen.id, fallen.life)
+			fallen.guard_until = 0.0
+			_kill(people[1] if fallen == people[0] else people[0], fallen)
+			_world._settle_clones()
+			assert_eq(_world.clones_of(fallen.id).size(), 4)
+			assert_false(old.any(func(p: Fighter) -> bool: return _world.players.has(p.id)), "前の分身は残らない")
+	assert_eq(_world.players.size(), 11 + 44)
+
+
+## 1人に出る数までは、1体ずつ別の出現地点に出る。それより多い数でも、倒された所から離れ、壁にも、互いにも、立っている人にも重ならない。
 ## 倒す場所は、マップの端から端までの床と箱の上を、等間隔に試す。
 func test_分身は_倒された所から離れた別々の所に_重ならずに出る() -> void:
 	var random: SeededRandom = SeededRandom.new(8)
-	var last_place: int = Rules.MAX_HUMANS + Rules.ROOM_BOTS
 	var closest: float = INF
-	for row: Array in [[3, 3], [last_place, 5], [Arena.SPAWNS.size() * 2, 10]]: # [分身の数, 倒す場所の間隔]
+	for row: Array in [[Clone.LIMIT, 3], [Arena.SPAWNS.size() * 2, 10]]: # [分身の数, 倒す場所の間隔]
 		var count: int = row[0]
 		for x: float in range(-30, 31, row[1]):
 			for z: float in range(-30, 31, row[1]):
@@ -338,12 +360,12 @@ func test_分身は_倒された所から離れた別々の所に_重ならず�
 							or not spot.stands_on_ground() or _overlap(spot, _me) or _overlap(spot, _foe)
 					for other: Body in spots.slice(0, i):
 						bad = bad or _overlap(spot, other)
-						if count <= last_place:
+						if count <= Clone.LIMIT:
 							closest = minf(closest, _apart(spot, other))
 					if bad:
 						fail_test("(%s, %s) で倒されたときの %d 体目 (%s, %s, %s)" % [x, z, i + 1, spot.x, spot.y, spot.z])
 						return
-				if count <= last_place and used.size() != count:
+				if count <= Clone.LIMIT and used.size() != count:
 					fail_test("(%s, %s) で倒されたとき、%d 体が %d か所に出ました" % [x, z, count, used.size()])
 					return
 	assert_gt(closest, 8.0, "いちばん近い2体でも離れている")

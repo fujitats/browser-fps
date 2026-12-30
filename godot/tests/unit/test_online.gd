@@ -446,11 +446,11 @@ func test_分身が大勢いても_参加者は切れずに_全員が見える()
 	_keep_clones = true
 	var seats: Array[Seat] = _pair()
 	var world: GameWorld = seats[0].session._world
-	var most: int = Rules.MAX_HUMANS + Rules.ROOM_BOTS
-	while world.players.size() < most:
+	var full: int = Rules.MAX_HUMANS + Rules.ROOM_BOTS
+	while world.players.size() < full:
 		world.add("ながいなまえのボット%d" % world.players.size(), true)
 	for p: Fighter in world.players.values():
-		world._add_clones(p, Pose.of(p, 0.0, 0.0, p.life), most)
+		world._add_clones(p, Pose.of(p, 0.0, 0.0, p.life), Clone.LIMIT)
 	for p: Fighter in world.players.values(): # 撃ち合いで数が変わらないようにする
 		p.guard_until = INF
 		p.weapon.ammo = 0
@@ -459,7 +459,7 @@ func test_分身が大勢いても_参加者は切れずに_全員が見える()
 	assert_eq(seats[1].reason, "", "接続は切れない")
 	var latest: Snapshot = seats[1].play.buffer.latest()
 	assert_almost_eq(latest.time, world.time, 0.1, "同期が続いている")
-	assert_eq(latest.players.size(), most * (most + 1), "全員が見える")
+	assert_eq(latest.players.size(), full * (Clone.LIMIT + 1), "全員が見える")
 	assert_eq(seats[1].kinds(GameEvent.Kind.SCAN).size(), 1, "サーチの返事も届く")
 	gut.p("%d体のようすは %d バイト" % [latest.players.size(), seats[0].network.sent_to(1, "snapshot")[-1][3]])
 
@@ -471,7 +471,7 @@ func test_分身が大勢いる部屋に_途中から入れる() -> void:
 	_run([host], 2)
 	var world: GameWorld = host.session._world
 	for p: Fighter in world.players.values():
-		world._add_clones(p, Pose.of(p, 0.0, 0.0, p.life), 9)
+		world._add_clones(p, Pose.of(p, 0.0, 0.0, p.life), Clone.LIMIT)
 	var seats: Array[Seat] = [host, _guest()]
 	_run(seats, 10)
 	assert_eq(seats[1].failure, "")
