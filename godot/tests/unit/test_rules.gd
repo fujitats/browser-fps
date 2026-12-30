@@ -48,10 +48,11 @@ func test_距離で威力が下がる() -> void:
 
 ## 記録を作り直すと一緒に変わってしまわないよう、決めた威力を数で確かめる。
 func test_威力の値() -> void:
-	for row: Array in [[0.0, 25, 50, 5, 10], [10.0, 23, 45, 5, 9], [15.0, 20, 41, 4, 8], [20.0, 18, 35, 4, 7], [30.0, 12, 25, 2, 5], [40.0, 10, 20, 2, 4], [100.0, 10, 20, 2, 4]]:
-		for scoped: bool in [false, true]:
-			assert_eq(Rules.bullet_damage(false, row[0], scoped), row[3 if scoped else 1], "頭以外 %s m、スコープ %s" % [row[0], scoped])
-			assert_eq(Rules.bullet_damage(true, row[0], scoped), row[4 if scoped else 2], "頭 %s m、スコープ %s" % [row[0], scoped])
+	for row: Array in [[0.0, 25, 50], [10.0, 23, 45], [15.0, 20, 41], [20.0, 18, 35], [30.0, 12, 25], [40.0, 10, 20], [100.0, 10, 20]]:
+		assert_eq(Rules.bullet_damage(false, row[0], false), row[1], "頭以外 %s m" % row[0])
+		assert_eq(Rules.bullet_damage(true, row[0], false), row[2], "頭 %s m" % row[0])
+		assert_eq(Rules.bullet_damage(false, row[0], true), 5, "スコープで頭以外 %s m。離れても減らない" % row[0])
+		assert_eq(Rules.bullet_damage(true, row[0], true), 10, "スコープで頭 %s m。離れても減らない" % row[0])
 
 
 ## 弾1発では四捨五入で見えないので、威力の大きい頭で、離れるほど増えず、1m で急に変わらないことを確かめる。

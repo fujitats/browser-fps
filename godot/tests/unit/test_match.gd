@@ -141,22 +141,13 @@ func test_サーチは_どれだけ離れていても_生きている相手全�
 	assert_false(world.take_events()[0].accepted, "続けては使えない")
 
 
-## 覗いて12発を撃つ。頭以外は、足でも、しゃがんだ相手でも、近くで2回、遠くでは5回かかる。頭は、約13m までなら1回で倒れる。
-func test_スコープの一発の威力() -> void:
-	var expected: Dictionary = { # 距離ごとの [頭以外, 頭]。弾1発は 5と10・5と9・4と9・4と8・4と7・2と4・2と4
-		2.0: [[[false, 60, 40], [false, 60, 0]], [[true, 120, 0]]],
-		10.0: [[[false, 60, 40], [false, 60, 0]], [[true, 108, 0]]],
-		13.0: [[[false, 48, 52], [false, 48, 4], [false, 48, 0]], [[true, 108, 0]]],
-		14.0: [[[false, 48, 52], [false, 48, 4], [false, 48, 0]], [[true, 96, 4], [true, 96, 0]]],
-		20.0: [[[false, 48, 52], [false, 48, 4], [false, 48, 0]], [[true, 84, 16], [true, 84, 0]]],
-		34.0: [[[false, 24, 76], [false, 24, 52], [false, 24, 28], [false, 24, 4], [false, 24, 0]], [[true, 48, 52], [true, 48, 4], [true, 48, 0]]],
-		41.0: [[[false, 24, 76], [false, 24, 52], [false, 24, 28], [false, 24, 4], [false, 24, 0]], [[true, 48, 52], [true, 48, 4], [true, 48, 0]]],
-	}
-	for far: float in expected:
+## 覗いて12発を撃つ。どの距離でも、頭以外は、足でも、しゃがんだ相手でも2回かかり、頭は1回で倒れる。
+func test_スコープの一発は_どの距離でも同じ威力() -> void:
+	for far: float in [2.0, 10.0, 20.0, 34.0, 41.0]:
 		for crouch: float in [0.0, 1.0]:
 			for height: float in [0.1, 0.5]:
-				assert_eq(_scoped_hits(far, crouch, height), expected[far][0], "%s m 先の高さ %s、しゃがみ %s" % [far, height, crouch])
-			assert_eq(_scoped_hits(far, crouch, 1.5 - Rules.CROUCH_DROP * crouch), expected[far][1], "%s m 先の頭、しゃがみ %s" % [far, crouch])
+				assert_eq(_scoped_hits(far, crouch, height), [[false, 60, 40], [false, 60, 0]], "%s m 先の高さ %s、しゃがみ %s" % [far, height, crouch])
+			assert_eq(_scoped_hits(far, crouch, 1.5 - Rules.CROUCH_DROP * crouch), [[true, 120, 0]], "%s m 先の頭、しゃがみ %s" % [far, crouch])
 
 
 ## 相手が倒れるまで、足元から height の所を全弾の一発で撃つ。1回ごとに [頭か, 威力, 残りの体力]。
