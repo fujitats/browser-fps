@@ -90,7 +90,7 @@ class GodotWorld extends World {
       const owner = this.players.get(id);
       for (const old of this.clonesOf(id).slice(0, this.clonesOf(id).length - CLONE.limit + 1)) this.players.delete(old.id);
       const clone = { ...owner, ...at, id: this.nextId++, name: CLONE.name(owner.name), bot: true, owner: id, bornAt: this.time, pitch: 0, vy: 0, sliding: false, stepOffset: 0,
-        crouch: fits(at, 0) ? 0 : 1, onGround: standsOnGround(at), hp: CLONE.hp, alive: true, kills: 0, deaths: 0, life: 1, respawnAt: 0, guardUntil: 0, scanReadyAt: 0,
+        crouch: fits(at, 0) ? 0 : 1, onGround: standsOnGround(at), hp: CLONE.hp, alive: true, kills: 0, deaths: 0, life: 1, respawnAt: 0, guardUntil: this.time + RULES.guardTime, scanReadyAt: 0, // 復活後と同じ無敵
         weapon: new Weapon(1), brain: createBrain() };
       this.players.set(clone.id, clone);
     }
@@ -535,7 +535,7 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
   ears.end();
   return { seed, bots, perch, steps, events, samples, sounds: ears.heard, frames: seconds * 60, cloneScored };
 }
-const matches = [match(1, 3, 60), match(52, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(20, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
+const matches = [match(1, 3, 60), match(56, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(20, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
 { // 記録が中身のあるものか。倒す・頭に当てる・サーチ・高い所が一度も出ないなら、突き合わせても意味がない
   const all = matches.flatMap((m) => m.events), count = (f) => all.filter(f).length;
   // 高さごとの、姿の記録の数。屋上は、立ったままの人(先頭)と、そこまで上がったボットを分けて数える
