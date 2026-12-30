@@ -104,7 +104,8 @@ func shown_marks() -> Array[GameEvent.Mark]:
 	return shown
 
 
-## サーチの結果を1行で。いちばん近い相手は、今の視線から見た向きと距離も伝える。
+## サーチの結果を1行で。いちばん近い相手の、今の視線から見た向きと距離を伝える。
+## 人数は書かない。分身も数えると得点の表の人数と合わず、除くと影の数と合わないので、どちらでも分身がいると分かる
 func scan_summary(marks: Array[GameEvent.Mark]) -> String:
 	if marks.is_empty():
 		return "いま見つかる相手はいません"
@@ -117,7 +118,7 @@ func scan_summary(marks: Array[GameEvent.Mark]) -> String:
 			best_far = far
 	var quarter: int = floori((yaw - atan2(-(best.x - body.x), -(best.z - body.z))) / (PI / 2.0) + 0.5)
 	var side: String = ["前", "右", "後ろ", "左"][posmod(quarter, 4)]
-	return "%d人見つけました(近いのは%s %dm)" % [marks.size(), side, roundi(best_far)]
+	return "いちばん近い相手は%s %dm" % [side, roundi(best_far)]
 
 
 func _move_input() -> MoveInput:

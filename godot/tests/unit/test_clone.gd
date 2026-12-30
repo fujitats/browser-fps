@@ -273,6 +273,28 @@ func test_サーチは自分の分身を見せない() -> void:
 		assert_eq(_world.take_events()[0].marks.map(func(m: GameEvent.Mark) -> int: return m.id), pair[1])
 
 
+## 影は分身も数えるので、人数を書くと得点の表と合わない。1人でも2人でも同じ言い方なら、文からは分からない。
+func test_サーチの文は_分身がいても人数を言わない() -> void:
+	var play: Play = Play.new(SoloSession.new("自分", 0, SeededRandom.new(1)))
+	play.body = PlayerBody.at(-15.0, 0.0, -18.0)
+	play.yaw = -PI / 2.0
+	_put(_me, -15.0)
+	var alone: Array[GameEvent.Mark] = _marks_seen_by_me()
+	_clone_of(_foe, _me)
+	_world.respawn(_foe.id, _foe.life)
+	_put(_foe, 5.0)
+	var both: Array[GameEvent.Mark] = _marks_seen_by_me()
+	assert_eq([alone.size(), both.size()], [1, 2], "影は分身の分も出る")
+	assert_eq(play.scan_summary(alone), "いちばん近い相手は前 20m")
+	assert_eq(play.scan_summary(both), "いちばん近い相手は前 20m")
+
+
+func _marks_seen_by_me() -> Array[GameEvent.Mark]:
+	_me.scan_ready_at = 0.0
+	_world.take_events()
+	return _world.scan_from(_me.id, Pose.of(_me, 0.0, 0.0, _me.life)).marks
+
+
 func test_分身の強さは中で_ふつうのボットの強さに左右されない() -> void:
 	var tracks: Array[PackedFloat64Array] = []
 	var used: Dictionary[String, bool] = {}

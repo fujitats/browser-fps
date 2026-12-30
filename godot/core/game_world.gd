@@ -2,7 +2,6 @@ class_name GameWorld
 extends RefCounted
 ## 試合の正本。命中・体力・得点・復活・サーチを決めるのはここだけ。JS 版 js/core/world.js と js/core/scan.js と同じ判定をする。
 
-const COLORS: Array[int] = [0xe2574c, 0x4c8fe2, 0x58c46b, 0xe2b44c, 0xb06ce0, 0x4cd0d0, 0xe27ab0, 0x9aa7bd]
 const HISTORY_SECONDS: float = 1.0
 const MAX_REWIND: float = 0.4
 ## リロードの終わりがこの秒数以内なら、終わったことにして撃てる。人の射撃の知らせが、通信の揺らぎで早く届いた分
@@ -36,7 +35,6 @@ func _init(p_random: RandomSource = null) -> void:
 ## strength は、試合の設定によらず強さを決めたいボットにだけ渡す。
 func add(name: String, bot: bool = false, strength: BotStrength = null) -> Fighter:
 	var player: Fighter = _make(name, bot, strength)
-	player.color = _free_color(player.id)
 	players[player.id] = player
 	_spawn(player)
 	return player
@@ -88,7 +86,6 @@ func _add_clone(owner: Fighter, at: Pose) -> void:
 	var clone: Fighter = _make(Clone.NAME % owner.name, true, Clone.strength())
 	clone.owner = owner.id
 	clone.born_at = time
-	clone.color = owner.color
 	clone.x = at.x
 	clone.y = at.y
 	clone.z = at.z
@@ -107,16 +104,6 @@ func human_count() -> int:
 	for p: Fighter in players.values():
 		count += int(not p.bot)
 	return count
-
-
-func _free_color(id: int) -> int:
-	for color: int in COLORS:
-		var used: bool = false
-		for p: Fighter in players.values():
-			used = used or p.color == color
-		if not used:
-			return color
-	return COLORS[id % COLORS.size()]
 
 
 ## ほかの人から最も遠い出現地点に出す。

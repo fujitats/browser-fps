@@ -146,9 +146,9 @@ func test_サーチの結果の言い方() -> void:
 	mark.y = _main.play.body.y
 	mark.z = _main.play.body.z
 	_main.play.yaw = 0.0
-	assert_eq(_main.play.scan_summary([mark]), "1人見つけました(近いのは右 10m)")
+	assert_eq(_main.play.scan_summary([mark]), "いちばん近い相手は右 10m")
 	_main.play.yaw = PI / 2.0
-	assert_eq(_main.play.scan_summary([mark]), "1人見つけました(近いのは後ろ 10m)")
+	assert_eq(_main.play.scan_summary([mark]), "いちばん近い相手は後ろ 10m")
 	assert_eq(_main.play.scan_summary([]), "いま見つかる相手はいません")
 
 

@@ -103,7 +103,7 @@ func test_低い画面でも_弧とアイコンがほかの表示に重ならな
 		play.kill_log.add("ながいなまえのプレイヤーの分身", "ながいなまえのプレイヤーの分身")
 	hud.set_killer("ながいなまえのプレイヤーの分身")
 	hud.alert_seen()
-	hud.alert_found("3人見つけました(近いのは後ろ 25m)")
+	hud.alert_found("いちばん近い相手は後ろ 25m")
 	for i: int in 3:
 		hud.add_kill("ながいなまえのプレイヤーの分身")
 	hud.show_play(play, 0.0, DT)
