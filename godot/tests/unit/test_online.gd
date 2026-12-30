@@ -363,6 +363,38 @@ func test_分身が_両方の画面で同じに見え_得点もそろう() -> vo
 		before_each()
 
 
+## ボットの分身も部屋の親の側で動き、どちらの画面でも同じ場所に同じ持ち主で見え、得点もそろう。
+func test_ボットの分身が_両方の画面で同じに見え_得点もそろう() -> void:
+	_keep_clones = true
+	var host: Seat = _host(1)
+	_run([host], 2)
+	var seats: Array[Seat] = [host, _guest()]
+	_run(seats, 10)
+	var world: GameWorld = host.session._world
+	var guest: Fighter = world.players[seats[1].session.my_id]
+	var bot: Fighter = world.players.values().filter(func(p: Fighter) -> bool: return p.bot)[0]
+	world._damage(guest, bot, false, Rules.MAX_HP)
+	_run(seats, 4)
+	var clone: Fighter = world.clones_of(bot.id)[0]
+	var a: Snapshot.PlayerView = seats[0].play.buffer.latest().find(clone.id)
+	var b: Snapshot.PlayerView = seats[1].play.buffer.latest().find(clone.id)
+	for shown: Snapshot.PlayerView in [a, b]:
+		assert_eq([shown.owner, shown.name, shown.bot, shown.alive], [bot.id, "ボット1の分身", true, true])
+	assert_almost_eq(Vector3(a.x, a.y, a.z), Vector3(b.x, b.y, b.z), Vector3.ONE * 0.2)
+	for shown: Snapshot.PlayerView in [a, b]:
+		assert_gt(shown.guard, 4.0, "出た直後は、どちらの画面でも無敵")
+	world.drop_guard(clone.id, clone.life)
+	world._damage(clone, world.players[host.session.my_id], false, Rules.MAX_HP)
+	world._damage(guest, clone, false, Rules.MAX_HP)
+	_run(seats, 3)
+	for seat: Seat in seats:
+		var latest: Snapshot = seat.play.buffer.latest()
+		assert_null(latest.find(clone.id), "倒されたら消える")
+		assert_eq([latest.find(bot.id).kills, latest.find(guest.id).kills], [1, 1], "分身が倒した分は持ち主に付き、分身を倒しても増えない")
+		assert_eq(seat.play.kill_log.texts().slice(-2), PackedStringArray(["ボット1の分身 が 親 を倒しました", "参加者 が ボット1の分身 を倒しました"]))
+		assert_true(seat.kinds(GameEvent.Kind.KILL)[-1].target_clone)
+
+
 func test_参加者が抜けると_その分身もいなくなる() -> void:
 	_keep_clones = true
 	var seats: Array[Seat] = _pair()

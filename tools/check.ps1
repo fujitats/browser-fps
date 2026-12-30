@@ -2315,6 +2315,7 @@ try {
   $firstKill = Wait-Js $b "document.querySelector('#dead').innerText.startsWith('一人目 に倒されました。')" 3
   if (-not (Wait-Js $b 'window.__debug.state().alive' 8)) { throw '参加者が復活しません' }
   $began = Get-Date
+  Wait-Frame $b # 無敵の表示は、復活が届いた次に描くコマで出る
   $held = Invoke-Js $b "$selfOn && !window.__debug.state().scoping"
   Send-Mouse $b 'mouseReleased' 640 360 'right'
   Wait-Unguarded $b $idB
