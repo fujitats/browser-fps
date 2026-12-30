@@ -36,6 +36,17 @@ function Get-Started([int]$rootId) {
   Get-Descendants $all $rootId | Where-Object Name -ne 'conhost.exe'
   Get-Sweeper $all $rootId
 }
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class UserDesktop {
+  delegate bool Each(IntPtr window, IntPtr extra);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr extra);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+  public static int[] Owners() { List<int> ids = new List<int>(); EnumWindows((w, e) => { int id; GetWindowThreadProcessId(w, out id); ids.Add(id); return true; }, IntPtr.Zero); return ids.ToArray(); }
+}
+'@
 function Get-Alive($started) { @($started | Where-Object { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.ProcessId)"; $p -and $p.CreationDate -eq $_.CreationDate }) }
 function Get-Folders([int]$rootId) { @(Get-ChildItem $env:TEMP -Directory -Filter "blockarena-edge-$rootId-*") }
 
@@ -49,6 +60,8 @@ function Test-Case([string]$name, [string]$script, [scriptblock]$stop) {
   $begun = Wait-Until { @(Get-Started $shell.Id | Where-Object Name -eq 'msedge.exe').Count -ge 3 } 60
   $started = @(Get-Started $shell.Id)
   Assert-That 'サーバーと Edge が動き、一時フォルダーがある' ($begun -and (Get-Folders $shell.Id).Count -eq 1) "$($started.Count) 個"
+  $owners = [UserDesktop]::Owners()
+  Assert-That '使っている人のデスクトップに、見えないものも含めて Edge のウィンドウを作らない' (-not ($started | Where-Object { $_.Name -eq 'msedge.exe' -and $owners -contains $_.ProcessId }))
   & $stop $shell
   Assert-That '起動したプロセスが残らない' (Wait-Until { (Get-Alive $started).Count -eq 0 } 30) "残り $((Get-Alive $started | ForEach-Object Name) -join ', ')"
   Assert-That '一時フォルダーが残らない' (Wait-Until { (Get-Folders $shell.Id).Count -eq 0 } 30)
@@ -88,6 +101,7 @@ try {
   Stop-Process -Id $shell.Id -Force
   Assert-That '一時フォルダーができた' ((Get-Date) -lt $end)
   Assert-That '一時フォルダーが残らない' (Wait-Until { (Get-Folders $shell.Id).Count -eq 0 } 30)
+  Assert-That '起動しかけた組が残らない' (Wait-Until { @(Get-CimInstance Win32_Process | Where-Object { "$($_.CommandLine)" -like "*blockarena-edge-$($shell.Id)-*" }).Count -eq 0 } 30)
   Assert-That '消す係も残らない' (Wait-Until { @(Get-Sweeper @(Get-CimInstance Win32_Process) $shell.Id).Count -eq 0 } 30)
 
   # 別の作業は、確認が残したものがないと確かめた後で始める
