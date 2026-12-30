@@ -6,7 +6,7 @@ extends RefCounted
 
 ## 部屋に入るときに比べる版。JS 版の VERSION と同じ作り方(通信の形と地形から作る)で、地形は Godot 版のもの。z は親の知らせを詰めて送ること(pack)、maps の後は2つ目からのマップの形。
 ## 地形を変えて合わなくなれば、テストが失敗する
-const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+maps32b395"
+const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+round+maps32b395"
 ## 欄に入るべきもの。ID は1以上、COUNT は0以上の整数、POINT は3つの数。数はどれも有限
 enum Is { ID, COUNT, NUMBER, FLAG, TEXT, POINT }
 
@@ -14,8 +14,10 @@ enum Is { ID, COUNT, NUMBER, FLAG, TEXT, POINT }
 const PLAYER_FIELDS: Dictionary[String, Is] = {
 	"id": Is.ID, "name": Is.TEXT, "bot": Is.FLAG, "color": Is.COUNT, "x": Is.NUMBER, "y": Is.NUMBER, "z": Is.NUMBER,
 	"yaw": Is.NUMBER, "pitch": Is.NUMBER, "crouch": Is.NUMBER, "sliding": Is.FLAG, "hp": Is.COUNT, "alive": Is.FLAG,
-	"kills": Is.COUNT, "deaths": Is.COUNT, "life": Is.ID, "guard": Is.NUMBER, "respawnIn": Is.NUMBER,
+	"kills": Is.COUNT, "deaths": Is.COUNT, "totalKills": Is.COUNT, "totalDeaths": Is.COUNT, "life": Is.ID, "guard": Is.NUMBER, "respawnIn": Is.NUMBER,
 }
+## 試合のようすに必ずある、ラウンドの欄。Godot 版だけのもの
+const ROUND_FIELDS: Dictionary[String, Is] = {"number": Is.ID, "resting": Is.FLAG, "left": Is.NUMBER}
 ## 出来事の種類ごとに必ずある欄。scan の marks は、まだ使えなかったときに null になる(欄そのものは必ずある)ので別に見る
 const EVENT_FIELDS: Dictionary[String, Dictionary] = {
 	"shot": {"by": Is.ID, "from": Is.POINT, "to": Is.POINT, "scoped": Is.FLAG, "bullets": Is.COUNT},
@@ -193,11 +195,12 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 	for p: Snapshot.PlayerView in snapshot.players:
 		var row: Dictionary = {"id": p.id, "name": p.name, "bot": p.bot, "color": p.color, "x": p.x, "y": p.y, "z": p.z,
 			"yaw": p.yaw, "pitch": p.pitch, "crouch": p.crouch, "sliding": p.sliding, "hp": p.hp, "alive": p.alive,
-			"kills": p.kills, "deaths": p.deaths, "life": p.life, "guard": p.guard, "respawnIn": p.respawn_in}
+			"kills": p.kills, "deaths": p.deaths, "totalKills": p.total_kills, "totalDeaths": p.total_deaths, "life": p.life, "guard": p.guard, "respawnIn": p.respawn_in}
 		if p.owner != 0: # 分身だけに付ける、Godot 版だけの欄。JS 版は読まずに捨て、ふつうのボットとして描く
 			row.owner = p.owner
 		players.append(row)
-	var made: Dictionary = {"time": snapshot.time, "players": players}
+	var clock: RoundClock = snapshot.clock
+	var made: Dictionary = {"time": snapshot.time, "round": {"number": clock.number, "resting": clock.resting, "left": clock.left}, "players": players}
 	if snapshot.map != Arena.FIRST: # 最初のマップでないときだけに付ける、Godot 版だけの欄
 		made.map = snapshot.map
 	return made
@@ -236,10 +239,13 @@ static func _is(v: Variant, what: Is) -> bool:
 
 ## 1つでも欄が足りないか、型が違えば null。
 static func to_snapshot(value: Variant) -> Snapshot:
-	if not _has(value, {"time": Is.NUMBER}) or not (value as Dictionary).get("players") is Array:
+	if not _has(value, {"time": Is.NUMBER}) or not _has(value.get("round"), ROUND_FIELDS) or not (value as Dictionary).get("players") is Array:
 		return null
 	var snapshot: Snapshot = Snapshot.new()
 	snapshot.time = value.time
+	snapshot.clock.number = int(value.round.number)
+	snapshot.clock.resting = value.round.resting
+	snapshot.clock.left = value.round.left
 	if value.has("map"):
 		if not _is(value.map, Is.ID) or not Arena.has(int(value.map)):
 			return null
@@ -263,6 +269,8 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		p.alive = d.alive
 		p.kills = int(d.kills)
 		p.deaths = int(d.deaths)
+		p.total_kills = int(d.totalKills)
+		p.total_deaths = int(d.totalDeaths)
 		p.life = int(d.life)
 		p.guard = d.guard
 		p.respawn_in = d.respawnIn

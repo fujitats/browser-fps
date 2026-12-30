@@ -23,6 +23,16 @@ static func invited_code() -> String:
 	return str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('room') ?? ''", true)) if OS.has_feature("web") else ""
 
 
+## 開発とテストのための、ラウンドの長さ(秒)。アドレスの ?round=20 か、手元で起動するときの -- --round=20 で決める。なければ 0。
+static func round_seconds() -> float:
+	if OS.has_feature("web"):
+		return str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('round') ?? ''", true)).to_float()
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--round="):
+			return arg.trim_prefix("--round=").to_float()
+	return 0.0
+
+
 ## 開発者向け。アドレスの ?map=番号 で決めた、最初のマップの番号。なければ空。
 static func first_map() -> String:
 	return str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('map') ?? ''", true)) if OS.has_feature("web") else ""

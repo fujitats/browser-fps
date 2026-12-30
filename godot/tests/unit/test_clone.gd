@@ -269,7 +269,7 @@ func test_分身は_ほかの人とその分身を撃つ() -> void:
 	assert_gt(_shots(clone), 0)
 
 
-## 8人の試合で、得点の表のとおりの数が出る。4位から下は、何位でも4体。撃破の数、倒された数、入った順の順に比べる。
+## 8人の試合で、得点の表(ラウンドの順位)のとおりの数が出る。試合全体の合計は、順位が逆になるようにしておく。4位から下は、何位でも4体。撃破の数、倒された数、入った順の順に比べる。
 func test_倒されたときの順位と同じ数の分身が_4体まで出る() -> void:
 	# [撃破, 倒された数]。入った順に並べる。3位と4位は倒された数で、5位と6位は入った順で決まる
 	var scores: Array[Vector2i] = [Vector2i(2, 3), Vector2i(9, 0), Vector2i(4, 1), Vector2i(2, 3), Vector2i(4, 0), Vector2i(7, 5), Vector2i(0, 0), Vector2i(0, 9)]
@@ -281,6 +281,8 @@ func test_倒されたときの順位と同じ数の分身が_4体まで出る()
 			var p: Fighter = _world.add("人%d" % n, n % 2 == 1) # 人とボットを混ぜる
 			p.kills = scores[n].x
 			p.deaths = scores[n].y
+			p.total_kills = 100 - p.kills
+			p.total_deaths = 100 - p.deaths
 		var fallen: Fighter = _world.players.values()[i]
 		var shown: Hud = add_child_autofree(Hud.new())
 		shown._show_scores(_world.snapshot().players, fallen.id)
@@ -297,6 +299,27 @@ func test_この倒された分が入る前の順位で数える() -> void:
 	_run(1)
 	assert_eq([_foe.kills, _me.deaths], [1, 1], "倒された後の表では2位")
 	assert_eq(_world.clones_of(_me.id).size(), 1, "倒されたときは1位")
+
+
+## 前のラウンドで何人倒していても、次のラウンドの順位は0から数え直す。
+func test_ラウンドが替わると_新しいラウンドの順位で数える() -> void:
+	var third: Fighter = _world.add("3人目")
+	for row: Array in [[_foe, 2], [third, 1]]: # [前のラウンドで倒した人, 倒した数]
+		for i: int in row[1]:
+			_me.guard_until = 0.0
+			_kill(row[0], _me)
+			_world.respawn(_me.id, _me.life)
+	_world.clock.set_length(DT)
+	while _world.clock.number == 1:
+		_run(1)
+	assert_eq([_me.kills, _foe.kills, third.kills, _foe.total_kills, third.total_kills], [0, 0, 0, 2, 1])
+	_world.clock.set_length(300.0)
+	for p: Fighter in [_me, _foe, third]:
+		p.guard_until = 0.0
+	_kill(_me, third) # 自分が1位。相手は全体では1位でも、このラウンドでは2位
+	_kill(_me, _foe)
+	_run(1)
+	assert_eq([_world.clones_of(third.id).size(), _world.clones_of(_foe.id).size()], [3, 2])
 
 
 ## 前の分身が残っているときに倒されると、前の分身は消え、新しい分身だけがそのときの順位の数になる。

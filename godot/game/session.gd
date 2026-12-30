@@ -63,6 +63,11 @@ func set_bot_level(_level: BotStrength.Level) -> void:
 	pass
 
 
+## ラウンドの長さ(秒)を変える。開発とテストのためのもので、参加者の試合では何も起きない。
+func set_round_seconds(_seconds: float) -> void:
+	pass
+
+
 ## マップを番号(1 から Arena.COUNT)で選んで切り替える。全員が新しいマップの出現地点に出直し、分身は消える。得点は変わらない。
 ## 決めるのは部屋の親だけ。参加者の試合では何も起きず、親が切り替えると、届いた試合のようすで同じマップになる。
 func change_map(_number: int) -> void:

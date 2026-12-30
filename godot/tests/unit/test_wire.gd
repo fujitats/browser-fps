@@ -3,7 +3,7 @@ extends GoldenTest
 
 
 func test_版が同じ() -> void:
-	assert_eq(Wire.VERSION, "%s+z+maps%s" % [golden("version"), _other_maps()], "Wire.VERSION を、この記録とマップの版に合わせてください")
+	assert_eq(Wire.VERSION, "%s+z+round+maps%s" % [golden("version"), _other_maps()], "Wire.VERSION を、この記録とマップの版に合わせてください")
 
 
 ## JS 版との突き合わせに使わない、2つ目からのマップの形を短くまとめたもの。形が違う版どうしは、同じ部屋に入れない。
@@ -89,7 +89,7 @@ func test_分身の欄() -> void:
 	var raw: Dictionary = golden("hostMessages")
 	var player: Dictionary = raw.snapshot.players[1]
 	for owner: Variant in [7, 0, 1.5, "7", null]:
-		var read: Snapshot = Wire.to_snapshot({"time": 1.0, "players": [player.merged({"owner": owner})]})
+		var read: Snapshot = Wire.to_snapshot({"time": 1.0, "round": raw.snapshot.round, "players": [player.merged({"owner": owner})]})
 		if owner is int and owner == 7:
 			assert_eq(read.players[0].owner, 7)
 			assert_eq(Wire.from_snapshot(read).players[0].owner, 7)
@@ -116,6 +116,8 @@ func test_欄が1つでも足りないか型が違えば読まない() -> void:
 	assert_not_null(Wire.to_snapshot(raw.snapshot))
 	for bad: Dictionary in _broken(raw.snapshot):
 		assert_null(Wire.to_snapshot(bad), "試合のようす: " + str(bad.keys()))
+	for bad: Dictionary in _broken(raw.snapshot.round):
+		assert_null(Wire.to_snapshot(raw.snapshot.merged({"round": bad}, true)), "ラウンド: " + str(bad))
 	for i: int in raw.snapshot.players.size(): # 本人だけでなく、誰の行が壊れていても読まない
 		for bad: Dictionary in _broken(raw.snapshot.players[i]):
 			var snapshot: Dictionary = raw.snapshot.duplicate(true)
@@ -142,7 +144,7 @@ func _broken(good: Dictionary) -> Array[Dictionary]:
 		var wrong: Array = [null, {}, "1" if not good[key] is String else 1.0]
 		if good[key] is float:
 			wrong.append_array([true, INF, NAN])
-		if key in ["id", "life", "hp", "kills", "deaths", "color", "by", "target", "only", "bullets", "amount"]:
+		if key in ["id", "life", "hp", "kills", "deaths", "totalKills", "totalDeaths", "number", "color", "by", "target", "only", "bullets", "amount"]:
 			wrong.append_array([good[key] + 0.5, -1.0, 1e300])
 		for value: Variant in wrong:
 			made.append(good.merged({key: value}, true))
