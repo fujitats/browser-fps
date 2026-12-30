@@ -538,7 +538,7 @@ func test_満員なら断る() -> void:
 		seats.append(_guest("参加者%d" % (i + 1)))
 	_run(seats, 10)
 	var last: Seat = seats.pop_back()
-	assert_eq(last.failure, "この部屋は満員です(最大6人)。")
+	assert_eq(last.failure, "この部屋は満員です(最大12人)。")
 	assert_true(seats.all(func(s: Seat) -> bool: return s.play != null))
 	assert_eq(_names(seats[0]).size(), Rules.MAX_HUMANS + 2)
 

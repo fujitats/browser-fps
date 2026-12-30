@@ -2,7 +2,9 @@ class_name GameWorld
 extends RefCounted
 ## 試合の正本。命中・体力・得点・復活・サーチを決めるのはここだけ。JS 版 js/core/world.js と js/core/scan.js と同じ判定をする。
 
-const COLORS: Array[int] = [0xe2574c, 0x4c8fe2, 0x58c46b, 0xe2b44c, 0xb06ce0, 0x4cd0d0, 0xe27ab0, 0x9aa7bd]
+## 最初の8色は JS 版と同じ。満員(人とボットで16人)でも、全員が違う色になる
+const COLORS: Array[int] = [0xe2574c, 0x4c8fe2, 0x58c46b, 0xe2b44c, 0xb06ce0, 0x4cd0d0, 0xe27ab0, 0x9aa7bd,
+	0xf2f2f2, 0x8a4b2a, 0x2f4fa8, 0xc9e24c, 0x2c7a4b, 0x6b2f6e, 0xff8a1f, 0x3a3f4a]
 const HISTORY_SECONDS: float = 1.0
 const MAX_REWIND: float = 0.4
 ## リロードの終わりがこの秒数以内なら、終わったことにして撃てる。人の射撃の知らせが、通信の揺らぎで早く届いた分

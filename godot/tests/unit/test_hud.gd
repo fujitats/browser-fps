@@ -79,14 +79,14 @@ func test_縁は上の真ん中から時計回りに塗る() -> void:
 	assert_gt(half[1].x, half[0].x, "右へ進む")
 
 
-## いちばん場所を取る形(見出しと8人分の得点・知らせ・リロード中・スコープ・倒された表示・撃破3行・記録)で、重なりを見る。
+## いちばん場所を取る形(見出しと満員16人分の得点・知らせ・リロード中・スコープ・倒された表示・撃破3行・記録)で、重なりを見る。
 func test_低い画面でも_弧とアイコンがほかの表示に重ならない() -> void:
 	var screen: Control = Control.new()
 	add_child_autofree(screen)
 	screen.size = Vector2(1280, 720)
 	var hud: Hud = Hud.new()
 	screen.add_child(hud)
-	var play: Play = Play.new(SoloSession.new("ながいなまえのプレイヤー", 7, SeededRandom.new(1)))
+	var play: Play = Play.new(SoloSession.new("ながいなまえのプレイヤー", 15, SeededRandom.new(1)))
 	for i: int in 3:
 		play.tick(DT, i * DT)
 	for p: Snapshot.PlayerView in play.buffer.latest().players:
@@ -106,7 +106,7 @@ func test_低い画面でも_弧とアイコンがほかの表示に重ならな
 	for i: int in 3:
 		hud.add_kill("ながいなまえのプレイヤーの分身")
 	hud.show_play(play, 0.0, DT)
-	assert_eq(hud._scores.get_child_count(), 27, "見出しと8人。分身の行は出さない")
+	assert_eq(hud._scores.get_child_count(), 51, "見出しと16人。分身の行は出さない")
 	for window: Vector2 in [Vector2(800, 240), Vector2(800, 320), Vector2(800, 450), Vector2(1280, 360), Vector2(1280, 720), Vector2(1920, 1080), Vector2(1280, 720)]:
 		screen.size = window
 		hud.show_play(play, 0.0, 0.0)

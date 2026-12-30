@@ -1,6 +1,6 @@
 class_name BrowserNetwork
 extends Network
-## ブラウザの中の通信(godot/web/net.js)を使う。JS 版と同じ接続の部品なので、JS 版の部屋ともつながる。
+## ブラウザの中の通信(godot/web/net.js)を使う。接続の部品は JS 版と同じもの(js/net/peer.js)。
 
 const UNAVAILABLE: String = "通信の部品を読み込めませんでした。通信状態を確認してください。"
 

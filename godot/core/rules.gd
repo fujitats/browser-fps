@@ -1,7 +1,7 @@
 class_name Rules
 extends RefCounted
 ## ゲームの数値。JS 版 js/core/rules.js の RULES・js/core/scan.js の SCAN・js/core/physics.js の BODY と同じ値。
-## Godot 版だけの数値は SCOPED_BODY_DAMAGE と SCOPED_HEAD_DAMAGE だけで、tools/golden.mjs の同じ名前の数値と合わせる。
+## Godot 版だけの数値は SCOPED_BODY_DAMAGE・SCOPED_HEAD_DAMAGE と、人とボットの数(MAX_HUMANS・SOLO_BOTS・ROOM_BOTS)で、tools/golden.mjs の数値と合わせる。
 ## 距離による威力の減り方も Godot 版だけの決まりで、JS 版の falloffStart に当たる数値はなく、スコープの一発は減らない。
 ## 食い違うと tests/unit/test_rules.gd が止める。
 
@@ -21,9 +21,10 @@ const RELOAD_TIME: float = 1.4
 const RESPAWN_DELAY: float = 3.0
 ## 復活してから無敵でいられる秒。左右どちらかのクリックか、撃った時点で先に終わる
 const GUARD_TIME: float = 5.0
-const MAX_HUMANS: int = 6
-const SOLO_BOTS: int = 3
-const ROOM_BOTS: int = 2
+## 部屋に入れる人の数と、1人用・部屋に出るボットの数。どれも、人とボットを合わせた数が JS 版の2倍になる(1人用は 4 → 8、部屋は 8 → 16)
+const MAX_HUMANS: int = 12
+const SOLO_BOTS: int = 7
+const ROOM_BOTS: int = 4
 const WALK_SPEED: float = 6.0
 const SPRINT_SPEED: float = 9.0
 const CROUCH_SPEED: float = 3.0

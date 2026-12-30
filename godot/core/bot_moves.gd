@@ -22,6 +22,8 @@ var _crouch: bool = false
 var _blink: MoveInput = null
 var _blink_in: float = 0.0
 var _hopped: bool = false
+## 立てない所から出るとき、来たほうへ戻るか。壁で進めなければ、行こうとしている向きと交互に試す
+var _retreat: bool = true
 
 ## ダッシュしている間。人と同じで、撃てない
 var dashing: bool:
@@ -101,8 +103,12 @@ func step(bot: Fighter, vx: float, vz: float, jump: bool, dt: float) -> bool:
 		stand()
 	var input: MoveInput = _blink_input(dt) if _blink != null else _run_input(vx, vz, jump, dt)
 	var wants: bool = dashing and input.forward > 0.0 and _body.sprinting
+	var cramped: bool = _is_cramped()
 	_body.step(input, dt)
-	var stopped: bool = wants and sqrt((_body.x - bot.x) ** 2 + (_body.z - bot.z) ** 2) < Rules.SPRINT_SPEED * dt * 0.5
+	var moved: float = sqrt((_body.x - bot.x) ** 2 + (_body.z - bot.z) ** 2)
+	if cramped and moved < Rules.CROUCH_SPEED * dt * 0.1:
+		_retreat = not _retreat
+	var stopped: bool = wants and moved < Rules.SPRINT_SPEED * dt * 0.5
 	if stopped:
 		_dash_left = 0.0
 	if _crouch and not _body.sliding: # 滑り終わったら立つ
@@ -119,13 +125,18 @@ func _room_ahead() -> bool:
 	return true
 
 
+## 滑り込んで止まり、天井が低くて立てないか。低い通路に出た分身は、滑って入ったのではないので含めない。
+func _is_cramped() -> bool:
+	return (_body.slide_x != 0.0 or _body.slide_z != 0.0) and _body.crouch > 0.0 and not _body.sliding \
+			and not BodyPhysics.fits(_body.x, _body.y, _body.z, 0.0)
+
+
 func _run_input(vx: float, vz: float, jump: bool, dt: float) -> MoveInput:
 	var input: MoveInput = MoveInput.new()
 	var fixed: bool = _dash_left > 0.0 and (_dir_x != 0.0 or _dir_z != 0.0)
 	var x: float = _dir_x if fixed else vx
 	var z: float = _dir_z if fixed else vz
-	var slid: bool = _body.slide_x != 0.0 or _body.slide_z != 0.0 # 低い通路に出た分身は、滑って入ったのではないので、行こうとしている向きのまま進む
-	if slid and _body.crouch > 0.0 and not _body.sliding and not BodyPhysics.fits(_body.x, _body.y, _body.z, 0.0): # 立てない所で止まったら、来たほうへ戻る
+	if _retreat and _is_cramped(): # 来たほうへ戻る
 		x = -_body.slide_x
 		z = -_body.slide_z
 	if x != 0.0 or z != 0.0:
@@ -168,6 +179,7 @@ func _rest(dt: float) -> void:
 	_body.crouch_held = false
 	_slide_in = -1.0
 	_crouch = false
+	_retreat = true
 
 
 static func _copy(from: Body, to: Body) -> void:

@@ -140,17 +140,33 @@ static func ray_box(o: PackedFloat64Array, d: PackedFloat64Array, x0: float, y0:
 ## マップに当たるまでの距離。limit より先は調べず、何もなければ limit を返す。
 static func ray_map(o: PackedFloat64Array, d: PackedFloat64Array, limit: float = Rules.RANGE) -> float:
 	var best: float = limit
-	# 線分を囲む範囲に触れない箱は、割り算をせずに飛ばす
-	var low_x: float = minf(o[0], o[0] + d[0] * limit) - 1e-6
-	var high_x: float = maxf(o[0], o[0] + d[0] * limit) + 1e-6
+	# 通り道の升目を手前から順に見て、その升目の箱だけを調べる。もう当たった所より先の升目は見ない
+	var side: float = Arena.RAY_CELL
+	var ix: int = Arena.ray_cell_of(o[0])
+	var iz: int = Arena.ray_cell_of(o[2])
+	var step_x: int = 1 if d[0] > 0.0 else -1
+	var step_z: int = 1 if d[2] > 0.0 else -1
+	# 次の升目に入るまでの距離と、升目1つぶんの距離
+	var next_x: float = ((ix + int(d[0] > 0.0)) * side - Arena.HALF - o[0]) / d[0] if absf(d[0]) > 1e-9 else INF
+	var next_z: float = ((iz + int(d[2] > 0.0)) * side - Arena.HALF - o[2]) / d[2] if absf(d[2]) > 1e-9 else INF
+	var wide_x: float = side / absf(d[0]) if absf(d[0]) > 1e-9 else INF
+	var wide_z: float = side / absf(d[2]) if absf(d[2]) > 1e-9 else INF
 	var low_y: float = minf(o[1], o[1] + d[1] * limit) - 1e-6
 	var high_y: float = maxf(o[1], o[1] + d[1] * limit) + 1e-6
-	var low_z: float = minf(o[2], o[2] + d[2] * limit) - 1e-6
-	var high_z: float = maxf(o[2], o[2] + d[2] * limit) + 1e-6
-	for b: MapBox in Arena.boxes:
-		if b.x0 > high_x or b.x1 < low_x or b.z0 > high_z or b.z1 < low_z or b.y0 > high_y or b.y1 < low_y:
-			continue
-		best = minf(best, ray_box(o, d, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1))
+	while true:
+		for b: MapBox in Arena.on_ray(ix, iz):
+			if b.y0 <= high_y and b.y1 >= low_y:
+				best = minf(best, ray_box(o, d, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1))
+		if best <= minf(next_x, next_z):
+			break
+		if next_x < next_z:
+			ix += step_x
+			next_x += wide_x
+		else:
+			iz += step_z
+			next_z += wide_z
+		if ix < 0 or iz < 0 or ix >= Arena.RAY_SIZE or iz >= Arena.RAY_SIZE:
+			break
 	if d[1] < 0.0:
 		best = minf(best, -o[1] / d[1])
 	return best

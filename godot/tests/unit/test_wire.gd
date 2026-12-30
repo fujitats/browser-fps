@@ -3,7 +3,7 @@ extends GoldenTest
 
 
 func test_版が同じ() -> void:
-	assert_eq(Wire.VERSION, str(golden("version")), "Wire.VERSION を、この記録の版に合わせてください")
+	assert_eq(Wire.VERSION, str(golden("version")) + "+z", "Wire.VERSION を、この記録の版に合わせてください")
 
 
 func test_招待コードのそろえ方() -> void:
