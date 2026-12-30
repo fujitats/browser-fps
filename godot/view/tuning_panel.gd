@@ -107,7 +107,7 @@ func _init() -> void:
 		_tabs.append(tab)
 		tabs.add_child(tab)
 		var page: VBoxContainer = VBoxContainer.new()
-		page.add_theme_constant_override("separation", 4)
+		page.add_theme_constant_override("separation", 7)
 		for item: Tuning.Item in group.items:
 			page.add_child(_row(item))
 		_pages.append(page)
@@ -210,7 +210,7 @@ func _read_sheet() -> void:
 	change_wanted.emit(reading.values)
 
 
-## 狭い窓では、つまみから後ろが次の行に回る。
+## 狭い窓では、つまみと戻すボタンが次の行に回る。
 func _row(item: Tuning.Item) -> HFlowContainer:
 	var row: Row = Row.new()
 	row.item = item
@@ -221,7 +221,7 @@ func _row(item: Tuning.Item) -> HFlowContainer:
 	names.size_flags_stretch_ratio = 1.5
 	names.add_theme_constant_override("separation", -2)
 	names.add_child(row.label)
-	var small: Label = _text(item.key if item.note.is_empty() else "%s　%s" % [item.note, item.key], 10, FAINT)
+	var small: Label = _text(item.key if item.note.is_empty() else "%s　%s" % [item.note, item.key], 11, FAINT)
 	small.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	names.add_child(small)
 	row.bar = HSlider.new()
@@ -240,13 +240,13 @@ func _row(item: Tuning.Item) -> HFlowContainer:
 		field.max_value = item.high
 		field.step = item.step
 		field.value_changed.connect(_want.bind(item))
-	row.reset = _button("既定 %s に戻す" % item.start, func() -> void: _want(item.start, item))
+	row.reset = _button("既定 %s に戻す" % str(item.start).trim_suffix(".0"), func() -> void: _want(item.start, item))
 	row.reset.custom_minimum_size.x = 130.0
 	row.reset.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_rows.append(row)
 	var line: HFlowContainer = HFlowContainer.new()
 	line.add_theme_constant_override("h_separation", 12)
-	for part: Control in [names, row.bar, row.number, row.reset]:
+	for part: Control in [names, row.number, row.bar, row.reset]:
 		line.add_child(part)
 	return line
 
