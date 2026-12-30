@@ -26,7 +26,7 @@ func tick(dt: float) -> void:
 			public_events.append(e)
 		else:
 			_tell(e)
-	# 1人だけへの知らせがあったときも、すぐに配る。復活で待ち時間が消えた知らせだけが、復活より先に画面に出ないようにする
+	# 1人だけへの知らせがあったときも、すぐに配る。復活や撃破で待ち時間が消えた知らせだけが、復活や撃破より先に画面に出ないようにする
 	if _since_snapshot < SNAPSHOT_INTERVAL and events.is_empty():
 		return
 	_since_snapshot = 0.0

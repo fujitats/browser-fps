@@ -166,6 +166,8 @@ func _on_event(event: GameEvent) -> void:
 		scan_left = Rules.SCAN_SHOW_TIME
 	elif event.kind == GameEvent.Kind.KILL:
 		kill_log.add(event.by_name, event.target_name)
+		if event.by == session.my_id: # サーチの分は、判定する側から別に届く
+			body.reset_waits()
 	elif event.kind == GameEvent.Kind.JOINED:
 		kill_log.add_text("%s が参加しました" % event.name)
 	elif event.kind == GameEvent.Kind.LEFT:

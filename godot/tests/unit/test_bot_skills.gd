@@ -34,6 +34,11 @@ class Before extends RefCounted:
 	var emptied_at: float = -INF
 	var still: int = 0
 
+	func forget_waits() -> void:
+		slid_at = -INF
+		blinked_at = -INF
+		scanned_at = -INF
+
 
 ## いつも同じ値を返す乱数。割合で決まる動きを、使う側と使わない側のどちらかに固定する。
 class FixedRandom extends RandomSource:
@@ -48,7 +53,7 @@ class FixedRandom extends RandomSource:
 
 func _watch(level: BotStrength.Level, seconds: int, fixed: BotStrength = null) -> Tally:
 	var tally: Tally = Tally.new()
-	var world: GameWorld = GameWorld.new(SeededRandom.new(3))
+	var world: GameWorld = GameWorld.new(SeededRandom.new(4))
 	world.bot_level = level
 	var before: Dictionary[int, Before] = {}
 	for i: int in BOTS:
@@ -58,6 +63,8 @@ func _watch(level: BotStrength.Level, seconds: int, fixed: BotStrength = null) -
 			before[id].ammo = world.players[id].weapon.ammo
 		world.update(DT)
 		for e: GameEvent in world.take_events():
+			if e.kind == GameEvent.Kind.KILL: # 倒すと、人と同じで待ち時間が消える
+				before[e.by].forget_waits()
 			if e.kind != GameEvent.Kind.SHOT:
 				continue
 			if world.players[e.by].brain._moves.dashing:
@@ -81,9 +88,7 @@ func _check(tally: Tally, last: Before, bot: Fighter, time: float) -> void:
 	var blinking: bool = moves._body.blink_left > 0.0
 	if bot.life != last.life: # 復活すると、人と同じで待ち時間が消える
 		last.life = bot.life
-		last.slid_at = -INF
-		last.blinked_at = -INF
-		last.scanned_at = -INF
+		last.forget_waits()
 		last.emptied_at = -INF
 		last.sliding = false
 		last.dashing = false
