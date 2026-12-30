@@ -38,6 +38,8 @@ var _ghost_edge: StandardMaterial3D = Ghost.material(MARK_COLOR)
 var _own_clones: Dictionary[int, Ghost] = {}
 var _own_fill: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
 var _own_edge: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
+## 描き方の違う素材の見本。同じ描き方の素材が1つもなくなると、描くためのプログラムが捨てられ、次に使うときに作り直して画面が止まるので、持ち続ける
+var _samples: Array[StandardMaterial3D] = _make_samples()
 var _kick: float = 0.0
 ## 体を進めた前と後の目の位置。体は1秒に60回しか進まないので、描くときはこの間をなめらかにつなぐ
 var _eye_from: Vector3 = Vector3.ZERO
@@ -111,6 +113,28 @@ func prepare_maps() -> void:
 		Arena.use(Arena.FIRST + i)
 		_build_map(Arena.number)
 	Arena.use(playing)
+
+
+## 試合の途中で初めて出る見た目(復活後の無敵・弾の線・影)を、先に一度だけ、見えない大きさで描いておく。
+## 描くためのプログラムは最初に描いたときに作られ、ブラウザーでは1秒ほど止まるため。描き終わってから返る。更新の途中で呼ぶ。
+func warm_up() -> void:
+	var nodes: Array[MeshInstance3D] = []
+	for material: StandardMaterial3D in _samples:
+		nodes.append(Shapes.box(Vector3.ONE * 1e-4, material, Vector3(0.0, 0.0, -1.0)))
+		_camera.add_child(nodes[-1])
+	await get_tree().process_frame # 次の更新が始まるまでに、いまの画面が描き終わる
+	for node: MeshInstance3D in nodes:
+		node.queue_free()
+
+
+static func _make_samples() -> Array[StandardMaterial3D]:
+	var guarded: StandardMaterial3D = Shapes.lit(Shapes.GUARD_COLOR)
+	Avatar.glow(guarded, true, 1.0)
+	return [guarded, _tracer_material(false), Ghost.material(MARK_COLOR)]
+
+
+static func _tracer_material(heavy: bool) -> StandardMaterial3D:
+	return Shapes.flat(0x7ae8ff if heavy else 0xfff1a8, 0.99)
 
 
 ## いまのマップ(number)の立体を、まだなければ作る。
@@ -221,7 +245,7 @@ func kick(heavy: bool) -> void:
 ## 弾道の線。着弾点は判定したまま。自分の弾は、目の位置から描くと照準に重なって見えないので、銃口から描く。
 func add_tracer(from: PackedFloat64Array, to: PackedFloat64Array, own: bool, heavy: bool) -> void:
 	var tracer: Tracer = Tracer.new()
-	tracer.material = Shapes.flat(0x7ae8ff if heavy else 0xfff1a8, 0.99)
+	tracer.material = _tracer_material(heavy)
 	var start: Vector3 = _flash.global_position if own else Vector3(from[0], from[1], from[2])
 	tracer.node = Shapes.lines(PackedVector3Array([start, Vector3(to[0], to[1], to[2])]), tracer.material)
 	tracer.total = 0.4 if heavy else 0.1
