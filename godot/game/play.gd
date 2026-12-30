@@ -24,6 +24,8 @@ var hp: int = Rules.MAX_HP
 var alive: bool = false
 ## 復活後の無敵か。決めるのは判定する側で、ここは届いた状態の写し
 var guarded: bool = false
+## ラウンドの結果を見せている間か。体は止まり、何もできない
+var resting: bool = false
 ## サーチの待ち時間、表示の残り、見つけた位置
 var scan_wait: float = 0.0
 var scan_left: float = 0.0
@@ -51,7 +53,10 @@ func tick(dt: float, now: float) -> void:
 	scan_left = maxf(0.0, scan_left - dt)
 	kill_log.update(dt)
 	_jump_spent = _jump_spent and controls.jump
-	if alive:
+	if resting: # 押したままのボタンで、次のラウンドの初めに撃たない
+		controls.firing = false
+		controls.scoping = false
+	elif alive:
 		body.step(_move_input(), dt)
 		if controls.firing:
 			_shoot()
@@ -69,27 +74,31 @@ func look(turn: float, tilt: float) -> void:
 
 
 func reload() -> void:
-	if alive and weapon.start_reload():
+	if _can_act() and weapon.start_reload():
 		session.reload(life)
 		reload_started.emit()
 
 
 ## 左右どちらかのボタンを押したとき。復活後の無敵はここで終わる。
 func click() -> void:
-	if guarded:
+	if guarded and not resting:
 		session.unguard(life)
 
 
 ## 倒されているときに Space を押したとき。
 func respawn() -> void:
-	if not alive and life > 0 and session.can_respawn:
+	if not alive and life > 0 and not resting and session.can_respawn:
 		session.respawn(life)
 
 
 ## 使えるかどうかは判定する側が決める。表示も待ち時間も、その答えが届いてから始める。
 func scan() -> void:
-	if alive and scan_wait <= 0.0:
+	if _can_act() and scan_wait <= 0.0:
 		session.scan(_pose())
+
+
+func _can_act() -> bool:
+	return alive and not resting
 
 
 ## 表示中の位置。倒れた相手や、復活して別の場所にいる相手の分は消す。
@@ -136,6 +145,7 @@ func _shoot() -> void:
 
 func _on_snapshot(snapshot: Snapshot) -> void:
 	buffer.push(snapshot, _now)
+	resting = snapshot.clock.resting
 	var me: Snapshot.PlayerView = snapshot.find(session.my_id)
 	if me == null:
 		return

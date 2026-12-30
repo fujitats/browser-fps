@@ -63,5 +63,10 @@ func set_bot_level(_level: BotStrength.Level) -> void:
 	pass
 
 
+## ラウンドの長さ(秒)を変える。開発とテストのためのもので、参加者の試合では何も起きない。
+func set_round_seconds(_seconds: float) -> void:
+	pass
+
+
 func leave() -> void:
 	pass

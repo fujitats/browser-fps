@@ -17,8 +17,12 @@ class PlayerView extends RefCounted:
 	var sliding: bool
 	var hp: int
 	var alive: bool
+	## このラウンドの撃破と被撃破
 	var kills: int
 	var deaths: int
+	## 試合全体の合計
+	var total_kills: int = 0
+	var total_deaths: int = 0
 	var life: int
 	var respawn_in: float
 	## 復活後の無敵の残り秒。0 なら無敵ではない
@@ -43,6 +47,8 @@ class PlayerView extends RefCounted:
 		p.alive = alive
 		p.kills = kills
 		p.deaths = deaths
+		p.total_kills = total_kills
+		p.total_deaths = total_deaths
 		p.life = life
 		p.respawn_in = respawn_in
 		p.guard = guard
@@ -52,6 +58,8 @@ class PlayerView extends RefCounted:
 
 var time: float = 0.0
 var players: Array[PlayerView] = []
+## ラウンドの番号と残り時間
+var clock: RoundClock = RoundClock.new()
 
 
 func find(id: int) -> PlayerView:

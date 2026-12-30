@@ -69,5 +69,9 @@ func set_bot_level(level: BotStrength.Level) -> void:
 	_world.bot_level = level
 
 
+func set_round_seconds(seconds: float) -> void:
+	_world.clock.set_length(seconds)
+
+
 func scan(pose: Pose) -> void:
 	_world.scan_from(my_id, pose)

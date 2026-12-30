@@ -94,6 +94,8 @@ func _open(message: String, make_session: Callable) -> void:
 	await get_tree().process_frame
 	_joining = make_session.call()
 	_joining.set_bot_level(_settings.bot_level)
+	if Browser.round_seconds() > 0.0:
+		_joining.set_round_seconds(Browser.round_seconds())
 	_joining.entered.connect(_on_entered)
 	_joining.failed.connect(_on_failed)
 	_joining.open()
