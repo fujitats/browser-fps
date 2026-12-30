@@ -321,6 +321,16 @@ func test_分身が_両方の画面で同じに見え_得点もそろう() -> vo
 		var a: Snapshot.PlayerView = seats[0].play.buffer.latest().find(id)
 		var b: Snapshot.PlayerView = seats[1].play.buffer.latest().find(id)
 		assert_almost_eq(Vector3(a.x, a.y, a.z), Vector3(b.x, b.y, b.z), Vector3.ONE * 0.2)
+		world._damage(world.players[enemy.session.my_id], world.players[id], false, 25)
+		_run(seats, 3)
+		for seat: Seat in seats:
+			var shown: Snapshot.PlayerView = seat.play.buffer.latest().find(id)
+			assert_gt(shown.guard, 4.0, "出た直後は、どちらの画面でも無敵")
+			assert_eq(shown.hp, Rules.MAX_HP)
+		world.drop_guard(id, world.players[id].life)
+		_run(seats, 3)
+		for seat: Seat in seats:
+			assert_eq(seat.play.buffer.latest().find(id).guard, 0.0, "終わりも、どちらの画面でも同じ")
 		world._damage(world.players[id], world.players[enemy.session.my_id], false, Rules.MAX_HP)
 		_run(seats, 3)
 		for seat: Seat in seats:

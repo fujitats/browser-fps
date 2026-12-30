@@ -89,7 +89,7 @@ class GodotWorld extends World {
       const owner = this.players.get(id);
       for (const old of this.clonesOf(id).slice(0, this.clonesOf(id).length - CLONE.limit + 1)) this.players.delete(old.id);
       const clone = { ...owner, ...at, id: this.nextId++, name: CLONE.name(owner.name), bot: true, owner: id, bornAt: this.time, pitch: 0, vy: 0, sliding: false, stepOffset: 0,
-        crouch: fits(at, 0) ? 0 : 1, onGround: standsOnGround(at), hp: CLONE.hp, alive: true, kills: 0, deaths: 0, life: 1, respawnAt: 0, guardUntil: 0, scanReadyAt: 0,
+        crouch: fits(at, 0) ? 0 : 1, onGround: standsOnGround(at), hp: CLONE.hp, alive: true, kills: 0, deaths: 0, life: 1, respawnAt: 0, guardUntil: this.time + RULES.guardTime, scanReadyAt: 0, // 復活後と同じ無敵
         weapon: new Weapon(1), brain: createBrain() };
       this.players.set(clone.id, clone);
     }
