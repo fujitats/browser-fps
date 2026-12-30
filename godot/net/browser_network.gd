@@ -27,9 +27,9 @@ func join(code: String) -> void:
 		_net.join(code)
 
 
-func send(link: int, message: Dictionary, keep: bool = false) -> void:
+func send_json(link: int, json: String, keep: bool = false) -> void:
 	if _net != null:
-		_net.send(link, JSON.stringify(message), keep)
+		_net.send(link, json, keep)
 
 
 func close_link(link: int, after_seconds: float = 0.0) -> void:

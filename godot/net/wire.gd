@@ -132,8 +132,9 @@ static func _whole(v: Variant) -> bool:
 
 # ---- 部屋の親から参加者へ ----
 
-static func welcome(id: int, snapshot: Snapshot) -> Dictionary:
-	return {"type": "welcome", "id": id, "snapshot": from_snapshot(snapshot), "canRespawn": true}
+## 試合のようす(snapshot)は、大きさを合わせて Parcel が足す。
+static func welcome(id: int) -> Dictionary:
+	return {"type": "welcome", "id": id, "canRespawn": true}
 
 
 ## 入室の返事をくれた親が、待たずに復活する知らせ(respawn)を受け取れるか。JS 版の親の返事には、この欄がない。
@@ -141,8 +142,9 @@ static func can_respawn(m: Dictionary) -> bool:
 	return _flag(m, "canRespawn")
 
 
-static func state_of_match(snapshot: Snapshot, events: Array[GameEvent]) -> Dictionary:
-	return {"type": "snapshot", "snapshot": from_snapshot(snapshot), "events": events.map(from_event)}
+## 試合のようす(snapshot)は、大きさを合わせて Parcel が足す。
+static func state_of_match(events: Array[GameEvent]) -> Dictionary:
+	return {"type": "snapshot", "events": events.map(from_event)}
 
 
 static func single_event(event: GameEvent) -> Dictionary:
@@ -150,15 +152,16 @@ static func single_event(event: GameEvent) -> Dictionary:
 
 
 static func from_snapshot(snapshot: Snapshot) -> Dictionary:
-	var players: Array = []
-	for p: Snapshot.PlayerView in snapshot.players:
-		var row: Dictionary = {"id": p.id, "name": p.name, "bot": p.bot, "color": p.color, "x": _short(p.x), "y": _short(p.y), "z": _short(p.z),
-			"yaw": _short(p.yaw), "pitch": _short(p.pitch), "crouch": _short(p.crouch), "sliding": p.sliding, "hp": p.hp, "alive": p.alive,
-			"kills": p.kills, "deaths": p.deaths, "life": p.life, "guard": _short(p.guard), "respawnIn": _short(p.respawn_in)}
-		if p.owner != 0: # 分身だけに付ける、Godot 版だけの欄。JS 版は読まずに捨て、ふつうのボットとして描く
-			row.owner = p.owner
-		players.append(row)
-	return {"time": snapshot.time, "players": players}
+	return {"time": snapshot.time, "players": snapshot.players.map(from_player)}
+
+
+static func from_player(p: Snapshot.PlayerView) -> Dictionary:
+	var row: Dictionary = {"id": p.id, "name": p.name, "bot": p.bot, "color": p.color, "x": _short(p.x), "y": _short(p.y), "z": _short(p.z),
+		"yaw": _short(p.yaw), "pitch": _short(p.pitch), "crouch": _short(p.crouch), "sliding": p.sliding, "hp": p.hp, "alive": p.alive,
+		"kills": p.kills, "deaths": p.deaths, "life": p.life, "guard": _short(p.guard), "respawnIn": _short(p.respawn_in)}
+	if p.owner != 0: # 分身だけに付ける、Godot 版だけの欄。JS 版は読まずに捨て、ふつうのボットとして描く
+		row.owner = p.owner
+	return row
 
 
 ## 小数を3桁(1mm・約0.06度)にする。画面では違いが分からず、送る量は半分ほどになる。

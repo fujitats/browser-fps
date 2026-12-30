@@ -7,7 +7,7 @@ const CODE: String = "ABC234"
 const TOO_BIG: int = 16300
 
 var rooms: Dictionary
-## 送った知らせ。[相手, 知らせ, 捨てないか]
+## 送った知らせ。[相手, 知らせ, 捨てないか, 送ったバイト数]
 var sent: Array[Array] = []
 ## true の間は、届くはずのものが届かない
 var silent: bool = false
@@ -38,16 +38,16 @@ func join(code: String) -> void:
 	_queue.append(joined.emit.bind(link))
 
 
-func send(link: int, message: Dictionary, keep: bool = false) -> void:
-	sent.append([link, message, keep])
+func send_json(link: int, text: String, keep: bool = false) -> void:
+	var message: Dictionary = JSON.parse_string(text)
+	var size: int = text.to_utf8_buffer().size()
+	sent.append([link, message, keep, size])
 	if _links.has(link):
-		var text: String = JSON.stringify(message)
-		if text.to_utf8_buffer().size() >= TOO_BIG:
+		if size >= TOO_BIG:
 			_queue.append(closed.emit.bind(link))
 			close_link(link)
 			return
-		var copy: Dictionary = JSON.parse_string(text)
-		_links[link]._queue.append(_links[link].received.emit.bind(link, copy))
+		_links[link]._queue.append(_links[link].received.emit.bind(link, message))
 
 
 func close_link(link: int, _after_seconds: float = 0.0) -> void:

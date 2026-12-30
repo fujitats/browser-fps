@@ -464,11 +464,11 @@ func test_分身が大勢いても_参加者は切れずに_全員が見える()
 		var latest: Snapshot = seats[1].play.buffer.latest()
 		assert_almost_eq(latest.time, world.time, 0.1, "同期が続いている")
 		var row: Array = seats[0].network.sent_to(1, "snapshot")[-1]
-		assert_lt(Parcel.size_of(row[1]), Parcel.LIMIT)
+		assert_lte(row[3] as int, Parcel.LIMIT)
 		assert_eq(seats[1].kinds(GameEvent.Kind.SCAN).size(), 1, "サーチの返事も届く")
 		if modern:
 			assert_eq(latest.players.size(), 160, "全員が見える")
-			gut.p("160体のようすは %d バイト" % Parcel.size_of(row[1]))
+			gut.p("160体のようすは %d バイト" % row[3])
 			continue
 		assert_eq(latest.players.filter(func(p: Snapshot.PlayerView) -> bool: return p.owner == 0).size(), 16, "本人は全員入る")
 		assert_between(latest.players.size(), 50, 159)

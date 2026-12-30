@@ -96,8 +96,7 @@ func _welcome(link: int, guest: Guest, m: Wire.GuestMessage) -> void:
 	var player: Fighter = _world.add(m.name)
 	guest.id = player.id
 	guest.can_unpack = m.can_unpack
-	var snapshot: Snapshot = _world.snapshot()
-	_network.send(link, Parcel.fit(Wire.welcome(player.id, snapshot), snapshot, player.id, guest.can_unpack))
+	_network.send_json(link, Parcel.new(_world.snapshot()).fit(Wire.welcome(player.id), player.id, guest.can_unpack))
 	_announce(GameEvent.Kind.JOINED, player.name)
 
 
@@ -130,22 +129,25 @@ func _tell(event: GameEvent) -> void:
 
 
 func _publish(snapshot: Snapshot, events: Array[GameEvent]) -> void:
-	var message: Dictionary = {} if _guests.is_empty() else Wire.state_of_match(snapshot, events)
-	var shared: Dictionary[bool, Dictionary] = {} # 全員を入れて収まる形は、同じ版の参加者に同じものを送る
+	if _guests.values().any(func(g: Guest) -> bool: return g.id != 0):
+		_send_to_all(snapshot, events)
+	super(snapshot, events)
+
+
+func _send_to_all(snapshot: Snapshot, events: Array[GameEvent]) -> void:
+	var parcel: Parcel = Parcel.new(snapshot)
+	var message: Dictionary = Wire.state_of_match(events)
+	# 出来事が多くて場所を取るときは、1つずつ分けて送る
+	var apart: bool = Parcel.size_of(message) > Parcel.LIMIT / 4
+	if apart:
+		message.events = []
 	for link: int in _guests:
 		var guest: Guest = _guests[link]
 		if guest.id == 0:
 			continue
-		if not shared.has(guest.can_unpack):
-			var whole: Dictionary = Parcel.pack(message, "snapshot") if guest.can_unpack else message
-			shared[guest.can_unpack] = whole if Parcel.size_of(whole) <= Parcel.LIMIT else {}
 		# 自分が受けたダメージは、撃たれた向きを出せるように、混んでいても届ける
 		var keep: bool = events.any(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.HIT and e.target == guest.id)
-		if not shared[guest.can_unpack].is_empty():
-			_network.send(link, shared[guest.can_unpack], keep)
-			continue
-		# 収まらないときは、出来事を1つずつ分けて送る。それでも収まらなければ、遠くの分身を除く
-		_network.send(link, Parcel.fit(message.merged({"events": []}, true), snapshot, guest.id, guest.can_unpack), keep)
-		for event: GameEvent in events:
-			_network.send(link, Wire.single_event(event))
-	super(snapshot, events)
+		_network.send_json(link, parcel.fit(message, guest.id, guest.can_unpack), keep)
+		if apart:
+			for event: GameEvent in events:
+				_network.send(link, Wire.single_event(event))
