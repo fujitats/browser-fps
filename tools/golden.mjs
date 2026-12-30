@@ -3,13 +3,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { BOXES, HALF, SPAWNS, WAYPOINTS } from '../js/core/map.js';
 import { RULES, Weapon } from '../js/core/rules.js';
-import { BODY, eyeHeight, rayMap, rayPlayer, standsOnGround } from '../js/core/physics.js';
+import { BODY, eyeHeight, fits, lookDir, rayMap, rayPlayer, standsOnGround } from '../js/core/physics.js';
 import { newMotion, stepPlayer } from '../js/core/movement.js';
 import { SCAN } from '../js/core/scan.js';
 import { scatter, spreadAngle } from '../js/core/spread.js';
 import { findPath } from '../js/core/nav.js';
 import { INTERP_DELAY, SnapshotBuffer } from '../js/core/interpolation.js';
 import { World } from '../js/core/world.js';
+import { createBrain, thinkBot } from '../js/core/bots.js';
 import { VERSION, cleanName, parseGuestMessage } from '../js/core/protocol.js';
 import { normalizeCode } from '../js/net/peer.js';
 import { recipes, sounds } from '../js/view/audio.js';
@@ -31,10 +32,18 @@ function godotDamage(head, distance, scoped) {
   return Math.round(full * (1 - k * k * (3 - 2 * k) * (1 - RULES.falloffMin)));
 }
 const { range: _, ...GODOT_SCAN } = SCAN; // Godot 版のサーチに、届く距離の数値はない
+/** 倒された人の分身。これも Godot 版だけの決まりで、godot/core/clone.gd と合わせる。 */
+const CLONE = { limit: 1, hp: RULES.maxHp, name: (owner) => `${owner}の分身` };
 class GodotWorld extends World {
+  fallen = new Map();
+  clonesOf(id) { return [...this.players.values()].filter((p) => p.owner === id); }
   fire(id, shot) {
-    this.firing = true;
-    try { return super.fire(id, shot); } finally { this.firing = false; }
+    const shooter = this.players.get(id), seen = shot.viewTime ?? this.time, rewound = Math.max(this.time - 0.4, Math.min(this.time, seen));
+    const eye = [shooter.x, eyeHeight(shooter), shooter.z], look = lookDir(shot.yaw, shot.pitch);
+    // まだ画面にいなかった分身と、目が体の中にある自分の分身には当てない
+    const solid = [...this.players].filter(([, p]) => !p.owner || (seen >= p.bornAt && !(p.owner === id && rayPlayer(eye, look, this.positionAt(p, rewound)).dist === 0)));
+    const world = Object.create(this, { players: { value: new Map(solid) }, credit: { value: this.credit ?? this.players }, firing: { value: true } });
+    return super.fire.call(world, id, shot);
   }
   /** サーチも Godot 版だけの決まりで、距離に限りがない。使えたときの結果だけを、生きている相手全員に差し替える。 */
   scanFrom(id, pose) {
@@ -42,7 +51,7 @@ class GodotWorld extends World {
     super.scanFrom(id, pose);
     const result = this.events.slice(from).find((e) => e.type === 'scan');
     if (!result?.marks) return;
-    const found = [...this.players.values()].filter((p) => p.id !== id && p.alive);
+    const found = [...this.players.values()].filter((p) => p.id !== id && p.owner !== id && p.alive);
     result.marks = found.map((p) => ({ id: p.id, life: p.life, x: p.x, y: p.y, z: p.z, crouch: p.crouch }));
     this.events.splice(from, Infinity, result, ...found.filter((p) => !p.bot).map((p) => ({ type: 'scanned', only: p.id })));
   }
@@ -51,7 +60,45 @@ class GodotWorld extends World {
       const { from, to, bullets, scoped } = this.events.at(-1); // 威力を決める直前に、この射撃の知らせが積まれている
       amount = godotDamage(head, Math.hypot(...to.map((v, i) => v - from[i])), scoped) * bullets;
     }
+    const kills = shooter.kills;
     super.damage(shooter, victim, head, amount);
+    if (shooter.kills === kills) return; // 倒していない
+    shooter.kills = kills;
+    if (victim.owner) this.events.at(-1).clone = true;
+    else ((this.credit ?? this.players).get(shooter.owner) ?? shooter).kills += 1; // 分身が倒した分は、持ち主の得点になる
+    if (!victim.bot) this.fallen.set(victim.id, { x: victim.x, y: victim.y, z: victim.z, yaw: victim.yaw });
+    if (victim.owner) victim.respawnAt = Infinity; // 分身は復活しない
+  }
+  /** 分身は持ち主を狙わず、弾も当てない。持ち主が見えない世界で考えさせる。 */
+  update(dt) {
+    this.time += dt;
+    for (const p of this.players.values()) {
+      p.weapon.update(dt);
+      if (!p.alive) { if (this.time >= p.respawnAt) this.spawn(p); continue; }
+      if (!p.bot) continue;
+      if (p.crouch > 0 && fits(p, 0)) p.crouch = 0;
+      const seen = p.owner ? new Map([...this.players].filter(([id]) => id !== p.owner)) : this.players;
+      thinkBot(p.owner ? Object.create(this, { players: { value: seen }, credit: { value: this.players } }) : this, p, dt);
+    }
+    this.settleClones();
+    this.remember();
+  }
+  settleClones() {
+    for (const p of [...this.players.values()]) if (p.owner && !p.alive) this.players.delete(p.id);
+    for (const [id, at] of this.fallen) {
+      const owner = this.players.get(id);
+      for (const old of this.clonesOf(id).slice(0, this.clonesOf(id).length - CLONE.limit + 1)) this.players.delete(old.id);
+      const clone = { ...owner, ...at, id: this.nextId++, name: CLONE.name(owner.name), bot: true, owner: id, bornAt: this.time, pitch: 0, vy: 0, sliding: false, stepOffset: 0,
+        crouch: fits(at, 0) ? 0 : 1, onGround: standsOnGround(at), hp: CLONE.hp, alive: true, kills: 0, deaths: 0, life: 1, respawnAt: 0, guardUntil: 0, scanReadyAt: 0,
+        weapon: new Weapon(1), brain: createBrain() };
+      this.players.set(clone.id, clone);
+    }
+    this.fallen.clear();
+  }
+  /** 過去の位置の記録。World.update() の後半と同じ。 */
+  remember() {
+    this.history.push({ time: this.time, positions: new Map([...this.players.values()].map((p) => [p.id, { x: p.x, y: p.y, z: p.z, crouch: p.crouch, life: p.life }])) });
+    while (this.history.length && this.history[0].time < this.time - 1) this.history.shift();
   }
   /** 復活でサーチの待ち時間が消え、本人に残り0秒を知らせる。これも Godot 版だけの決まり。 */
   spawn(player) {
@@ -421,7 +468,10 @@ function listenTo(myId) {
     own: (b, status, dt) => soundscape.own(b, status, dt),
     after(i, events, players) {
       frame = i;
-      for (const e of events) if (!e.only || e.only === myId) soundscape.event(e, myId);
+      for (const e of events) if (!e.only || e.only === myId) {
+        soundscape.event(e, myId);
+        if (e.clone && e.by === myId) heard.at(-1)[1] = 'cloneKill'; // JS 版にはない、分身を倒した音
+      }
       for (const run of waiting.splice(0)) run();
       soundscape.others(players, myId, i / 60);
       // 歩幅がちょうど1コマの進みの倍数だと、最後の桁の違いで足音が1コマずれるので、ためた半歩を少しだけ増やす
@@ -441,7 +491,7 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
   let body = null, life = 0, input = null, left = 0, shoot = 0;
   const steps = [], events = [], samples = [], dt = 1 / 60;
   const ears = listenTo(me.id);
-  let scanWait = 0;
+  let scanWait = 0, cloneScored = false;
   for (let i = 0; i < seconds * 60; i++) {
     if (left-- <= 0) {
       left = 10 + Math.floor(script() * 40);
@@ -470,6 +520,7 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
     const happened = world.takeEvents();
     ears.after(i, happened, [...world.players.values()]);
     for (const e of happened) {
+      cloneScored ||= e.type === 'kill' && !e.clone && e.byName === CLONE.name(me.name);
       if (e.type === 'scan' && e.only === me.id) scanWait = e.wait;
       const base = [i, e.type];
       if (e.type === 'shot') events.push([...base, e.by, e.bullets, e.scoped ? 1 : 0, ...e.to]);
@@ -481,9 +532,9 @@ function match(seed, bots, seconds, perch = null) { // perch: 人はこの [x, y
     if (i % 30 === 29) samples.push([...world.players.values()].map((p) => [p.x, p.y, p.z, p.yaw, p.pitch, p.hp, p.kills, p.deaths, p.weapon.ammo, world.guardLeft(p)]));
   }
   ears.end();
-  return { seed, bots, perch, steps, events, samples, sounds: ears.heard, frames: seconds * 60 };
+  return { seed, bots, perch, steps, events, samples, sounds: ears.heard, frames: seconds * 60, cloneScored };
 }
-const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(20, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
+const matches = [match(1, 3, 60), match(52, 3, 60), match(3, 5, 40), match(4, 3, 40, [-13, 3.3, -3]), match(20, 3, 60, [-9, 6.6, 4.3]), match(6, 3, 40, [-11.2, 8.4, 0])]; // 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
 { // 記録が中身のあるものか。倒す・頭に当てる・サーチ・高い所が一度も出ないなら、突き合わせても意味がない
   const all = matches.flatMap((m) => m.events), count = (f) => all.filter(f).length;
   // 高さごとの、姿の記録の数。屋上は、立ったままの人(先頭)と、そこまで上がったボットを分けて数える
@@ -493,6 +544,7 @@ const matches = [match(1, 3, 60), match(2, 3, 60), match(3, 5, 40), match(4, 3, 
     スコープ: count((e) => e[1] === 'shot' && e[4]), サーチ: count((e) => e[1] === 'scan'), '2階(3.3m)': standing([...me, ...foes], 3.3), '屋上(6.6m)の人': standing(me, 6.6), '屋上(6.6m)のボット': standing(foes, 6.6), 'いちばん高い所(8.4m)の人': standing(me, 8.4) };
   console.log(summary);
   const heard = new Set(matches.flatMap((m) => m.sounds).map((s) => s[1]));
+  if (!heard.has('cloneKill') || !matches.some((m) => m.cloneScored)) throw new Error('試合の記録に、人が分身を倒す所か、分身が倒す所がありません。match() の種を変えてください。');
   const missing = Object.keys(recipes).filter((name) => !heard.has(name) && !['reload', 'heavyShot', 'scanned'].includes(name)); // 自分の装填と一発は操作したときに鳴る。ボットは覗いて撃たず、サーチも使わない
   if (missing.length) throw new Error(`試合の記録に、一度も鳴らない音があります: ${missing}`);
   for (const [name, n] of Object.entries(summary)) if (!n) throw new Error(`試合の記録に「${name}」が一度も出ていません。match() の種か長さを変えてください。`);

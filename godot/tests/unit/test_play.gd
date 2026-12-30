@@ -33,6 +33,14 @@ func _run(frames: int) -> void:
 	for i: int in frames:
 		_time += DT
 		_main.play.tick(DT, _time)
+		_drop_clones(_main.play.session._world)
+
+
+## 分身が割り込むと、2人だけの場面を作れない。分身そのものは test_clone.gd で確かめる。
+func _drop_clones(world: GameWorld) -> void:
+	for p: Fighter in world.players.values():
+		if p.owner != 0:
+			world.players.erase(p.id)
 
 
 func _key(code: Key, pressed: bool = true, location: KeyLocation = KEY_LOCATION_UNSPECIFIED) -> void:

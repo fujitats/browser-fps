@@ -31,6 +31,8 @@ var head: bool = false
 var amount: int = 0
 var by_name: String = ""
 var target_name: String = ""
+## 倒されたのが分身か
+var target_clone: bool = false
 ## 部屋に入った人・抜けた人
 var name: String = ""
 ## サーチを次に使えるまでの秒

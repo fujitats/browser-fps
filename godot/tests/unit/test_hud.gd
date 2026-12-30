@@ -91,19 +91,23 @@ func test_低い画面でも_弧とアイコンがほかの表示に重ならな
 		play.tick(DT, i * DT)
 	for p: Snapshot.PlayerView in play.buffer.latest().players:
 		p.name = "ながいなまえのプレイヤー"
+	var clone: Snapshot.PlayerView = play.buffer.latest().players[0].copy()
+	clone.owner = clone.id
+	clone.id = 99
+	play.buffer.latest().players.append(clone)
 	play.buffer.latest().find(play.session.my_id).alive = false
 	play.weapon.ammo = 10
 	play.weapon.start_reload()
 	play.controls.scoping = true
 	for i: int in KillLog.MOST_LINES:
-		play.kill_log.add("ながいなまえのプレイヤー", "ながいなまえのプレイヤー")
-	hud.set_killer("ながいなまえのプレイヤー")
+		play.kill_log.add("ながいなまえのプレイヤーの分身", "ながいなまえのプレイヤーの分身")
+	hud.set_killer("ながいなまえのプレイヤーの分身")
 	hud.alert_seen()
 	hud.alert_found("3人見つけました(近いのは後ろ 25m)")
 	for i: int in 3:
-		hud.add_kill("ながいなまえのプレイヤー")
+		hud.add_kill("ながいなまえのプレイヤーの分身")
 	hud.show_play(play, 0.0, DT)
-	assert_eq(hud._scores.get_child_count(), 27, "見出しと8人")
+	assert_eq(hud._scores.get_child_count(), 27, "見出しと8人。分身の行は出さない")
 	for window: Vector2 in [Vector2(800, 240), Vector2(800, 320), Vector2(800, 450), Vector2(1280, 360), Vector2(1280, 720), Vector2(1920, 1080), Vector2(1280, 720)]:
 		screen.size = window
 		hud.show_play(play, 0.0, 0.0)

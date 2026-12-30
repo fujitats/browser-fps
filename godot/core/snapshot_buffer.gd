@@ -48,6 +48,8 @@ func sample(now: float) -> Array[Snapshot.PlayerView]:
 	var k: float = clampf((t - a.time) / (gap if gap != 0.0 else 1.0), 0.0, 1.0)
 	for p: Snapshot.PlayerView in b.players:
 		var q: Snapshot.PlayerView = a.find(p.id)
+		if q == null and p.owner != 0 and t < b.time: # 分身は、出た時刻になってから映す。それより前の弾は当たらない
+			continue
 		if q == null or q.life != p.life:
 			shown.append(p)
 			continue

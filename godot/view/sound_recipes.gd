@@ -1,6 +1,6 @@
 class_name SoundRecipes
 extends RefCounted
-## 効果音の中身。JS 版 js/view/audio.js の recipes と同じ数値。いつ鳴らすかは soundscape.gd が決める。
+## 効果音の中身。JS 版 js/view/audio.js の recipes と同じ数値(CLONE_KILL は Godot 版だけの音)。いつ鳴らすかは soundscape.gd が決める。
 
 ## 鳴る数が上限に達したときに残す順
 const FAINT: int = 0
@@ -70,6 +70,8 @@ static func make(cue: SoundCue) -> SoundSpec:
 				s.tone(SINE, 2850, 0, 0.16, 0.16, 0.035)
 		SoundCue.Name.KILL:
 			_kill(s)
+		SoundCue.Name.CLONE_KILL:
+			_clone_kill(s)
 		SoundCue.Name.HURT: # 受けたダメージが大きいほど重く響く
 			_place(s, OWN, 0.55 + minf(1.0, cue.amount / 75.0) * 0.4, 0.05)
 			s.noise(LOWPASS, 1300, 260, 0.12, 0.6, 0.0, 0.001)
@@ -192,6 +194,14 @@ static func _kill(s: SoundSpec) -> void:
 		var from: float = 330.0 * (i + 2)
 		s.tone(TRIANGLE, from, 0, 0.28, 0.26, delays[i], 0.004)
 		s.tone(SINE, from * 2.0, 0, 0.14, 0.08, delays[i], 0.004)
+
+
+## 分身を倒した音。上がっていく KILL の3音と聞き分けられるよう、煙のように下がりながら消える音にする。
+static func _clone_kill(s: SoundSpec) -> void:
+	_place(s, OWN, 0.4, 0.45)
+	s.noise(BANDPASS, 3200, 400, 0.4, 0.4, 0.0, 0.01, 1.2)
+	s.tone(SINE, 880, 294, 0.3, 0.32, 0.0, 0.004)
+	s.tone(TRIANGLE, 587, 147, 0.42, 0.24, 0.09, 0.01)
 
 
 ## 足元で鳴る音に共通の決まり。上の階の音は低く響き、下の階の音は軽く、反響を増やす。

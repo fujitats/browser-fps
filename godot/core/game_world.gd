@@ -25,24 +25,31 @@ var bots_use_skills: bool = true
 var _events: Array[GameEvent] = []
 var _history: Array[PastFrame] = []
 var _next_id: int = 1
+## 倒された人と、倒された所の姿勢。次の更新の終わりに分身を出す
+var _fallen: Dictionary[int, Pose] = {}
 
 
 func _init(p_random: RandomSource = null) -> void:
 	random = p_random if p_random != null else RandomSource.new()
 
 
-## strength は、試合の設定によらず強さを決めたいボット(倒された人の分身など)にだけ渡す。
+## strength は、試合の設定によらず強さを決めたいボットにだけ渡す。
 func add(name: String, bot: bool = false, strength: BotStrength = null) -> Fighter:
+	var player: Fighter = _make(name, bot, strength)
+	player.color = _free_color(player.id)
+	players[player.id] = player
+	_spawn(player)
+	return player
+
+
+func _make(name: String, bot: bool, strength: BotStrength) -> Fighter:
 	var player: Fighter = Fighter.new()
 	player.id = _next_id
 	_next_id += 1
 	player.name = name
 	player.bot = bot
 	player.strength = strength
-	player.color = _free_color(player.id)
 	player.weapon = Weapon.new(1 if bot else 4)
-	players[player.id] = player
-	_spawn(player)
 	return player
 
 
@@ -50,8 +57,48 @@ func strength_of(player: Fighter) -> BotStrength:
 	return player.strength if player.strength != null else BotStrength.of(bot_level)
 
 
+## 分身も一緒にいなくなる。
 func remove(id: int) -> void:
 	players.erase(id)
+	for clone: Fighter in clones_of(id):
+		players.erase(clone.id)
+
+
+## その人の分身を、古い順に。
+func clones_of(id: int) -> Array[Fighter]:
+	return players.values().filter(func(p: Fighter) -> bool: return p.owner == id)
+
+
+## 倒された分身を片付け、この更新までに倒された人の分身を、倒された場所に出す。
+## 更新の途中で人の並びが変わらないよう、全員が動き終えてから行う。
+func _settle_clones() -> void:
+	for p: Fighter in players.values():
+		if p.owner != 0 and not p.alive:
+			players.erase(p.id)
+	for id: int in _fallen:
+		if players.has(id): # 倒された直後に部屋を抜けた人には出さない
+			_add_clone(players[id], _fallen[id])
+	_fallen.clear()
+
+
+func _add_clone(owner: Fighter, at: Pose) -> void:
+	var old: Array[Fighter] = clones_of(owner.id)
+	for i: int in old.size() - Clone.LIMIT + 1:
+		players.erase(old[i].id)
+	var clone: Fighter = _make(Clone.NAME % owner.name, true, Clone.strength())
+	clone.owner = owner.id
+	clone.born_at = time
+	clone.color = owner.color
+	clone.x = at.x
+	clone.y = at.y
+	clone.z = at.z
+	clone.yaw = at.yaw
+	clone.on_ground = clone.stands_on_ground()
+	clone.crouch = 0.0 if BodyPhysics.fits(at.x, at.y, at.z, 0.0) else 1.0 # 低い通路では、立つと天井にめり込む
+	clone.hp = Clone.HP
+	clone.life = 1
+	clone.brain = BotBrain.new()
+	players[clone.id] = clone
 
 
 func human_count() -> int:
@@ -190,7 +237,7 @@ func scan_from(id: int, pose: Pose) -> GameEvent:
 	result.wait = Rules.SCAN_INTERVAL
 	result.accepted = true
 	for p: Fighter in players.values():
-		if p == user or not p.alive:
+		if p.is_ally(user) or not p.alive:
 			continue
 		var mark: GameEvent.Mark = GameEvent.Mark.new()
 		mark.id = p.id
@@ -250,10 +297,14 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	var victim: Fighter = null
 	var head: bool = false
 	for p: Fighter in players.values():
-		if p == shooter or not p.alive:
+		if p == shooter or not p.alive or p.id == shooter.owner: # 分身の弾は持ち主をすり抜ける
+			continue
+		if p.owner != 0 and view_time < p.born_at: # 撃った人の画面には、まだいなかった。遅れが MAX_REWIND を超える人もいるので、切り詰める前の時刻で見る
 			continue
 		var past: Pose = _pose_at(p, rewound)
 		var hit: BodyPhysics.PlayerHit = BodyPhysics.ray_player(origin, dir, past.x, past.y, past.z, past.crouch)
+		if p.owner == shooter.id and hit.dist == 0.0: # 持ち主の目が分身の体の中にある。中からは体が見えないので、弾もすり抜ける
+			continue
 		if hit.dist < dist:
 			dist = hit.dist
 			victim = p
@@ -286,12 +337,17 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int) -> void
 	victim.alive = false
 	victim.deaths += 1
 	victim.respawn_at = time + Rules.RESPAWN_DELAY
-	shooter.kills += 1
+	var scorer: Fighter = players.get(shooter.side()) # 分身が倒した分は、持ち主の得点になる
+	if victim.owner == 0 and scorer != null:
+		scorer.kills += 1
+	if not victim.bot:
+		_fallen[victim.id] = Pose.of(victim, victim.yaw, victim.pitch, victim.life)
 	var kill: GameEvent = GameEvent.new(GameEvent.Kind.KILL)
 	kill.by = shooter.id
 	kill.target = victim.id
 	kill.by_name = shooter.name
 	kill.target_name = victim.name
+	kill.target_clone = victim.owner != 0
 	_events.append(kill)
 
 
@@ -300,10 +356,11 @@ func update(dt: float) -> void:
 	for p: Fighter in players.values():
 		p.weapon.update(dt)
 		if not p.alive:
-			if time >= p.respawn_at:
+			if p.owner == 0 and time >= p.respawn_at: # 分身は復活しない
 				_spawn(p)
 		elif p.bot:
 			p.brain.think(self, p, dt)
+	_settle_clones()
 	var frame: PastFrame = PastFrame.new()
 	frame.time = time
 	for p: Fighter in players.values():
@@ -342,6 +399,7 @@ func snapshot() -> Snapshot:
 		v.deaths = p.deaths
 		v.life = p.life
 		v.guard = guard_left(p)
+		v.owner = p.owner
 		# 足し算の誤差で3秒を超え、「4秒後」と出ないようにする
 		v.respawn_in = 0.0 if p.alive else clampf(p.respawn_at - time, 0.0, Rules.RESPAWN_DELAY)
 		s.players.append(v)
