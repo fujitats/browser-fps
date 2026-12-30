@@ -81,6 +81,10 @@ func _init() -> void:
 	Nav.prepare()
 
 
+func reset_waits() -> void:
+	_moves.reset_waits()
+
+
 func think(world: GameWorld, bot: Fighter, dt: float) -> void:
 	_bot = bot
 	_vx = 0.0

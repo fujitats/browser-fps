@@ -48,6 +48,10 @@ var can_slide: bool:
 		return _body.slide_wait == 0.0
 
 
+func reset_waits() -> void:
+	_body.reset_waits()
+
+
 ## 向きを渡さなければ、行こうとしている向きへ走る。
 func dash(seconds: float, x: float = 0.0, z: float = 0.0) -> void:
 	_dash_left = seconds

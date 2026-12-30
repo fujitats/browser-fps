@@ -239,7 +239,8 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	_seen_left = maxf(0.0, _seen_left - dt)
 	_seen.visible = _seen_left > 0.0
 	_feed.text = "\n".join(play.kill_log.texts())
-	var scan_left: float = play.scan_left if not play.shown_marks().is_empty() else 0.0 # 影がなければ効果中にしない
+	# 影がなければ効果中にしない。相手を倒して待ち時間が消えたら、影が残っていても、使えることを先に見せる
+	var scan_left: float = play.scan_left if play.scan_wait > 0.0 and not play.shown_marks().is_empty() else 0.0
 	_scan.show_state(Ability.scan(play.alive, play.scan_wait, scan_left), dt)
 	_blink.show_state(Ability.blink(play.alive, play.body.blink_wait), dt)
 	if play.life != _life: # 復活したら、前の命で撃たれた向きは消す

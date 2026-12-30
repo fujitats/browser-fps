@@ -277,6 +277,37 @@ func test_復活すると_能力の待ち時間が消える() -> void:
 		_run(800) # 次の回のために、待ち時間と無敵が終わるまで進める
 
 
+## 影が残っている間に倒しても、右下のアイコンはすぐ使える表示に戻り、実際に使える。
+func test_自分で倒すと_能力の待ち時間が消え_すぐ使える表示に戻る() -> void:
+	var world: GameWorld = _main.play.session._world
+	world.add("ほかの人")
+	_key(KEY_E)
+	_run(2)
+	_key(KEY_E, false)
+	_main.play.body.blink_wait = Rules.BLINK_INTERVAL
+	_main.play.body.slide_wait = Rules.SLIDE_INTERVAL
+	_run(3)
+	_main._process(DT)
+	assert_eq(_main.hud._scan.shown.state, Ability.State.ACTIVE)
+	assert_eq(_main.hud._blink.shown.state, Ability.State.COOLING)
+	world._damage(world.players[1], world.players[2], false, Rules.MAX_HP)
+	_run(1)
+	_main._process(DT)
+	assert_gt(_main.play.shown_marks().size(), 0, "残りの相手の影は、消えずに残る")
+	for icon: AbilityIcon in [_main.hud._scan, _main.hud._blink]:
+		assert_eq(icon.shown.state, Ability.State.READY)
+		assert_eq(icon.shown.fill, 1.0)
+		assert_eq(icon.seconds.text, "")
+	assert_eq(_main.hud._blink.shown.uses, 1)
+	assert_eq(_main.play.body.slide_wait, 0.0)
+	_key(KEY_E)
+	_run(1)
+	_key(KEY_E, false)
+	assert_almost_eq(_main.play.scan_wait, Rules.SCAN_INTERVAL, 0.1, "すぐに使えて、次は12秒待つ")
+	_main._process(DT)
+	assert_eq(_main.hud._scan.shown.state, Ability.State.ACTIVE)
+
+
 func _guard_shown() -> bool:
 	return _main.play.guarded and _main.hud._guard.visible and _main.hud.aim.guarded
 
