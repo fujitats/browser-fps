@@ -334,11 +334,12 @@ $pretendLock = @'
   let locked = null;
   const set = (element) => { locked = element; document.dispatchEvent(new Event('pointerlockchange')); };
   Object.defineProperty(Document.prototype, 'pointerLockElement', { get: () => locked });
-  // asked: 頼まれ方の記録、refuse: 断る残りの回数(前からの固定は続く)、old: 動きを直接読む方式がないことにする、slow: 答えるまでのミリ秒
-  const lock = window.__lock = { asked: [], refuse: 0, old: false, slow: 0 };
+  // asked: 頼まれ方の記録、refuse: 断る残りの回数(前からの固定は続く)、old: 動きを直接読む方式がないことにする、slow: 答えるまでのミリ秒、keep: 次の1回は deny() を呼ぶまで答えず、呼んだら断る
+  const lock = window.__lock = { asked: [], refuse: 0, old: false, slow: 0, keep: false };
   Element.prototype.requestPointerLock = function (options) {
     lock.asked.push(options?.unadjustedMovement ? 'direct' : 'plain');
     if (lock.old && options?.unadjustedMovement) return Promise.reject(new DOMException('', 'NotSupportedError'));
+    if (lock.keep) { lock.keep = false; return new Promise((_, fail) => { lock.deny = () => fail(new DOMException('', 'SecurityError')); }); }
     if (lock.refuse > 0) { lock.refuse--; return Promise.reject(new DOMException('', 'SecurityError')); }
     if (lock.slow) return new Promise((done) => setTimeout(() => { set(this); done(); }, lock.slow));
     set(this);
@@ -542,6 +543,28 @@ try {
   Start-Sleep -Milliseconds 800
   $how = & $asked
   Assert-That '頼んでいる間に Esc で外したら、後から通っても固定したままにしない' ($how -match '^direct(,direct)*,plain$' -and (Invoke-Js $a '!document.pointerLockElement')) $how
+
+  Open-Game $a
+  Invoke-Click $a 'solo'
+  Test-Playing $a | Out-Null
+  Wait-Js $a '!!document.pointerLockElement' 3 | Out-Null
+  Start-Sleep -Milliseconds 300
+  foreach ($late in '固定し直す前', '固定し直した後') {
+    & $asked | Out-Null
+    Invoke-Js $a 'window.__lock.keep = true; 1' | Out-Null
+    Send-Still 20
+    Invoke-Pause
+    if ($late -eq '固定し直す前') { Invoke-Js $a 'window.__lock.deny(); 1' | Out-Null }
+    Invoke-Resume
+    if ($late -eq '固定し直した後') { Invoke-Js $a 'window.__lock.deny(); 1' | Out-Null }
+    Send-Still 19
+    $before = & $asked
+    Invoke-Js $a 'window.__lock.refuse = 1; 1' | Out-Null # 方式を変えずに、もう一方の順も試す
+    Send-Still 1
+    $how = & $asked
+    Assert-That "Esc で外した固定への断りが、${late}に届いても、次の固定に響かない" ($before -eq 'plain,direct' -and $how -eq 'plain') "$before / $how"
+    Invoke-Pause; Invoke-Resume
+  }
 
   Open-Game $a
   Invoke-Click $a 'solo'

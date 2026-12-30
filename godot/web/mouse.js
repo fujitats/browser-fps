@@ -33,8 +33,9 @@ async function change(locked) {
   still = 0;
   changing = true;
   try { await request.call(locked); } catch {
-    if (mine === hold && ++refused < TRIES) { next = performance.now() + RETRY_MS; return; }
-    if (mine === hold) document.exitPointerLock(); // 外すと一時停止になり、「ゲームに戻る」でふつうの方式で固定できる
+    if (mine !== hold) return; // 前の固定への答えが遅れて届いた。今の固定の頼み方は変えない
+    if (++refused < TRIES) { next = performance.now() + RETRY_MS; return; }
+    document.exitPointerLock(); // 外すと一時停止になり、「ゲームに戻る」でふつうの方式で固定できる
   } finally { changing = false; }
   direct = false;
 }
