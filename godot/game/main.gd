@@ -108,7 +108,7 @@ func _open(message: String, make_session: Callable) -> void:
 	# ボットの道を作る間は画面が止まるので、待っていることを先に描く
 	await get_tree().process_frame
 	await get_tree().process_frame
-	Arena.load_all() # 試合中の切り替えで止まらないようにする。参加者も、いつ切り替わるか分からない
+	arena.prepare_maps() # 試合中の切り替えで止まらないようにする。参加者も、いつ切り替わるか分からない
 	_joining = make_session.call()
 	_joining.set_bot_level(_settings.bot_level)
 	_joining.entered.connect(_on_entered)

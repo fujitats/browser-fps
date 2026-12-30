@@ -64,14 +64,6 @@ static func use(p_number: int) -> void:
 	_on_ray = layout.on_ray
 
 
-## どのマップにもすぐ切り替えられるよう、形をすべて作っておく。
-static func load_all() -> void:
-	var playing: int = number
-	for i: int in COUNT:
-		use(FIRST + i)
-	use(playing)
-
-
 static func has(p_number: int) -> bool:
 	return p_number >= FIRST and p_number < FIRST + COUNT
 

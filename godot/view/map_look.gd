@@ -34,14 +34,14 @@ static func of(number: int) -> MapLook:
 			look.fog_begin = 60.0
 			look.fog_end = 130.0
 		3: # 織り路地。日の落ちた後の、青い薄明かり
-			look.sky = 0x2b3160
-			look.ambient = 0xb4bdf0
-			look.ambient_energy = 0.75
+			look.sky = 0x4a4f86
+			look.ambient = 0xd5daf6
+			look.ambient_energy = 0.8
 			look.sun = 0xffc08a
 			look.sun_energy = 0.6
 			look.sun_at = Vector3(12.0, 16.0, -20.0)
-			look.ground = 0x5a5f7c
-			look.grid = 0x6a7090
+			look.ground = 0x6f7390
+			look.grid = 0x7e83a0
 			look.edge = 0x171b36
 			look.fog_begin = 35.0
 			look.fog_end = 120.0

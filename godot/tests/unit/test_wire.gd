@@ -3,7 +3,29 @@ extends GoldenTest
 
 
 func test_版が同じ() -> void:
-	assert_eq(Wire.VERSION, str(golden("version")) + "+z", "Wire.VERSION を、この記録の版に合わせてください")
+	assert_eq(Wire.VERSION, "%s+z+maps%s" % [golden("version"), _other_maps()], "Wire.VERSION を、この記録とマップの版に合わせてください")
+
+
+## JS 版との突き合わせに使わない、2つ目からのマップの形を短くまとめたもの。形が違う版どうしは、同じ部屋に入れない。
+func _other_maps() -> String:
+	var shape: PackedStringArray = PackedStringArray()
+	for number: int in range(Arena.FIRST + 1, Arena.FIRST + Arena.COUNT):
+		Arena.use(number)
+		for b: MapBox in Arena.boxes:
+			shape.append("%.3f,%.3f,%.3f,%.3f,%.3f,%.3f" % [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1])
+	Arena.use(Arena.FIRST)
+	return "\n".join(shape).md5_text().left(6)
+
+
+func test_マップの番号は_正しいものだけを読む() -> void:
+	var raw: Dictionary = (golden("hostMessages").snapshot as Dictionary).duplicate()
+	assert_eq(Wire.to_snapshot(raw).map, 1, "欄がなければ、最初のマップ")
+	for number: int in [2, 3]:
+		raw.map = float(number)
+		assert_eq(Wire.from_snapshot(Wire.to_snapshot(raw)).map, number)
+	for bad: Variant in [0, 4, 1.5, -1, "2", null]:
+		raw.map = bad
+		assert_null(Wire.to_snapshot(raw), str(bad))
 
 
 func test_招待コードのそろえ方() -> void:

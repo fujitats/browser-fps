@@ -49,6 +49,7 @@ class Seat extends RefCounted:
 
 func after_each() -> void:
 	_forget_rooms()
+	Arena.use(Arena.FIRST)
 
 
 func _forget_rooms() -> void:
@@ -446,6 +447,47 @@ func test_分身は本人と同じ色で_人とボットは違う色なのが_�
 
 func _body_color(arena: ArenaView, id: int) -> Color:
 	return Color(((arena._avatars[id]._torso.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D).albedo_color, 1.0)
+
+
+## 本物では、マップは画面ごとに別々に持つ。ここでは1つを分け合うので、参加者が受け取る前に前のマップへ戻し、参加者の側だけで切り替わることを確かめる。
+func test_親がマップを切り替えると_参加者も同じマップに出直す() -> void:
+	_keep_clones = true
+	var seats: Array[Seat] = _pair()
+	var world: GameWorld = seats[0].session._world
+	seats[1].session.next_map() # 参加者には決められない
+	_run(seats, 5)
+	assert_eq([Arena.number, world.map], [1, 1])
+	world._damage(world.players[1], world.players[2], false, Rules.MAX_HP)
+	_run(seats, 5)
+	for number: int in [2, 3, 1]:
+		var before: int = Arena.number
+		var life: int = seats[1].play.life
+		seats[0].session.next_map()
+		assert_eq([seats[0].play.map, Arena.number], [number, number])
+		Arena.use(before)
+		_run([seats[1]], 1)
+		assert_eq([seats[1].play.map, Arena.number], [number, number], "参加者の画面も同じマップになる")
+		assert_eq([seats[1].play.alive, seats[1].play.life], [true, life + 1], "倒れていても出直す")
+		assert_has(Arena.spawns, Vector2i(roundi(seats[1].play.body.x), roundi(seats[1].play.body.z)))
+		_run(seats, 10)
+		for seat: Seat in seats:
+			assert_eq(_names(seat), ["親", "参加者"], "分身は消える")
+			assert_eq(seat.play.buffer.latest().find(1).kills, 1, "得点は残る")
+			for other: Seat in seats:
+				var shown: Snapshot.PlayerView = seat.play.buffer.latest().find(other.session.my_id)
+				assert_almost_eq(Vector2(shown.x, shown.z), Vector2(other.play.body.x, other.play.body.z), Vector2.ONE * 0.01)
+
+
+func test_途中から入った人も_いまのマップで始まる() -> void:
+	var host: Seat = _host()
+	_run([host], 2)
+	host.session.change_map(3)
+	Arena.use(1)
+	var guest: Seat = _guest()
+	for i: int in 3:
+		host.network.poll()
+		_run([guest], 1)
+	assert_eq([guest.play.map, Arena.number], [3, 3])
 
 
 func test_サーチの結果は使った人だけに届く() -> void:

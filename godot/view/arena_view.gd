@@ -22,8 +22,8 @@ class Tracer extends RefCounted:
 var fov: float = Settings.DEFAULT_FOV
 var _environment: Environment = Environment.new()
 var _sun: DirectionalLight3D = DirectionalLight3D.new()
-## 描いているマップの立体と、その番号
-var _map: Node3D = Node3D.new()
+## 作ってあるマップの立体。番号ごとで、見せるのはいまのマップだけ
+var _maps: Dictionary[int, Node3D] = {}
 var _shown_map: int = 0
 var _camera: Camera3D = Camera3D.new()
 var _gun: Node3D = Node3D.new()
@@ -56,7 +56,6 @@ func _spread_fov(spread: float) -> float:
 
 func _ready() -> void:
 	_build_light()
-	add_child(_map)
 	show_map()
 	_camera.keep_aspect = Camera3D.KEEP_WIDTH # 画面の縦横比が変わっても、横の角度を保つ
 	_camera.fov = fov
@@ -100,13 +99,30 @@ func show_map() -> void:
 	_sun.light_color = Shapes.color(look.sun)
 	_sun.light_energy = look.sun_energy
 	_sun.look_at_from_position(look.sun_at, Vector3.ZERO)
-	for node: Node in _map.get_children():
-		node.queue_free()
-	_build_map(look)
+	_build_map(Arena.number)
+	for number: int in _maps:
+		_maps[number].visible = number == Arena.number
 
 
+## どのマップにもすぐ切り替えられるよう、形と立体をすべて作っておく。
+func prepare_maps() -> void:
+	var playing: int = Arena.number
+	for i: int in Arena.COUNT:
+		Arena.use(Arena.FIRST + i)
+		_build_map(Arena.number)
+	Arena.use(playing)
+
+
+## いまのマップ(number)の立体を、まだなければ作る。
 ## 箱は色ごとに1つにまとめ、描く回数を減らす。
-func _build_map(look: MapLook) -> void:
+func _build_map(number: int) -> void:
+	if _maps.has(number):
+		return
+	var look: MapLook = MapLook.of(number)
+	var map: Node3D = Node3D.new()
+	map.visible = false
+	add_child(map)
+	_maps[number] = map
 	var tools: Dictionary[int, SurfaceTool] = {}
 	var edges: PackedVector3Array = PackedVector3Array()
 	for b: MapBox in Arena.boxes:
@@ -123,19 +139,19 @@ func _build_map(look: MapLook) -> void:
 		var node: MeshInstance3D = MeshInstance3D.new()
 		node.mesh = tools[color].commit()
 		node.material_override = Shapes.lit(color)
-		_map.add_child(node)
-	_map.add_child(Shapes.lines(edges, Shapes.flat(look.edge)))
+		map.add_child(node)
+	map.add_child(Shapes.lines(edges, Shapes.flat(look.edge)))
 	var floor_mesh: PlaneMesh = PlaneMesh.new()
 	floor_mesh.size = Vector2.ONE * Arena.HALF * 2.0
 	var floor_node: MeshInstance3D = MeshInstance3D.new()
 	floor_node.mesh = floor_mesh
 	floor_node.material_override = Shapes.lit(look.ground)
-	_map.add_child(floor_node)
+	map.add_child(floor_node)
 	var grid: PackedVector3Array = PackedVector3Array()
 	for i: int in range(-int(Arena.HALF), int(Arena.HALF) + 1, 2):
 		grid.append_array(PackedVector3Array([Vector3(i, 0.005, -Arena.HALF), Vector3(i, 0.005, Arena.HALF),
 			Vector3(-Arena.HALF, 0.005, i), Vector3(Arena.HALF, 0.005, i)]))
-	_map.add_child(Shapes.lines(grid, Shapes.flat(look.grid)))
+	map.add_child(Shapes.lines(grid, Shapes.flat(look.grid)))
 
 
 func _build_gun() -> void:

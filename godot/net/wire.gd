@@ -4,9 +4,9 @@ extends RefCounted
 ## 地形が JS 版と違うので、JS 版の部屋とはつながらない(版が合わず、入るときに断る)。
 ## 欄の名前を知っているのはこのファイルだけ。
 
-## 部屋に入るときに比べる版。JS 版の VERSION と同じ作り方(通信の形と地形から作る)で、地形は Godot 版のもの。最後の欄は、親の知らせを詰めて送ること(pack)。
+## 部屋に入るときに比べる版。JS 版の VERSION と同じ作り方(通信の形と地形から作る)で、地形は Godot 版のもの。z は親の知らせを詰めて送ること(pack)、maps の後は2つ目からのマップの形。
 ## 地形を変えて合わなくなれば、テストが失敗する
-const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z"
+const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+maps32b395"
 ## 欄に入るべきもの。ID は1以上、COUNT は0以上の整数、POINT は3つの数。数はどれも有限
 enum Is { ID, COUNT, NUMBER, FLAG, TEXT, POINT }
 

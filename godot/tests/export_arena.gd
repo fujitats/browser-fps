@@ -1,5 +1,5 @@
 extends SceneTree
-## 今のマップを tests/golden/arena.json に書き出す。tools/golden.mjs が、JS 版の計算をこの地形の上で動かすために読む。
+## マップ1を tests/golden/arena.json に書き出す。tools/golden.mjs が、JS 版の計算をこの地形の上で動かすために読む。
 ## 使い方: godot --headless --path godot -s tests/export_arena.gd （続けて node tools/golden.mjs）
 
 const PATH: String = "res://tests/golden/arena.json"

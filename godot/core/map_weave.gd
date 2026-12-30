@@ -2,7 +2,7 @@ class_name WeaveMap
 extends MapParts
 ## マップ3「織り路地」。染め物の町の、高い壁にはさまれた細い路地。縦糸と横糸のように、南北と東西の路地が交わるたびに、上をまたぐ側と下をくぐる側が入れ替わる。
 ## どの路地も上り下りを繰り返すので、先が見えない。上の路地からは、交わる所で下の路地へ飛び降りられる。見通しは短く、出会い頭の撃ち合いになる。
-## 床の色が路地の向きを表す(南北は赤、東西は黄)。
+## 階段と床の色が路地の向き(南北は赤、東西は黄)を、壁の色が通り抜けられるか(紫なら織り場、青なら蔵)を表す。
 
 ## 路地の真ん中の位置(南北の路地は x、東西の路地は z)と、幅の半分
 const LANES: Array[float] = [-18.0, -6.0, 6.0, 18.0]
@@ -17,7 +17,8 @@ const DOORWAY: float = 1.5
 const DOOR_TOP: float = 2.3
 const CLOTH_BOTTOM: float = 6.8
 
-const INDIGO: int = 0x41528a
+const INDIGO: int = 0x7583b4
+const PLUM: int = 0x9c7fa6
 const WARP: int = 0xb84a3c
 const WEFT: int = 0xd29b3a
 const LOOM: int = 0x5e9c92
@@ -79,15 +80,15 @@ static func _build_block(p: int, q: int) -> Array[MapBox]:
 		var at_z: float = z.y - SKIN if far else z.x
 		var at_x: float = x.y - SKIN if far else x.x
 		for part: Vector3 in _cut(x.x, x.y, _door_at(p, q if far else q - 1, true)):
-			made.append(span(part.x, part.y, at_z, at_z + SKIN, part.z, WALL_TOP, INDIGO))
+			made.append(span(part.x, part.y, at_z, at_z + SKIN, part.z, WALL_TOP, PLUM))
 		for part: Vector3 in _cut(z.x + SKIN, z.y - SKIN, _door_at(q, p if far else p - 1, false)):
-			made.append(span(at_x, at_x + SKIN, part.x, part.y, part.z, WALL_TOP, INDIGO))
+			made.append(span(at_x, at_x + SKIN, part.x, part.y, part.z, WALL_TOP, PLUM))
 	var middle: Vector2 = Vector2(x.x + x.y, z.x + z.y) / 2.0
 	if p == 2 and q == 2: # 真ん中だけは屋根のない中庭で、糸巻きの塔が立つ
 		made.append(box(middle.x, middle.y, 3.0, 3.0, 1.0, LOOM))
 		made.append(box(middle.x, middle.y, 1.2, 1.2, 5.0, BALE, 1.0))
 		return made
-	made.append(span(x.x + SKIN, x.y - SKIN, z.x + SKIN, z.y - SKIN, ROOM, WALL_TOP, INDIGO))
+	made.append(span(x.x + SKIN, x.y - SKIN, z.x + SKIN, z.y - SKIN, ROOM, WALL_TOP, PLUM))
 	if p % 2 == 1: # 織り機が2台。間は通り抜けられる
 		for side: float in [-2.0, 2.0]:
 			made.append(box(middle.x, middle.y + side, 4.0, 0.9, 1.0, LOOM))

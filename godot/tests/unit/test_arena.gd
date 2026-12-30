@@ -1,5 +1,5 @@
 extends GutTest
-## 広げたマップが、遊べる形になっているか。動きや道の計算そのものは、JS 版との突き合わせ(test_match.gd など)で確かめる。
+## 広げたマップ1が、遊べる形になっているか。出現地点と巡回地点は、どのマップも同じ決まりなので test_maps.gd にある。動きや道の計算そのものは、JS 版との突き合わせ(test_match.gd など)で確かめる。
 
 ## JS 版のマップの、中心から端まで
 const JS_HALF: float = 22.0
@@ -18,33 +18,6 @@ func test_マップの端の外へは出られない() -> void:
 		for i: int in 120:
 			BodyPhysics.step_body(body, side.x * 9.0, side.y * 9.0, false, 1.0 / 60.0)
 		assert_almost_eq(maxf(absf(body.x), absf(body.z)), Arena.HALF - Rules.RADIUS, 0.01, str(side))
-
-
-## 満員でも同じ場所に重ならず、どこからでもほかの場所へ歩いて行ける。
-func test_リスポーンの場所は_マップの中で_立てて_互いに行き来できる() -> void:
-	assert_gte(Arena.spawns.size(), Rules.MAX_HUMANS + Rules.ROOM_BOTS, "満員の人数ぶん")
-	var first: Vector2i = Arena.spawns[0]
-	var outside: int = 0
-	for s: Vector2i in Arena.spawns:
-		assert_lt(maxf(absf(s.x), absf(s.y)), Arena.HALF - Rules.RADIUS, "%s はマップの中" % s)
-		assert_true(BodyPhysics.fits(s.x, 0.0, s.y, 0.0), "%s で立てる" % s)
-		assert_has(Arena.spawns, -s, "向かい側にもある")
-		for other: Vector2i in Arena.spawns:
-			assert_true(other == s or Vector2(s).distance_to(Vector2(other)) >= 8.0, "%s と %s は離れている" % [s, other])
-		outside += int(maxf(absf(s.x), absf(s.y)) > JS_HALF)
-		for way: Array in [[first, s], [s, first]]:
-			_reaches(Vector3(way[0].x, 0.0, way[0].y), Vector3(way[1].x, 0.0, way[1].y))
-	assert_eq(outside, 8, "半分は、広げた所にある")
-
-
-func test_ボットが巡回する地点は_すべてたどり着ける() -> void:
-	for i: int in range(0, Arena.waypoints.size(), 3):
-		_reaches(Vector3(Arena.spawns[0].x, 0.0, Arena.spawns[0].y), Vector3(Arena.waypoints[i], Arena.waypoints[i + 1], Arena.waypoints[i + 2]))
-
-
-func _reaches(from: Vector3, to: Vector3) -> void:
-	var end: Nav.PathPoint = Nav.find_path(from.x, from.y, from.z, to.x, to.y, to.z)[-1]
-	assert_lt(Vector3(end.x, end.y, end.z).distance_to(to), 1.5, "%s から %s へ行ける" % [from, to])
 
 
 ## 広げた所に、隠れる物のない広場がない。
