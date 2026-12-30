@@ -103,7 +103,6 @@ func test_低い画面でも_弧とアイコンがほかの表示に重ならな
 		play.kill_log.add("ながいなまえのプレイヤーの分身", "ながいなまえのプレイヤーの分身")
 	hud.set_killer("ながいなまえのプレイヤーの分身")
 	hud.alert_seen()
-	hud.alert_found("いちばん近い相手は後ろ 25m")
 	for i: int in 3:
 		hud.add_kill("ながいなまえのプレイヤーの分身")
 	hud.show_play(play, 0.0, DT)
@@ -115,7 +114,7 @@ func test_低い画面でも_弧とアイコンがほかの表示に重ならな
 		var icons: Array[Rect2] = [hud._scan.key.get_global_rect(), hud._blink.key.get_global_rect(), hud._scan.get_global_rect(), hud._blink.get_global_rect()]
 		for icon: Rect2 in icons:
 			assert_true(Rect2(window / 2.0, window / 2.0).encloses(icon), "%s の右下に収まる" % window)
-			for other: Control in [hud._ammo_box, hud._health, hud._health_bar, hud._scores, hud._kills, hud._feed, hud._dead, hud._found]:
+			for other: Control in [hud._ammo_box, hud._health, hud._health_bar, hud._scores, hud._kills, hud._feed, hud._dead, hud._seen]:
 				var rect: Rect2 = _ink(other)
 				assert_true(rect.has_area())
 				assert_false(rect.intersects(icon), "%s で %s が %s に重なる" % [window, icon, rect])
@@ -123,7 +122,6 @@ func test_低い画面でも_弧とアイコンがほかの表示に重ならな
 			var reach: float = HurtFrom.reach(window.y)
 			assert_gt(reach, 30.0)
 			assert_lte(window.y * Hud.ALERT_TOP + 2.0 * Hud.alert_row(window.y), window.y / 2.0 - reach, "%s の知らせの下" % window)
-			assert_almost_eq(hud._found.get_global_rect().get_center().y - hud._seen.get_global_rect().get_center().y, Hud.alert_row(window.y), 0.6)
 
 
 ## 画面の幅いっぱいのラベルは、中央の文字の幅だけで測る。

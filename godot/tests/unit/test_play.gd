@@ -140,16 +140,26 @@ func test_サーチは12秒に1回() -> void:
 	assert_signal_emit_count(_main.play, "event_happened", 1)
 
 
-func test_サーチの結果の言い方() -> void:
-	var mark: GameEvent.Mark = GameEvent.Mark.new()
-	mark.x = _main.play.body.x + 10.0
-	mark.y = _main.play.body.y
-	mark.z = _main.play.body.z
-	_main.play.yaw = 0.0
-	assert_eq(_main.play.scan_summary([mark]), "いちばん近い相手は右 10m")
-	_main.play.yaw = PI / 2.0
-	assert_eq(_main.play.scan_summary([mark]), "いちばん近い相手は後ろ 10m")
-	assert_eq(_main.play.scan_summary([]), "いま見つかる相手はいません")
+## 人数や向きを文字で出すと、得点の表と比べて分身がいると分かる。見つけた相手は影だけで見せる。
+func test_サーチを使っても_影だけを見せ_文字は増えない() -> void:
+	_run(2)
+	_main._process(DT)
+	var before: PackedStringArray = _shown_texts()
+	_key(KEY_E)
+	_run(1)
+	_main._process(DT)
+	assert_gt(_main.play.shown_marks().size(), 0)
+	assert_eq(_main.arena._ghosts.get_child_count(), _main.play.shown_marks().size(), "影は今までどおり出る")
+	assert_eq(_shown_texts(), before)
+
+
+## 試合中の画面に出ている文字。能力のアイコンの秒数は除く。
+func _shown_texts() -> PackedStringArray:
+	var texts: PackedStringArray = []
+	for label: Label in _main.hud.find_children("*", "Label", true, false):
+		if label.visible and not label.text.is_empty() and not _main.hud._abilities.is_ancestor_of(label):
+			texts.append(label.text)
+	return texts
 
 
 func test_倒されると名前が出て復活する() -> void:

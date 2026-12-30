@@ -412,8 +412,8 @@ func test_参加者が抜けると_その分身もいなくなる() -> void:
 	assert_eq(_names(seats[0]), ["親"])
 
 
-## 色が人ごとに違うと、同じ色が2人いるか、だれも使っていなかった色が増えたときに、分身だと分かる。
-func test_本人も分身もボットも_どの画面でも同じ色() -> void:
+## 人とボットは1人ずつ違う色で、分身は本人と同じ色。色で人は見分けられるが、本人か分身かは分からない。
+func test_分身は本人と同じ色で_人とボットは違う色なのが_どの画面でも同じ() -> void:
 	_keep_clones = true
 	var host: Seat = _host(2)
 	_run([host], 2)
@@ -430,13 +430,22 @@ func test_本人も分身もボットも_どの画面でも同じ色() -> void:
 		var arena: ArenaView = add_child_autofree(ArenaView.new())
 		var players: Array[Snapshot.PlayerView] = seat.play.buffer.latest().players
 		arena.show_players(players, seat.session.my_id)
-		assert_eq(players.filter(func(p: Snapshot.PlayerView) -> bool: return p.owner != 0 and p.alive).size(), 5, "人3人とボット2体の分身")
-		assert_eq(arena._avatars.size(), 9, "自分のほかの全員")
-		var looks: Dictionary[Array, bool] = {}
-		for avatar: Avatar in arena._avatars.values():
-			looks[avatar._materials.map(func(m: StandardMaterial3D) -> Color: return Color(m.albedo_color, 1.0))] = true
-		assert_eq(looks.size(), 1, "体の色の組み合わせは1通り")
+		var colors: Dictionary[Color, bool] = {}
+		var clones: int = 0
+		for p: Snapshot.PlayerView in players:
+			if p.owner == 0:
+				colors[Shapes.color(p.color)] = true
+				continue
+			clones += 1
+			assert_eq(_body_color(arena, p.id), Shapes.color(seat.play.buffer.latest().find(p.owner).color), "%s は本人と同じ色" % p.name)
+			if p.owner != seat.session.my_id: # 自分の体は描かない
+				assert_eq(_body_color(arena, p.id), _body_color(arena, p.owner), "画面に並んでも同じ")
+		assert_eq([colors.size(), clones], [5, 5], "人3人とボット2体は、みんな違う色")
 		arena.clear()
+
+
+func _body_color(arena: ArenaView, id: int) -> Color:
+	return Color(((arena._avatars[id]._torso.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D).albedo_color, 1.0)
 
 
 func test_サーチの結果は使った人だけに届く() -> void:

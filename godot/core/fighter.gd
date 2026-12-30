@@ -2,13 +2,10 @@ class_name Fighter
 extends Body
 ## 試合に出ている1人(人かボット)の、判定に使う状態。
 
-## 体の色。人もボットも分身も、全員同じにする。人ごとに変えると、同じ色が2人いることや見慣れない色から、分身だと分かってしまう
-const BODY_COLOR: int = 0xe2574c
-
 var id: int
 var name: String
 var bot: bool
-var color: int = BODY_COLOR
+var color: int
 var yaw: float = 0.0
 var pitch: float = 0.0
 var hp: int = Rules.MAX_HP

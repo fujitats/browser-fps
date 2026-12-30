@@ -280,8 +280,6 @@ func _on_event(e: GameEvent) -> void:
 				hud.add_kill(e.target_name)
 			if e.target == play.session.my_id:
 				hud.set_killer(e.by_name)
-		GameEvent.Kind.SCAN:
-			hud.alert_found(play.scan_summary(e.marks))
 		GameEvent.Kind.SCANNED:
 			hud.alert_seen()
 
