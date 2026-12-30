@@ -11,6 +11,8 @@ class Guest extends RefCounted:
 	## 試合の中の番号。0 なら、まだ名乗っていない
 	var id: int = 0
 	var silent: float = 0.0
+	## 圧縮した知らせ(Parcel)を読めるか。JS 版の人は読めない
+	var can_unpack: bool = false
 
 
 var _network: Network
@@ -93,7 +95,9 @@ func _welcome(link: int, guest: Guest, m: Wire.GuestMessage) -> void:
 		return
 	var player: Fighter = _world.add(m.name)
 	guest.id = player.id
-	_network.send(link, Wire.welcome(player.id, _world.snapshot()))
+	guest.can_unpack = m.can_unpack
+	var snapshot: Snapshot = _world.snapshot()
+	_network.send(link, Parcel.fit(Wire.welcome(player.id, snapshot), snapshot, player.id, guest.can_unpack))
 	_announce(GameEvent.Kind.JOINED, player.name)
 
 
@@ -121,14 +125,27 @@ func _tell(event: GameEvent) -> void:
 	super(event)
 	for link: int in _guests:
 		if _guests[link].id == event.only:
-			_network.send(link, Wire.single_event(event))
+			var message: Dictionary = Wire.single_event(event)
+			_network.send(link, Parcel.pack(message, "event") if _guests[link].can_unpack else message)
 
 
 func _publish(snapshot: Snapshot, events: Array[GameEvent]) -> void:
 	var message: Dictionary = {} if _guests.is_empty() else Wire.state_of_match(snapshot, events)
+	var shared: Dictionary[bool, Dictionary] = {} # 全員を入れて収まる形は、同じ版の参加者に同じものを送る
 	for link: int in _guests:
-		var id: int = _guests[link].id
-		if id != 0:
-			# 自分が受けたダメージは、撃たれた向きを出せるように、混んでいても届ける
-			_network.send(link, message, events.any(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.HIT and e.target == id))
+		var guest: Guest = _guests[link]
+		if guest.id == 0:
+			continue
+		if not shared.has(guest.can_unpack):
+			var whole: Dictionary = Parcel.pack(message, "snapshot") if guest.can_unpack else message
+			shared[guest.can_unpack] = whole if Parcel.size_of(whole) <= Parcel.LIMIT else {}
+		# 自分が受けたダメージは、撃たれた向きを出せるように、混んでいても届ける
+		var keep: bool = events.any(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.HIT and e.target == guest.id)
+		if not shared[guest.can_unpack].is_empty():
+			_network.send(link, shared[guest.can_unpack], keep)
+			continue
+		# 収まらないときは、出来事を1つずつ分けて送る。それでも収まらなければ、遠くの分身を除く
+		_network.send(link, Parcel.fit(message.merged({"events": []}, true), snapshot, guest.id, guest.can_unpack), keep)
+		for event: GameEvent in events:
+			_network.send(link, Wire.single_event(event))
 	super(snapshot, events)

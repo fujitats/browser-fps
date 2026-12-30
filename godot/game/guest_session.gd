@@ -90,9 +90,10 @@ func _on_closed(_closed_link: int) -> void:
 		_end("部屋を作った人との接続が切れました。")
 
 
-func _on_received(_from: int, m: Dictionary) -> void:
+func _on_received(_from: int, raw: Dictionary) -> void:
 	if _over:
 		return
+	var m: Dictionary = Parcel.unpack(raw)
 	if my_id == 0:
 		_on_answer(m)
 		return

@@ -77,15 +77,23 @@ func _updates(world: GameWorld, count: int) -> void:
 		world.update(1.0 / 60.0)
 
 
+## 2人だけのやり取りにするため、分身は消す。
+func _step_two(world: GameWorld) -> void:
+	world.update(1.0 / 60.0)
+	for p: Fighter in world.players.values():
+		if p.owner != 0:
+			world.players.erase(p.id)
+
+
 func _guard_action(world: GameWorld, a: Fighter, b: Fighter, action: String, value: int) -> void:
 	match action:
 		"wait":
 			for i: int in value:
-				world.update(1.0 / 60.0)
+				_step_two(world)
 		"place":
 			world.move(a.id, _facing(-5.0, a.life))
 			world.move(b.id, _facing(5.0, b.life))
-			world.update(1.0 / 60.0)
+			_step_two(world)
 		"hit":
 			world.shoot_from(a.id, _facing(-5.0, a.life, value == 1), world.time, value == 1)
 			if value == 1: # 弾を使い切るので装填する

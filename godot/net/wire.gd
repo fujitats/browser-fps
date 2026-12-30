@@ -37,6 +37,8 @@ class GuestMessage extends RefCounted:
 	var type: String
 	var version: String = ""
 	var name: String = ""
+	## 圧縮した知らせ(Parcel)を読めるか
+	var can_unpack: bool = false
 	var pose: Pose = null
 	var life: int = 0
 	var view_time: float = 0.0
@@ -45,8 +47,9 @@ class GuestMessage extends RefCounted:
 
 # ---- 参加者から部屋の親へ ----
 
+## canUnpack は Godot 版だけの欄。JS 版の親は読まずに捨てる。
 static func hello(name: String) -> Dictionary:
-	return {"type": "hello", "version": VERSION, "name": PlayerName.clean(name)}
+	return {"type": "hello", "version": VERSION, "name": PlayerName.clean(name), "canUnpack": true}
 
 
 ## type は state か scan。
@@ -74,6 +77,7 @@ static func parse_guest(m: Dictionary) -> GuestMessage:
 		"hello":
 			parsed.version = m.version if m.get("version") is String else ""
 			parsed.name = PlayerName.clean(m.name if m.get("name") is String else "")
+			parsed.can_unpack = _flag(m, "canUnpack")
 			return parsed
 		"state", "scan", "fire":
 			parsed.pose = _parse_pose(m)
@@ -148,13 +152,22 @@ static func single_event(event: GameEvent) -> Dictionary:
 static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 	var players: Array = []
 	for p: Snapshot.PlayerView in snapshot.players:
-		var row: Dictionary = {"id": p.id, "name": p.name, "bot": p.bot, "color": p.color, "x": p.x, "y": p.y, "z": p.z,
-			"yaw": p.yaw, "pitch": p.pitch, "crouch": p.crouch, "sliding": p.sliding, "hp": p.hp, "alive": p.alive,
-			"kills": p.kills, "deaths": p.deaths, "life": p.life, "guard": p.guard, "respawnIn": p.respawn_in}
+		var row: Dictionary = {"id": p.id, "name": p.name, "bot": p.bot, "color": p.color, "x": _short(p.x), "y": _short(p.y), "z": _short(p.z),
+			"yaw": _short(p.yaw), "pitch": _short(p.pitch), "crouch": _short(p.crouch), "sliding": p.sliding, "hp": p.hp, "alive": p.alive,
+			"kills": p.kills, "deaths": p.deaths, "life": p.life, "guard": _short(p.guard), "respawnIn": _short(p.respawn_in)}
 		if p.owner != 0: # 分身だけに付ける、Godot 版だけの欄。JS 版は読まずに捨て、ふつうのボットとして描く
 			row.owner = p.owner
 		players.append(row)
 	return {"time": snapshot.time, "players": players}
+
+
+## 小数を3桁(1mm・約0.06度)にする。画面では違いが分からず、送る量は半分ほどになる。
+static func _short(v: float) -> float:
+	return roundf(v * 1000.0) / 1000.0
+
+
+static func _short_point(v: PackedFloat64Array) -> Array:
+	return Array(v).map(_short)
 
 
 ## 人の番号。1以上の整数でなければ 0。
@@ -224,9 +237,9 @@ static func to_snapshot(value: Variant) -> Snapshot:
 static func from_event(e: GameEvent) -> Dictionary:
 	match e.kind:
 		GameEvent.Kind.SHOT:
-			return {"type": "shot", "by": e.by, "from": Array(e.from), "to": Array(e.to), "scoped": e.scoped, "bullets": e.bullets}
+			return {"type": "shot", "by": e.by, "from": _short_point(e.from), "to": _short_point(e.to), "scoped": e.scoped, "bullets": e.bullets}
 		GameEvent.Kind.HIT:
-			return {"type": "hit", "by": e.by, "target": e.target, "head": e.head, "amount": e.amount, "from": Array(e.from)}
+			return {"type": "hit", "by": e.by, "target": e.target, "head": e.head, "amount": e.amount, "from": _short_point(e.from)}
 		GameEvent.Kind.KILL:
 			var kill: Dictionary = {"type": "kill", "by": e.by, "target": e.target, "byName": e.by_name, "targetName": e.target_name}
 			if e.target_clone: # 分身を倒したときだけに付ける、Godot 版だけの欄
@@ -236,7 +249,7 @@ static func from_event(e: GameEvent) -> Dictionary:
 			var marks: Variant = null # まだ使えなかったときは null
 			if e.accepted:
 				marks = e.marks.map(func(m: GameEvent.Mark) -> Dictionary:
-					return {"id": m.id, "life": m.life, "x": m.x, "y": m.y, "z": m.z, "crouch": m.crouch})
+					return {"id": m.id, "life": m.life, "x": _short(m.x), "y": _short(m.y), "z": _short(m.z), "crouch": _short(m.crouch)})
 			return {"type": "scan", "only": e.only, "wait": e.wait, "marks": marks}
 		GameEvent.Kind.SCANNED:
 			return {"type": "scanned", "only": e.only}

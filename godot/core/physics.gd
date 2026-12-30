@@ -156,6 +156,25 @@ static func ray_map(o: PackedFloat64Array, d: PackedFloat64Array, limit: float =
 	return best
 
 
+## 長さ limit の線分を遮る箱を1つ返す。何もなければ null。いちばん近い箱とは限らない。床は調べない。
+static func blocker(o: PackedFloat64Array, d: PackedFloat64Array, limit: float) -> MapBox:
+	var end_x: float = o[0] + d[0] * limit
+	var end_y: float = o[1] + d[1] * limit
+	var end_z: float = o[2] + d[2] * limit
+	var low_x: float = minf(o[0], end_x) - 1e-6
+	var high_x: float = maxf(o[0], end_x) + 1e-6
+	var low_y: float = minf(o[1], end_y) - 1e-6
+	var high_y: float = maxf(o[1], end_y) + 1e-6
+	var low_z: float = minf(o[2], end_z) - 1e-6
+	var high_z: float = maxf(o[2], end_z) + 1e-6
+	for b: MapBox in Arena.boxes:
+		if b.x0 > high_x or b.x1 < low_x or b.z0 > high_z or b.z1 < low_z or b.y0 > high_y or b.y1 < low_y:
+			continue
+		if ray_box(o, d, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1) < limit:
+			return b
+	return null
+
+
 ## 足元が (x, y, z)、姿勢が crouch の人に当たるか。
 static func ray_player(o: PackedFloat64Array, d: PackedFloat64Array, x: float, y: float, z: float, crouch: float) -> PlayerHit:
 	var r: float = Rules.RADIUS

@@ -9,6 +9,10 @@ const REPLAN_SECONDS: float = 0.5
 ## 角で一瞬隠れただけの相手を、まだ狙っている扱いにする時間
 const KEEP_SECONDS: float = 0.4
 const SIGHT_RANGE: float = 35.0
+## これより多くの体がいるときは、狙っていない相手を探すのを LOOK_EVERY 回に1回にする。人数の2乗で重くなるのを抑える。
+## 見つけるのが遅れるのは長くて 0.05 秒で、撃ち始めるまでの間(BotStrength.reaction)より短い
+const CROWD: int = 32
+const LOOK_EVERY: int = 4
 
 ## まとめ撃ちを使う、残りの弾の下限と、相手までの遠さの上限(m)
 const FULL_SHOT_AMMO: int = 8
@@ -67,6 +71,10 @@ var _jump: bool = false
 var _found: Fighter = null
 var _found_dist: float = 0.0
 var _found_aim_y: float = 0.0
+## 混んでいるときに、次に全員を見るまでの回数
+var _look_left: int = 0
+## 前に視線を遮った箱。相手の番号と狙う高さごと
+var _walls: Dictionary[int, MapBox] = {}
 
 
 func _init() -> void:
@@ -103,29 +111,63 @@ func think(world: GameWorld, bot: Fighter, dt: float) -> void:
 	_found = null
 
 
-## 見える相手のうち、いちばん近い人を探す。
+## 見える相手のうち、いちばん近い人を探す。体の数が多いと、試合の計算の大半をここが占める。
 func _look(world: GameWorld) -> void:
+	var eye: PackedFloat64Array = PackedFloat64Array([_bot.x, _bot.eye_height(), _bot.z])
+	var side: int = _bot.side()
+	# 狙っていた相手がまだ見えれば、それより遠い人は調べなくても答えは変わらない。胴と頭の遠さの差(0.5m まで)だけ余裕を持つ
 	_found = null
 	_found_dist = SIGHT_RANGE
-	var eye: PackedFloat64Array = PackedFloat64Array([_bot.x, _bot.eye_height(), _bot.z])
+	var last: Fighter = world.players.get(_target_id)
+	if last != null and last.alive and last.side() != side:
+		_look_at(last, eye)
+	var limit: float = minf(SIGHT_RANGE, _found_dist + 0.5)
+	_look_left -= 1
+	if world.players.size() > CROWD:
+		if _look_left > 0:
+			return
+		_look_left = LOOK_EVERY if _look_left == 0 else 1 + _bot.id % LOOK_EVERY # 初めは、みんなが同じ回に見ないようにずらす
+	_found = null
+	_found_dist = SIGHT_RANGE
 	for p: Fighter in world.players.values():
-		if p.is_ally(_bot) or not p.alive:
+		if not p.alive or (p.owner if p.owner != 0 else p.id) == side:
 			continue
-		# 胴が見えれば胴を、隠れていて頭だけ見えていれば頭を狙う。低い姿勢ならその高さを狙う
-		var neck: float = Body.neck_of(p.crouch)
-		for aim: float in PackedFloat64Array([neck - 0.3, neck + 0.2]):
-			var dx: float = p.x - eye[0]
-			var dy: float = p.y + aim - eye[1]
-			var dz: float = p.z - eye[2]
-			var dist: float = sqrt(dx * dx + dy * dy + dz * dz)
-			if dist >= _found_dist:
-				break
-			if BodyPhysics.ray_map(eye, PackedFloat64Array([dx / dist, dy / dist, dz / dist]), dist) < dist:
-				continue
-			_found = p
-			_found_dist = dist
-			_found_aim_y = p.y + aim
-			break
+		var dx: float = p.x - eye[0]
+		var dz: float = p.z - eye[2]
+		var near: float = minf(limit, _found_dist)
+		if dx * dx + dz * dz < near * near:
+			_look_at(p, eye)
+
+
+## p が見えて、今まで見つけた人より近ければ、見つけた人にする。
+func _look_at(p: Fighter, eye: PackedFloat64Array) -> void:
+	# 胴が見えれば胴を、隠れていて頭だけ見えていれば頭を狙う。低い姿勢ならその高さを狙う
+	var neck: float = Body.neck_of(p.crouch)
+	var dx: float = p.x - eye[0]
+	var dz: float = p.z - eye[2]
+	for i: int in 2:
+		var aim: float = neck - 0.3 if i == 0 else neck + 0.2
+		var dy: float = p.y + aim - eye[1]
+		var dist: float = sqrt(dx * dx + dy * dy + dz * dz)
+		if dist >= _found_dist:
+			return
+		if dist > 0.0 and _is_blocked(p.id * 2 + i, eye, PackedFloat64Array([dx / dist, dy / dist, dz / dist]), dist):
+			continue
+		_found = p
+		_found_dist = dist
+		_found_aim_y = p.y + aim
+		return
+
+
+## 壁に遮られているか。続けて同じ箱に遮られることが多いので、前に遮った箱から調べる。
+func _is_blocked(key: int, eye: PackedFloat64Array, dir: PackedFloat64Array, dist: float) -> bool:
+	var wall: MapBox = _walls.get(key)
+	if wall != null and BodyPhysics.ray_box(eye, dir, wall.x0, wall.y0, wall.z0, wall.x1, wall.y1, wall.z1) < dist:
+		return true
+	wall = BodyPhysics.blocker(eye, dir, dist)
+	if wall != null:
+		_walls[key] = wall
+	return wall != null
 
 
 func _fight(world: GameWorld, dt: float) -> void:

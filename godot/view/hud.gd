@@ -276,9 +276,7 @@ func _show_scores(players: Array[Snapshot.PlayerView], my_id: int) -> void:
 	# 分身が倒した分は持ち主に付くので、分身の行は出さない
 	var sorted: Array[Snapshot.PlayerView] = players.filter(func(p: Snapshot.PlayerView) -> bool: return p.owner == 0)
 	sorted.sort_custom(func(a: Snapshot.PlayerView, b: Snapshot.PlayerView) -> bool:
-		if a.kills != b.kills:
-			return a.kills > b.kills
-		return a.deaths < b.deaths if a.deaths != b.deaths else a.id < b.id)
+		return Ranking.is_ahead(a.kills, a.deaths, a.id, b.kills, b.deaths, b.id))
 	var cells: PackedStringArray = PackedStringArray(["名前", "撃破", "被撃破"])
 	for p: Snapshot.PlayerView in sorted:
 		cells.append_array(PackedStringArray([p.name, str(p.kills), str(p.deaths)]))
