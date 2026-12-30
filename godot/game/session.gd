@@ -11,6 +11,8 @@ signal event_happened(event: GameEvent)
 signal ended(reason: String)
 ## 画面に出し続ける、通信のようす。空なら何も出さない
 signal status_changed(text: String)
+## 決まりの数値(Tuning)が変わった。もう新しい数値になっている
+signal rules_changed
 
 var my_id: int = 0
 var is_host: bool = true
@@ -60,6 +62,12 @@ func scan(_pose: Pose) -> void:
 
 ## 通常のボットの強さを変える。参加者の試合では何も起きない。決めるのは部屋の親だけ。
 func set_bot_level(_level: BotStrength.Level) -> void:
+	pass
+
+
+## デバッグの画面で、決まりの数値を変える。values は既定と違うものだけで、ないものは既定に戻る。
+## 決めるのは部屋の親だけ。参加者の試合では何も起きず、親が変えると、同じ数値が届く。
+func change_rules(_values: Dictionary) -> void:
 	pass
 
 

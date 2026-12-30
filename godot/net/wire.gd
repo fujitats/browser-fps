@@ -5,7 +5,7 @@ extends RefCounted
 
 ## 部屋に入るときに比べる版。通信の形と地形から作り、違う版の人は入るときに断る。z は親の知らせを詰めて送ること(pack)、maps の後は2つ目からのマップの形。
 ## 地形を変えて合わなくなれば、テストが失敗する
-const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+round+maps32b395"
+const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+round+rules+maps32b395"
 ## 欄に入るべきもの。ID は1以上、COUNT は0以上の整数、POINT は3つの数。数はどれも有限
 enum Is { ID, COUNT, NUMBER, FLAG, TEXT, POINT }
 
@@ -32,6 +32,9 @@ const MARK_FIELDS: Dictionary[String, Is] = {"id": Is.ID, "life": Is.ID, "x": Is
 const LARGEST_WHOLE: float = 9007199254740991.0
 ## 詰めた知らせを開いた大きさの上限。相手がおかしなものを送ってきても、これ以上は開かない
 const UNPACKED_MAX: int = 1 << 20
+## 参加者が知らせてよい高さの上限(m)。デバッグで跳ぶ力や重力を変えた部屋では、もっと高く上がれる
+const HIGHEST: float = 20.0
+const HIGHEST_TUNED: float = 1000.0
 const BYE: Dictionary = {"type": "bye"}
 const FULL: Dictionary = {"type": "full"}
 const WRONG_VERSION: Dictionary = {"type": "version"}
@@ -102,7 +105,7 @@ static func _parse_pose(m: Dictionary) -> Pose:
 	var step_offset: Variant = m.get("stepOffset")
 	if step_offset == null:
 		step_offset = 0.0
-	if not _within(m.get("x"), -Arena.HALF, Arena.HALF) or not _within(m.get("y"), 0.0, 20.0) or not _within(m.get("z"), -Arena.HALF, Arena.HALF) \
+	if not _within(m.get("x"), -Arena.HALF, Arena.HALF) or not _within(m.get("y"), 0.0, HIGHEST_TUNED if Tuning.is_changed() else HIGHEST) or not _within(m.get("z"), -Arena.HALF, Arena.HALF) \
 			or not _within(m.get("yaw"), -1e6, 1e6) or not _within(m.get("pitch"), -1.6, 1.6) or not _whole(m.get("life")) \
 			or not _within(m.get("crouch"), 0.0, 1.0) or not m.get("sliding") is bool or not _within(step_offset, -0.6, 0.6):
 		return null
@@ -133,8 +136,22 @@ static func _whole(v: Variant) -> bool:
 
 # ---- 部屋の親から参加者へ ----
 
-static func welcome(id: int, snapshot: Snapshot) -> Dictionary:
-	return {"type": "welcome", "id": id, "snapshot": from_snapshot(snapshot), "canRespawn": true}
+## tuned は、デバッグの画面で既定から変えた決まりの数値。
+static func welcome(id: int, snapshot: Snapshot, tuned: Dictionary = {}) -> Dictionary:
+	var made: Dictionary = {"type": "welcome", "id": id, "snapshot": from_snapshot(snapshot), "canRespawn": true}
+	if not tuned.is_empty(): # 既定から変えたときだけに付ける欄
+		made.rules = tuned
+	return made
+
+
+## 試合の途中で、決まりの数値が変わった知らせ。
+static func rules(tuned: Dictionary) -> Dictionary:
+	return {"type": "rules", "rules": tuned}
+
+
+## 入室の返事か rules の知らせに入っている、既定から変えた数値。なければ空。読めない項目は除き、範囲の外は端に寄せる。
+static func to_rules(m: Dictionary) -> Dictionary:
+	return Tuning.read(m.rules).values if m.get("rules") is Dictionary else {}
 
 
 ## 入室の返事をくれた親が、待たずに復活する知らせ(respawn)を受け取れるか。返事にこの欄がなければ、受け取れないと見なす。

@@ -3,7 +3,7 @@ extends GoldenTest
 
 
 func test_版が_通信の形とマップの形に合っている() -> void:
-	assert_eq(Wire.VERSION, "%s+z+round+maps%s" % [GoldenRecorder.version(), _other_maps()], "マップの形を変えたら、Wire.VERSION も新しい値に直してください")
+	assert_eq(Wire.VERSION, "%s+z+round+rules+maps%s" % [GoldenRecorder.version(), _other_maps()], "マップの形を変えたら、Wire.VERSION も新しい値に直してください")
 
 
 ## 2つ目からのマップの形を短くまとめたもの。形が違う版どうしは、同じ部屋に入れない。

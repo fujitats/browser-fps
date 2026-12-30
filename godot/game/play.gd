@@ -47,6 +47,7 @@ func _init(p_session: Session, now: float = 0.0) -> void:
 	_now = now
 	session.snapshot_ready.connect(_on_snapshot)
 	session.event_happened.connect(_on_event)
+	session.rules_changed.connect(_fit_rules)
 
 
 ## now は画面の時計(秒)。
@@ -174,6 +175,14 @@ func _on_snapshot(snapshot: Snapshot) -> void:
 	hp = me.hp
 	alive = me.alive
 	guarded = me.guard > 0.0
+
+
+## 決まりの数値が変わった。体と武器の途中の状態を合わせる。
+func _fit_rules() -> void:
+	body.fit_rules()
+	weapon.fit_rules()
+	scan_wait = minf(scan_wait, Rules.SCAN_INTERVAL)
+	scan_left = minf(scan_left, Rules.SCAN_SHOW_TIME)
 
 
 func _on_event(event: GameEvent) -> void:

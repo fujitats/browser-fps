@@ -161,7 +161,7 @@ func _flood(start: int, links: Array[PackedInt32Array]) -> PackedByteArray:
 
 func _link(from: Nav.Spot, to: Nav.Spot, length: float) -> void:
 	var rise: float = to.y - from.y
-	if rise > Nav.JUMP_HEIGHT:
+	if rise > Nav.jump_height():
 		return
 	var jump: bool
 	var twin: int = twins[from.index]

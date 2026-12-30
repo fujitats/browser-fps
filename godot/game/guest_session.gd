@@ -108,6 +108,8 @@ func _on_received(_from: int, raw: Dictionary) -> void:
 				_happen(event)
 		"event":
 			_happen(m.get("event"))
+		"rules":
+			_take_rules(m)
 		"bye":
 			_end("部屋を作った人が退出しました。")
 
@@ -127,8 +129,15 @@ func _on_answer(m: Dictionary) -> void:
 			my_id = id
 			can_respawn = Wire.can_respawn(m)
 			_silent = 0.0
+			_take_rules(m) # 体と武器を用意する前に、部屋の決まりに合わせる
 			entered.emit()
 			snapshot_ready.emit(snapshot)
+
+
+## 部屋の親が決めた数値に合わせる。
+func _take_rules(m: Dictionary) -> void:
+	Tuning.apply(Wire.to_rules(m))
+	rules_changed.emit()
 
 
 ## 試合のようすを読む。形が壊れているものと、本人(id)がいないものは null。

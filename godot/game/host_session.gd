@@ -5,6 +5,8 @@ extends SoloSession
 const GUEST_TIMEOUT: float = 8.0
 ## 断る知らせが届いてから切るまでの秒
 const REFUSE_DELAY: float = 1.0
+## 決まりの数値を配る間隔(秒)。つまみを動かしている間に、送りすぎないようにする
+const RULES_INTERVAL: float = 0.1
 
 
 class Guest extends RefCounted:
@@ -15,6 +17,9 @@ class Guest extends RefCounted:
 
 var _network: Network
 var _guests: Dictionary[int, Guest] = {}
+## 参加者にまだ配っていない、数値の変更があるか
+var _rules_waiting: bool = false
+var _since_rules: float = RULES_INTERVAL
 
 
 func _init(name: String, bots: int, network: Network, random: RandomSource = null, first_map: int = Arena.FIRST) -> void:
@@ -43,7 +48,27 @@ func tick(dt: float) -> void:
 		if _guests[link].silent > GUEST_TIMEOUT:
 			_network.close_link(link)
 			_drop(link)
+	_since_rules += dt
+	if _rules_waiting and _since_rules >= RULES_INTERVAL:
+		_send_rules()
 	super(dt)
+
+
+func change_rules(values: Dictionary) -> void:
+	super(values)
+	_rules_waiting = true
+
+
+func _bots_in_rules() -> int:
+	return Rules.ROOM_BOTS
+
+
+func _send_rules() -> void:
+	_rules_waiting = false
+	_since_rules = 0.0
+	for link: int in _guests:
+		if _guests[link].id != 0:
+			_network.send(link, Wire.rules(Tuning.changed()))
 
 
 func leave() -> void:
@@ -93,7 +118,7 @@ func _welcome(link: int, guest: Guest, m: Wire.GuestMessage) -> void:
 		return
 	var player: Fighter = _world.add(m.name)
 	guest.id = player.id
-	_network.send(link, Wire.pack(Wire.welcome(player.id, _world.snapshot())))
+	_network.send(link, Wire.pack(Wire.welcome(player.id, _world.snapshot(), Tuning.changed())))
 	_announce(GameEvent.Kind.JOINED, player.name)
 
 

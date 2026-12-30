@@ -33,6 +33,13 @@ static func round_seconds() -> float:
 	return 0.0
 
 
+## 開発者向けの画面を使えるようにするか。アドレスの ?debug=1 か、手元で起動するときの -- --debug=1 で決める。
+static func debugging() -> bool:
+	if OS.has_feature("web"):
+		return str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('debug') ?? ''", true)) == "1"
+	return OS.get_cmdline_user_args().has("--debug=1")
+
+
 ## 開発者向け。アドレスの ?map=番号 で決めた、最初のマップの番号。なければ空。
 static func first_map() -> String:
 	return str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('map') ?? ''", true)) if OS.has_feature("web") else ""

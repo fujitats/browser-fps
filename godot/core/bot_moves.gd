@@ -52,6 +52,10 @@ func reset_waits() -> void:
 	_body.reset_waits()
 
 
+func fit_rules() -> void:
+	_body.fit_rules()
+
+
 ## 向きを渡さなければ、行こうとしている向きへ走る。
 func dash(seconds: float, x: float = 0.0, z: float = 0.0) -> void:
 	_dash_left = seconds

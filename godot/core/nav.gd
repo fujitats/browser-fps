@@ -3,10 +3,6 @@ extends RefCounted
 ## ボットの道案内。行ける所のつながり(RoadData)から、通る地点の列を探す。
 ## つながりは、作るのに数秒かかるので、前もって作ったものを読む(tests/export_roads.gd)。
 
-## ボットが道をたどる速さ(m/秒)。試し歩きも同じ速さで行う。
-const TRAVEL_SPEED: float = Rules.WALK_SPEED * 0.7
-const JUMP_HEIGHT: float = Rules.JUMP_SPEED * Rules.JUMP_SPEED / (2.0 * Rules.GRAVITY)
-
 
 class Spot extends RefCounted:
 	var index: int
@@ -100,6 +96,15 @@ static var _read: Dictionary[int, Roads] = {}
 static var _roads: Roads = null
 
 
+## ボットが道をたどる速さ(m/秒)。試し歩きも同じ速さで行う。
+static func travel_speed() -> float:
+	return Rules.WALK_SPEED * 0.7
+
+
+static func jump_height() -> float:
+	return Rules.JUMP_SPEED * Rules.JUMP_SPEED / (2.0 * Rules.GRAVITY)
+
+
 ## いまのマップの道を用意する。
 static func prepare() -> void:
 	if _roads == null or _roads.number != Arena.number:
@@ -145,7 +150,7 @@ static func _unpack(number: int, data: RoadData) -> Roads:
 ## 地点へまっすぐ向かうときの、差分に掛ける倍率。行き過ぎない。
 static func _pace(dx: float, dz: float, dt: float) -> float:
 	var dist: float = sqrt(dx * dx + dz * dz)
-	return minf(TRAVEL_SPEED, dist / dt) / dist if dist > 0.0 else 0.0
+	return minf(travel_speed(), dist / dt) / dist if dist > 0.0 else 0.0
 
 
 ## 地点へまっすぐ向かう、水平の速さ(x, z)。

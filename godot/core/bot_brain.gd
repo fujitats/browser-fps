@@ -8,7 +8,8 @@ extends RefCounted
 const REPLAN_SECONDS: float = 0.5
 ## 角で一瞬隠れただけの相手を、まだ狙っている扱いにする時間
 const KEEP_SECONDS: float = 0.4
-const SIGHT_RANGE: float = 35.0
+## 相手が見える距離(m)
+static var SIGHT_RANGE: float = 35.0
 ## これより多くの体がいるときは、狙っていない相手を探すのを LOOK_EVERY 回に1回にする。人数の2乗で重くなるのを抑える。
 ## 見つけるのが遅れるのは長くて 0.05 秒で、撃ち始めるまでの間(BotStrength.reaction)より短い
 const CROWD: int = 32
@@ -83,6 +84,10 @@ func _init() -> void:
 
 func reset_waits() -> void:
 	_moves.reset_waits()
+
+
+func fit_rules() -> void:
+	_moves.fit_rules()
 
 
 func think(world: GameWorld, bot: Fighter, dt: float) -> void:

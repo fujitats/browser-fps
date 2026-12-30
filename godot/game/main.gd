@@ -19,6 +19,12 @@ var menu: Menu = Menu.new()
 var sounds: Sounds = Sounds.new()
 var soundscape: Soundscape = null
 var _settings: Settings
+## 開発者向けに、数値を変える画面(tuning)を使えるようにして開いたか
+var debug: bool = false
+## 数値を変える画面。debug でなければ作らないので、ふつうに遊ぶ人は開けない
+var tuning: TuningPanel = null
+## 自分で決めた数値。人の部屋にいる間は、その部屋の数値で遊び、出たらこれに戻す
+var _own_rules: Dictionary = {}
 ## 最初のマップの番号。ふつうは 1 で、開発者は起動時に選べる(_chosen_map)
 var first_map: int = Arena.FIRST
 ## 開発者がマップを選んで起動したか。M キーで次のマップに切り替えられる
@@ -60,6 +66,7 @@ func _ready() -> void:
 	_show_fov()
 	_show_max_fps()
 	_show_bot_level()
+	_prepare_tuning()
 	var chosen: int = _chosen_map()
 	if Arena.has(chosen):
 		first_map = chosen
@@ -67,6 +74,65 @@ func _ready() -> void:
 	menu.code = Network.normalize_code(Browser.invited_code())
 	if not menu.code.is_empty():
 		menu.show_status("招待されています。名前を入れて「部屋に入る」を押してください。")
+
+
+## デバッグで開いたときだけ、前に変えた数値を読み、変える画面を用意する。
+func _prepare_tuning() -> void:
+	debug = debug or Browser.debugging()
+	_own_rules = TuningStore.read() if debug else {}
+	Tuning.apply(_own_rules)
+	if not debug:
+		return
+	tuning = TuningPanel.new()
+	menu.get_parent().add_child(tuning)
+	tuning.change_wanted.connect(_on_change_wanted)
+	tuning.copy_wanted.connect(func(text: String) -> void: Browser.copy(text, tuning.show_copied))
+	tuning.close_pressed.connect(_close_tuning)
+	var hint: Label = Hud.make_text(12, 0x9fb0cc)
+	hint.text = "F2: ゲームの数値を変える（デバッグ）"
+	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 8)
+	menu.add_child(hint)
+
+
+## 今の試合。始める用意をしている間のものも含む。
+func _session() -> Session:
+	return play.session if play != null else _joining
+
+
+func _on_change_wanted(values: Dictionary) -> void:
+	var session: Session = _session()
+	if session != null and not session.is_host: # 数値を決めるのは部屋を作った人だけ
+		_show_tuning()
+		return
+	if session != null:
+		session.change_rules(values)
+	else:
+		Tuning.apply(values)
+	_own_rules = Tuning.changed()
+	if tuning.saving:
+		TuningStore.save(_own_rules)
+	_show_tuning()
+
+
+func _show_tuning() -> void:
+	if tuning != null:
+		tuning.read_only = _session() != null and not _session().is_host
+
+
+func _open_tuning() -> void:
+	if play != null and not paused: # 一時停止と同じく操作は止めるが、試合は続くので、変えた様子が後ろに見える
+		paused = true
+		_release_all()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	tuning.show_message("")
+	_show_tuning()
+	tuning.visible = true
+
+
+func _close_tuning() -> void:
+	tuning.visible = false
+	if play != null and not menu.visible:
+		resume()
 
 
 ## 開発者向け。Web ではアドレスの ?map=番号、ほかでは起動の引数の最後の「-- --map=番号」で選んだマップ。選んでいなければ 0。
@@ -116,12 +182,15 @@ func _open(message: String, make_session: Callable) -> void:
 		_joining.set_round_seconds(Browser.round_seconds())
 	_joining.entered.connect(_on_entered)
 	_joining.failed.connect(_on_failed)
+	_joining.rules_changed.connect(_show_tuning)
+	_show_tuning()
 	_joining.open()
 
 
 func _on_failed(message: String) -> void:
 	_joining = null
 	menu.set_busy(false, message)
+	_show_tuning()
 
 
 func _on_entered() -> void:
@@ -144,6 +213,8 @@ func _on_entered() -> void:
 	menu.show_bot_rule(not session.is_host)
 	hud.visible = true
 	Browser.set_playing(true)
+	if tuning != null: # 用意をしている間に開いていたら、試合に移る
+		tuning.visible = false
 	if session.is_host and not session.code.is_empty():
 		pause() # まず招待URLを見せる
 	else:
@@ -168,6 +239,8 @@ func pause() -> void:
 func leave(message: String = "") -> void:
 	play.session.leave()
 	play = null
+	Tuning.apply(_own_rules)
+	_show_tuning()
 	_held.clear()
 	paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -189,6 +262,9 @@ func _release_all() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if tuning != null and event is InputEventKey and _on_tuning_key(event as InputEventKey):
+		get_viewport().set_input_as_handled()
+		return
 	if play == null or paused:
 		return
 	if event is InputEventKey:
@@ -200,6 +276,19 @@ func _input(event: InputEvent) -> void:
 		var speed: float = MOUSE_SPEED * (ArenaView.scope_sensitivity() if play.controls.scoping else 1.0)
 		var moved: Vector2 = (event as InputEventMouseMotion).relative
 		play.look(-moved.x * speed, -moved.y * speed)
+
+
+## F2 で開け閉めし、Esc でも閉じる。使ったキーなら true。
+func _on_tuning_key(event: InputEventKey) -> bool:
+	var closing: bool = tuning.visible and event.physical_keycode == KEY_ESCAPE
+	if not closing and event.physical_keycode != KEY_F2:
+		return false
+	if event.pressed and not event.echo:
+		if tuning.visible:
+			_close_tuning()
+		else:
+			_open_tuning()
+	return true
 
 
 func _on_key(event: InputEventKey) -> void:
