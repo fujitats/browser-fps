@@ -41,8 +41,8 @@ class GodotWorld extends World {
   fire(id, shot) {
     const shooter = this.players.get(id), seen = shot.viewTime ?? this.time, rewound = Math.max(this.time - 0.4, Math.min(this.time, seen));
     const eye = [shooter.x, eyeHeight(shooter), shooter.z], look = lookDir(shot.yaw, shot.pitch);
-    // まだ画面にいなかった分身と、目が体の中にある自分の分身には当てない
-    const solid = [...this.players].filter(([, p]) => !p.owner || (seen >= p.bornAt && !(p.owner === id && rayPlayer(eye, look, this.positionAt(p, rewound)).dist === 0)));
+    // 分身の弾は持ち主をすり抜ける。まだ画面にいなかった分身と、目が体の中にある自分の分身にも当てない
+    const solid = [...(this.credit ?? this.players)].filter(([other, p]) => other !== shooter.owner && (!p.owner || (seen >= p.bornAt && !(p.owner === id && rayPlayer(eye, look, this.positionAt(p, rewound)).dist === 0))));
     const world = Object.create(this, { players: { value: new Map(solid) }, credit: { value: this.credit ?? this.players }, firing: { value: true } });
     return super.fire.call(world, id, shot);
   }
@@ -67,10 +67,10 @@ class GodotWorld extends World {
     shooter.kills = kills;
     if (victim.owner) this.events.at(-1).clone = true;
     else ((this.credit ?? this.players).get(shooter.owner) ?? shooter).kills += 1; // 分身が倒した分は、持ち主の得点になる
-    if (!victim.bot) this.fallen.set(victim.id, { x: victim.x, y: victim.y, z: victim.z, yaw: victim.yaw });
+    if (!victim.owner) this.fallen.set(victim.id, { x: victim.x, y: victim.y, z: victim.z, yaw: victim.yaw });
     if (victim.owner) victim.respawnAt = Infinity; // 分身は復活しない
   }
-  /** 分身は持ち主を狙わず、弾も当てない。持ち主が見えない世界で考えさせる。 */
+  /** 分身と持ち主は、互いを狙わない。相手だけが見える世界で考えさせる。 */
   update(dt) {
     this.time += dt;
     for (const p of this.players.values()) {
@@ -78,8 +78,8 @@ class GodotWorld extends World {
       if (!p.alive) { if (this.time >= p.respawnAt) this.spawn(p); continue; }
       if (!p.bot) continue;
       if (p.crouch > 0 && fits(p, 0)) p.crouch = 0;
-      const seen = p.owner ? new Map([...this.players].filter(([id]) => id !== p.owner)) : this.players;
-      thinkBot(p.owner ? Object.create(this, { players: { value: seen }, credit: { value: this.players } }) : this, p, dt);
+      const foes = new Map([...this.players].filter(([id, q]) => id !== p.owner && q.owner !== p.id));
+      thinkBot(Object.create(this, { players: { value: foes }, credit: { value: this.players } }), p, dt);
     }
     this.settleClones();
     this.remember();
