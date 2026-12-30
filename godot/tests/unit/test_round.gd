@@ -314,3 +314,20 @@ func test_小さい窓でも_表示が収まり重ならない() -> void:
 				assert_false(ink.intersects(other.get_global_rect()), "%s の残り時間 %s と %s" % [window, ink, other.get_global_rect()])
 			if window.y >= 450.0:
 				assert_gte((hud._scores.get_child(0) as Label).get_theme_font_size("font_size"), 12, "%s で読める大きさ" % window)
+
+
+func test_ラウンドごとに_3つのマップを順に回し_参加者も同じ() -> void:
+	var host: HostSession = HostSession.new("親", 2, FakeNetwork.new(_rooms), SeededRandom.new(5))
+	var plays: Array[Play] = [_join(host)]
+	host.set_round_seconds(1.0)
+	plays.append(_join(GuestSession.new("参加者", FakeNetwork.CODE, FakeNetwork.new(_rooms))))
+	for want: Array in [[1, 1], [2, 2], [3, 3], [4, 1], [5, 2]]:
+		_step(plays, 20)
+		for play: Play in plays:
+			assert_eq([play.buffer.latest().clock.number, play.map, play.alive, play.resting], [want[0], want[1], true, false])
+		if want[0] == 2:
+			plays.append(_join(GuestSession.new("途中", FakeNetwork.CODE, FakeNetwork.new(_rooms))))
+		_step(plays, 6)
+		_same_match(plays, "ラウンド %d" % want[0])
+		_step(plays, 60 + RESULT_FRAMES - 26)
+	Arena.use(Arena.FIRST)

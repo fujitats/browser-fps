@@ -8,6 +8,8 @@ signal reload_started
 ## 体と武器を1回進めた後。体の動きの変わり目を読む音のために知らせる
 signal moved(dt: float)
 signal hurt
+## マップが決まったか、変わった。当たり判定のマップ(Arena)は、もう切り替わっている
+signal map_changed(number: int)
 
 const POSE_INTERVAL: float = 1.0 / 30.0
 const PITCH_LIMIT: float = 1.5
@@ -29,6 +31,8 @@ var resting: bool = false
 ## サーチの待ち時間、表示の残り、見つけた位置
 var scan_wait: float = 0.0
 var scan_left: float = 0.0
+## いまのマップの番号。試合のようすが届くまでは 0
+var map: int = 0
 var kill_log: KillLog = KillLog.new()
 var _marks: Array[GameEvent.Mark] = []
 ## 復活したときに押されていた跳ぶキー。離すまで数えない
@@ -144,6 +148,11 @@ func _shoot() -> void:
 
 
 func _on_snapshot(snapshot: Snapshot) -> void:
+	if snapshot.map != map:
+		map = snapshot.map
+		Arena.use(map)
+		buffer.forget()
+		map_changed.emit(map)
 	buffer.push(snapshot, _now)
 	resting = snapshot.clock.resting
 	var me: Snapshot.PlayerView = snapshot.find(session.my_id)

@@ -20,6 +20,8 @@ var random: RandomSource
 var players: Dictionary[int, Fighter] = {}
 var time: float = 0.0
 var clock: RoundClock = RoundClock.new()
+## いまのマップの番号。変えるときは change_map() を使う
+var map: int = Arena.number
 ## 通常のボットの強さ。試合の途中で変えると、すぐに効く
 var bot_level: BotStrength.Level = BotStrength.DEFAULT
 ## ボットがスキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を使うか。
@@ -124,9 +126,9 @@ func _free_color(id: int) -> int:
 
 ## ほかの人から最も遠い出現地点に出す。
 func _spawn(player: Fighter) -> void:
-	var best: Vector2i = Arena.SPAWNS[0]
+	var best: Vector2i = Arena.spawns[0]
 	var best_score: float = -1.0
-	for s: Vector2i in Arena.SPAWNS:
+	for s: Vector2i in Arena.spawns:
 		var nearest: float = 1000.0
 		for p: Fighter in players.values():
 			if p != player and p.alive:
@@ -169,6 +171,32 @@ func _reset_skills(player: Fighter) -> void:
 	var ready: GameEvent = GameEvent.new(GameEvent.Kind.SCAN)
 	ready.only = player.id
 	_events.append(ready)
+
+
+## 試合を続けたまま、マップを切り替える。全員を新しいマップの出現地点に出し直し、分身は消す。得点・倒された数・時刻はそのまま。
+## 出し直しは復活と同じで、体力と弾は満タン、サーチはすぐ使え、少しの間は無敵になる。倒れていた人も出てくる。
+## ない番号なら何もせず false を返す。同じ番号なら、同じマップで出し直す。
+func change_map(number: int) -> bool:
+	if not Arena.has(number):
+		return false
+	Arena.use(number)
+	map = number
+	# 前のマップで撃った弾は、新しいマップの画面には出さない。倒した記録は残す
+	_events = _events.filter(func(e: GameEvent) -> bool: return e.kind != GameEvent.Kind.SHOT and e.kind != GameEvent.Kind.HIT)
+	_spawn_all()
+	return true
+
+
+## 分身を消し、全員を出し直す。
+func _spawn_all() -> void:
+	_fallen.clear()
+	_history.clear()
+	for p: Fighter in players.values():
+		p.alive = false # 前にいた位置を、出す場所選びに使わない
+		if p.owner != 0:
+			players.erase(p.id)
+	for p: Fighter in players.values():
+		_spawn(p)
 
 
 ## 生きていて、知らせが今の命のものなら、その人を返す。復活前の古い知らせと、ラウンドの結果を見せている間の知らせは null にして捨てる。
@@ -385,16 +413,10 @@ func update(dt: float) -> void:
 ## 次のラウンドを始める。分身を消し、ラウンドの記録を0にして、全員を出し直す。全体の記録は残す。
 ## マップの切り替えは、この更新のすぐ後に SoloSession._on_round_started が行う。
 func _start_round() -> void:
-	_fallen.clear()
-	_history.clear()
-	for p: Fighter in players.values():
-		if p.owner != 0:
-			players.erase(p.id)
-		p.alive = false # 出し直す場所を選ぶとき、前のラウンドの位置を避けないようにする
 	for p: Fighter in players.values():
 		p.kills = 0
 		p.deaths = 0
-		_spawn(p)
+	_spawn_all()
 
 
 func _act(dt: float) -> void:
@@ -419,6 +441,7 @@ func snapshot() -> Snapshot:
 	var s: Snapshot = Snapshot.new()
 	s.time = time
 	s.clock = clock.copy()
+	s.map = map
 	for p: Fighter in players.values():
 		var v: Snapshot.PlayerView = Snapshot.PlayerView.new()
 		v.id = p.id

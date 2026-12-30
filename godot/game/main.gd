@@ -19,6 +19,10 @@ var menu: Menu = Menu.new()
 var sounds: Sounds = Sounds.new()
 var soundscape: Soundscape = null
 var _settings: Settings
+## 最初のマップの番号。ふつうは 1 で、開発者は起動時に選べる(_chosen_map)
+var first_map: int = Arena.FIRST
+## 開発者がマップを選んで起動したか。M キーで次のマップに切り替えられる
+var _testing_maps: bool = false
 ## 今押されているキー。左右の Shift のように同じ操作のキーが複数あるので、1つずつ覚える
 var _held: Dictionary[int, Key] = {}
 ## マウスが一度でも固定されたか。固定が外れたら(Esc など)一時停止にする
@@ -56,9 +60,21 @@ func _ready() -> void:
 	_show_fov()
 	_show_max_fps()
 	_show_bot_level()
+	var chosen: int = _chosen_map()
+	if Arena.has(chosen):
+		first_map = chosen
+		_testing_maps = true
 	menu.code = Network.normalize_code(Browser.invited_code())
 	if not menu.code.is_empty():
 		menu.show_status("招待されています。名前を入れて「部屋に入る」を押してください。")
+
+
+## 開発者向け。Web ではアドレスの ?map=番号、ほかでは起動の引数の最後の「-- --map=番号」で選んだマップ。選んでいなければ 0。
+func _chosen_map() -> int:
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with("--map="):
+			return argument.trim_prefix("--map=").to_int()
+	return Browser.first_map().to_int()
 
 
 func _fit_scale() -> void:
@@ -69,12 +85,12 @@ func _fit_scale() -> void:
 
 func start() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED # ブラウザは、押した直後でないとマウスを固定させてくれない
-	_open("準備しています…", func() -> Session: return SoloSession.new(menu.player_name))
+	_open("準備しています…", func() -> Session: return SoloSession.new(menu.player_name, Rules.SOLO_BOTS, null, first_map))
 
 
 func create_room() -> void:
 	_open("部屋を作っています…", func() -> Session:
-		return HostSession.new(menu.player_name, Rules.ROOM_BOTS if menu.with_bots else 0, make_network.call()))
+		return HostSession.new(menu.player_name, Rules.ROOM_BOTS if menu.with_bots else 0, make_network.call(), null, first_map))
 
 
 func join_room() -> void:
@@ -92,6 +108,7 @@ func _open(message: String, make_session: Callable) -> void:
 	# ボットの道を作る間は画面が止まるので、待っていることを先に描く
 	await get_tree().process_frame
 	await get_tree().process_frame
+	arena.prepare_maps() # 試合中の切り替えで止まらないようにする。参加者も、いつ切り替わるか分からない
 	_joining = make_session.call()
 	_joining.set_bot_level(_settings.bot_level)
 	if Browser.round_seconds() > 0.0:
@@ -118,6 +135,7 @@ func _on_entered() -> void:
 	play.reload_started.connect(sounds.play_name.bind(SoundCue.Name.RELOAD))
 	soundscape = Soundscape.new(sounds)
 	play.moved.connect(_on_moved)
+	play.map_changed.connect(func(_number: int) -> void: arena.show_map())
 	play.hurt.connect(_on_hurt)
 	hud.reset()
 	hud.show_room(session.code)
@@ -207,6 +225,8 @@ func _on_key(event: InputEventKey) -> void:
 			play.reload()
 		KEY_E:
 			play.scan()
+		KEY_M when _testing_maps:
+			play.session.next_map()
 		KEY_ESCAPE:
 			pause()
 

@@ -57,6 +57,8 @@ class PlayerView extends RefCounted:
 
 
 var time: float = 0.0
+## マップの番号
+var map: int = Arena.FIRST
 var players: Array[PlayerView] = []
 ## ラウンドの番号と残り時間
 var clock: RoundClock = RoundClock.new()
