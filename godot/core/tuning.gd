@@ -94,9 +94,9 @@ static func read(raw: Dictionary) -> Reading:
 	return reading
 
 
-## 今の数値(既定と違うものだけ)を、人が読める文字にする。
-static func to_text() -> String:
-	return JSON.stringify(_changed, "  ", false)
+## 数値(既定と違うものだけ)を、人が読める文字にする。
+static func to_text(values: Dictionary) -> String:
+	return JSON.stringify(values, "  ", false)
 
 
 ## to_text で書き出した文字を読む。文字の形が違えば null。
@@ -142,7 +142,7 @@ static func _make_groups() -> Array[Group]:
 			_item("Rules.SCOPED_HEAD_DAMAGE", "スコープの一発の威力（頭）", "", 0, 100, 1, "弾1発あたり。残っている弾の数を掛けます"),
 			_item("Rules.FALLOFF_END", "威力が下がりきる距離", "m", 5, 100, 1, "目の前からここまで、滑らかに下がります"),
 			_item("Rules.FALLOFF_MIN", "下がりきった後の威力", "倍", 0, 1, 0.05, "1 にすると、離れても下がりません"),
-			_item("Rules.SCOPED_FALLOFF_STRETCH", "スコープの一発の、距離の延び", "倍", 0.5, 5, 0.1, "2 なら、通常の射撃の2倍の距離まで威力が残ります"),
+			_item("Rules.SCOPED_FALLOFF_STRETCH", "スコープの一発の威力が下がりきる距離", "倍", 0.5, 5, 0.1, "通常の射撃の何倍の距離か"),
 			_item("Rules.FIRE_INTERVAL", "連射の間隔", "秒", 0.04, 1, 0.01, "短いほど速く撃てます"),
 			_item("Rules.MAGAZINE", "一度に込める弾の数", "発", 1, 100, 1, "増やした分は、次のリロードから入ります"),
 			_item("Rules.RELOAD_TIME", "リロードの時間", "秒", 0.1, 5, 0.1),

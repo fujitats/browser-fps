@@ -66,7 +66,7 @@ func set_bot_level(_level: BotStrength.Level) -> void:
 
 
 ## デバッグの画面で、決まりの数値を変える。values は既定と違うものだけで、ないものは既定に戻る。
-## 決めるのは部屋の親だけ。参加者の試合では何も起きず、親が変えると、同じ数値が届く。
+## 決めるのは部屋の親だけ。参加者の試合では何も起きず、親が変えると、同じ数値が届く。部屋では、少し遅れて効くことがある。
 func change_rules(_values: Dictionary) -> void:
 	pass
 

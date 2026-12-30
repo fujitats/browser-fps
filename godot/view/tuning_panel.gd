@@ -1,7 +1,7 @@
 class_name TuningPanel
 extends Control
 ## ゲームの数値を変える、開発者向けの画面。何をどの範囲で変えられるかは Tuning が決め、ここは並べて見せるだけ。
-## 変えてよいかを決めて実際に変えるのは Main で、変えたら refresh() で今の数値を見せ直す。
+## 変えてよいかを決めて実際に変えるのは Main で、変えたら show_values() で見せ直す。
 
 ## 数値を変えたい。values は既定と違うものだけ
 signal change_wanted(values: Dictionary)
@@ -30,11 +30,9 @@ var saving: bool:
 		return _saving.button_pressed
 
 ## 参加者には見せるだけにする
-var read_only: bool = false:
-	set(value):
-		read_only = value
-		refresh()
-
+var read_only: bool = false
+## 見せている数値。既定と違うものだけ
+var _values: Dictionary = {}
 var _count: Label = _text("", 14, WARM)
 var _rule: Label = _text(READ_ONLY, 14, WARM)
 var _saving: CheckBox = CheckBox.new()
@@ -113,7 +111,7 @@ func _init() -> void:
 		_pages.append(page)
 		body.add_child(page)
 	show_page(0)
-	refresh()
+	show_values({}, false)
 	var fit: Callable = func() -> void:
 		panel.custom_minimum_size = Vector2(minf(WIDTH, size.x), size.y * HEIGHT)
 	resized.connect(fit)
@@ -126,9 +124,11 @@ func show_page(index: int) -> void:
 		_tabs[i].set_pressed_no_signal(i == index)
 
 
-## 今の数値を見せ直す。
-func refresh() -> void:
-	var changed: int = Tuning.changed().size()
+## values は既定と違うものだけ。ないものは既定の値を見せる。
+func show_values(values: Dictionary, p_read_only: bool) -> void:
+	_values = values
+	read_only = p_read_only
+	var changed: int = _values.size()
 	_count.text = "すべて既定の値です" if changed == 0 else "%d 個を既定から変えています" % changed
 	_rule.visible = read_only
 	_saving.visible = not read_only
@@ -136,7 +136,7 @@ func refresh() -> void:
 	_reset_all.disabled = changed == 0
 	_load.disabled = read_only
 	for row: Row in _rows:
-		var now: Variant = row.item.now()
+		var now: Variant = _values.get(row.item.key, row.item.start)
 		var same: bool = now == row.item.start
 		row.bar.set_value_no_signal(now)
 		row.number.set_value_no_signal(now)
@@ -162,7 +162,7 @@ func _actions() -> HFlowContainer:
 	_saving.add_theme_font_size_override("font_size", 14)
 	_saving.toggled.connect(func(on: bool) -> void:
 		if on: # 試していた今の値を、ここで残す
-			change_wanted.emit(Tuning.changed()))
+			change_wanted.emit(_values))
 	_reset_all = _button("全部を既定に戻す", func() -> void:
 		show_message("")
 		change_wanted.emit({}))
@@ -176,7 +176,7 @@ func _toggle_exchange() -> void:
 	_exchange.visible = not _exchange.visible
 	show_message("")
 	if _exchange.visible:
-		_sheet.text = Tuning.to_text()
+		_sheet.text = Tuning.to_text(_values)
 
 
 func _fill_exchange() -> void:
@@ -187,7 +187,7 @@ func _fill_exchange() -> void:
 	_load = _button("この文字を読み込む", _read_sheet)
 	var buttons: HFlowContainer = HFlowContainer.new()
 	buttons.add_child(_button("今の設定を書き出してコピー", func() -> void:
-		_sheet.text = Tuning.to_text()
+		_sheet.text = Tuning.to_text(_values)
 		copy_wanted.emit(_sheet.text)))
 	buttons.add_child(_load)
 	var help: Label = _text("既定から変えた値だけが入ります。読み込むと、書いていない値は既定に戻ります。", 12, FAINT)
@@ -253,7 +253,7 @@ func _row(item: Tuning.Item) -> HFlowContainer:
 
 func _want(value: float, item: Tuning.Item) -> void:
 	show_message("")
-	change_wanted.emit(Tuning.changed().merged({item.key: value}, true))
+	change_wanted.emit(_values.merged({item.key: value}, true))
 
 
 static func _text(text: String, font_size: int, rgb: int = 0xeef2f8) -> Label:

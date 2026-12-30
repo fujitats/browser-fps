@@ -108,15 +108,17 @@ func _on_change_wanted(values: Dictionary) -> void:
 		session.change_rules(values)
 	else:
 		Tuning.apply(values)
-	_own_rules = Tuning.changed()
+	_own_rules = Tuning.read(values).values
 	if tuning.saving:
 		TuningStore.save(_own_rules)
 	_show_tuning()
 
 
 func _show_tuning() -> void:
-	if tuning != null:
-		tuning.read_only = _session() != null and not _session().is_host
+	if tuning == null:
+		return
+	var guest: bool = _session() != null and not _session().is_host
+	tuning.show_values(Tuning.changed() if guest else _own_rules, guest)
 
 
 func _open_tuning() -> void:

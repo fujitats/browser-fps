@@ -5,7 +5,7 @@ extends SoloSession
 const GUEST_TIMEOUT: float = 8.0
 ## 断る知らせが届いてから切るまでの秒
 const REFUSE_DELAY: float = 1.0
-## 決まりの数値を配る間隔(秒)。つまみを動かしている間に、送りすぎないようにする
+## 決まりの数値を変えて配る間隔(秒)。つまみを動かしている間に、送りすぎないようにする
 const RULES_INTERVAL: float = 0.1
 
 
@@ -17,7 +17,8 @@ class Guest extends RefCounted:
 
 var _network: Network
 var _guests: Dictionary[int, Guest] = {}
-## 参加者にまだ配っていない、数値の変更があるか
+## 次に変える数値と、それがあるか
+var _next_rules: Dictionary = {}
 var _rules_waiting: bool = false
 var _since_rules: float = RULES_INTERVAL
 
@@ -50,22 +51,27 @@ func tick(dt: float) -> void:
 			_drop(link)
 	_since_rules += dt
 	if _rules_waiting and _since_rules >= RULES_INTERVAL:
-		_send_rules()
+		_use_next_rules()
 	super(dt)
 
 
+## 続けて変えたときは、間の数値を飛ばす。ここの試合にだけ先に効かせると、途中の数値で減った弾などが参加者とずれるので、
+## 試合に効かせるのと配るのを、いつも同時にする。
 func change_rules(values: Dictionary) -> void:
-	super(values)
+	_next_rules = values
 	_rules_waiting = true
+	if _since_rules >= RULES_INTERVAL:
+		_use_next_rules()
 
 
 func _bots_in_rules() -> int:
 	return Rules.ROOM_BOTS
 
 
-func _send_rules() -> void:
+func _use_next_rules() -> void:
 	_rules_waiting = false
 	_since_rules = 0.0
+	super.change_rules(_next_rules)
 	for link: int in _guests:
 		if _guests[link].id != 0:
 			_network.send(link, Wire.rules(Tuning.changed()))

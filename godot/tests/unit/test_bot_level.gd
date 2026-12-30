@@ -129,7 +129,7 @@ func test_保存した値が無いか壊れていれば_中に戻る() -> void:
 		assert_eq(Settings._bot_level(bad), NORMAL, str(bad))
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value("player", "name", "テスト")
-	file.save(Settings.PATH)
+	file.save(Settings.path)
 	assert_eq(Settings.read().bot_level, NORMAL, "強さを保存する前の設定")
 	assert_eq(Settings.read().player_name, "テスト")
 

@@ -10,6 +10,10 @@ var yaw: float = 0.0
 var pitch: float = 0.0
 var hp: int = Rules.MAX_HP
 var alive: bool = true
+## 上限が変わったときに合わせた体力と、その丸める前の割合。体力がそのままなら、次もこの割合から求める
+var _fitted_hp: int = 0
+var _fitted_life: int = 0
+var _hp_share: float = 1.0
 ## 撃破と被撃破。このラウンドの分
 var kills: int = 0
 var deaths: int = 0
@@ -30,6 +34,16 @@ var strength: BotStrength = null
 var owner: int = 0
 ## 分身が出た時刻。これより前の画面を見て撃った弾は当たらない
 var born_at: float = 0.0
+
+
+## 体力の上限が old_max から変わったので、満タンに対する割合を保って合わせる。
+## 丸めた体力から割合を求め直すと、少しずつ変えたときにずれるので、撃たれるか復活するまでは、初めの割合を使い続ける。
+func fit_hp(old_max: int) -> void:
+	if hp != _fitted_hp or life != _fitted_life:
+		_hp_share = float(hp) / old_max
+	hp = clampi(roundi(_hp_share * Rules.MAX_HP), 1, Rules.MAX_HP)
+	_fitted_hp = hp
+	_fitted_life = life
 
 
 ## 分身と持ち主、同じ持ち主の分身どうしか。味方の間では、分身は攻撃しない。

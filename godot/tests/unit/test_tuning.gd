@@ -19,12 +19,18 @@ func after_each() -> void:
 
 func _clean() -> void:
 	Tuning.apply({})
-	if FileAccess.file_exists(TuningStore.PATH):
-		DirAccess.remove_absolute(TuningStore.PATH)
+	if not _uses_test_folder(): # 手元で保存した設定は消さない
+		return
+	if FileAccess.file_exists(TuningStore.path):
+		DirAccess.remove_absolute(TuningStore.path)
 
 
-func _item(key: String) -> Tuning.Item:
-	return Tuning.items().filter(func(i: Tuning.Item) -> bool: return i.key == key)[0]
+func _uses_test_folder() -> bool:
+	return not TuningStore.path.begins_with("user://") and not Settings.path.begins_with("user://")
+
+
+func test_保存先は_手元で遊ぶときと別になっている() -> void:
+	assert_true(_uses_test_folder(), "tests/use_test_folder.gd が動いていません。.gutconfig.json の pre_run_script を確かめてください")
 
 
 # ---- 数値の一覧 ----
@@ -49,7 +55,7 @@ func test_どの数値も_既定が範囲と刻みに乗り_変えて戻せる()
 
 func test_書き出して読み込むと_同じ値になる() -> void:
 	Tuning.apply({"Rules.BODY_DAMAGE": 40, "Rules.WALK_SPEED": 7.5, "BotStrength.WEAK.aim_error": 0.07})
-	var text: String = Tuning.to_text()
+	var text: String = Tuning.to_text(Tuning.changed())
 	var values: Dictionary = Tuning.changed()
 	Tuning.apply({})
 	Tuning.apply(Tuning.from_text(text).values)
@@ -113,6 +119,44 @@ func test_試合の途中で変えても_すぐに効く() -> void:
 	assert_eq([play.scan_wait, play.body.blink_wait, play.weapon.ammo, me.weapon.ammo], [4.0, 0.5, 5, 5])
 	session.change_rules({})
 	assert_eq(me.hp, 50)
+
+
+func test_体力の割合は_少しずつ変えても一度に変えても同じ() -> void:
+	var session: SoloSession = _solo(0)
+	var me: Fighter = session._world.players[1]
+	me.hp = 30
+	for hp: int in range(101, 201):
+		session.change_rules({"Rules.MAX_HP": hp})
+	assert_eq(me.hp, 60)
+	for hp: int in [1, 3, 1000]:
+		session.change_rules({"Rules.MAX_HP": hp})
+	assert_eq(me.hp, 300)
+	session.change_rules({})
+	assert_eq(me.hp, 30)
+	session.change_rules({"Rules.MAX_HP": 200})
+	me.hp -= 20 # 撃たれたら、そこからの割合になる
+	session.change_rules({})
+	assert_eq(me.hp, 20)
+	session.change_rules({"Rules.MAX_HP": 1})
+	session._world._spawn(me) # 復活したら満タン
+	session.change_rules({})
+	assert_eq(me.hp, 100)
+
+
+func test_体力の上限を下げても_撃たれた表示は出ない() -> void:
+	var session: SoloSession = _solo()
+	var play: Play = Play.new(session)
+	play.tick(DT, DT)
+	watch_signals(play)
+	session.change_rules({"Rules.MAX_HP": 50})
+	for i: int in 5:
+		play.tick(DT, (i + 2) * DT)
+	assert_eq(play.hp, 50)
+	assert_signal_not_emitted(play, "hurt")
+	var world: GameWorld = session._world
+	world._damage(world.players[2], world.players[1], false, 10)
+	play.tick(DT, 7 * DT)
+	assert_signal_emit_count(play, "hurt", 1, "撃たれたら出る")
 
 
 func test_ラウンドの長さは_過ぎた時間を残して変わる() -> void:
@@ -186,16 +230,36 @@ func test_試合の途中の変更が_参加者に届く() -> void:
 	for hp: int in [150, 200, 250]: # つまみを動かしている間
 		pair[0].change_rules({"Rules.MAX_HP": hp})
 		pair[0].tick(DT)
+		assert_eq(Rules.MAX_HP, 150, "続けて変えた分は、部屋の親でも、配るときまで効かない")
 	Tuning.apply({})
 	pair[1].tick(DT)
 	assert_eq(Tuning.changed(), {"Rules.MAX_HP": 150}, "続けて変えても、送りすぎない")
-	Tuning.apply({"Rules.MAX_HP": 250})
 	for i: int in 10:
 		pair[0].tick(DT)
 	Tuning.apply({})
 	pair[1].tick(DT)
 	assert_eq(Tuning.changed(), {"Rules.MAX_HP": 250}, "最後の値は必ず届く")
 	assert_signal_emit_count(pair[1], "rules_changed", 2)
+
+
+## 部屋の親の判定と参加者の画面で、残りの弾が同じ。間の数値を親だけが使うと、参加者は弾があるつもりで撃っても出ない。
+func test_弾の数を続けて変えても_参加者と残りの弾がずれない() -> void:
+	var pair: Array[Session] = _pair()
+	var play: Play = Play.new(pair[1])
+	var weapon: Weapon = (pair[0] as HostSession)._world.players[pair[1].my_id].weapon
+	pair[0].change_rules({"Rules.MAGAZINE": 20})
+	for magazine: int in [12, 1, 12]:
+		pair[0].change_rules({"Rules.MAGAZINE": magazine})
+	for i: int in 10:
+		pair[0].tick(DT)
+		play.tick(DT, i * DT)
+	assert_eq([Rules.MAGAZINE, weapon.ammo, play.weapon.ammo], [12, 12, 12])
+	for magazine: int in [1, 12]: # 間を空けて変えたら、どちらも途中の数まで減る
+		pair[0].change_rules({"Rules.MAGAZINE": magazine})
+		for i: int in 10:
+			pair[0].tick(DT)
+			play.tick(DT, i * DT)
+	assert_eq([Rules.MAGAZINE, weapon.ammo, play.weapon.ammo], [12, 1, 1])
 
 
 func test_参加者は変えられず_送っても部屋の親は受け取らない() -> void:

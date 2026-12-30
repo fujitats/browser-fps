@@ -7,6 +7,7 @@ signal shot(scoped: bool)
 signal reload_started
 ## 体と武器を1回進めた後。体の動きの変わり目を読む音のために知らせる
 signal moved(dt: float)
+## 撃たれて体力が減った。体力の上限を変えて減っただけのときは出ない
 signal hurt
 ## マップが決まったか、変わった。当たり判定のマップ(Arena)は、もう切り替わっている
 signal map_changed(number: int)
@@ -170,8 +171,6 @@ func _on_snapshot(snapshot: Snapshot) -> void:
 		controls.firing = false
 		controls.scoping = false
 		_jump_spent = controls.jump # 復活に使った Space で跳ばない
-	elif me.hp < hp:
-		hurt.emit()
 	hp = me.hp
 	alive = me.alive
 	guarded = me.guard > 0.0
@@ -192,6 +191,9 @@ func _on_event(event: GameEvent) -> void:
 			return
 		_marks = event.marks
 		scan_left = Rules.SCAN_SHOW_TIME
+	elif event.kind == GameEvent.Kind.HIT:
+		if event.target == session.my_id and event.amount > 0:
+			hurt.emit()
 	elif event.kind == GameEvent.Kind.KILL:
 		kill_log.add(event.by_name, event.target_name)
 		if event.by == session.my_id: # サーチの分は、判定する側から別に届く

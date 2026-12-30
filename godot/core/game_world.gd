@@ -134,7 +134,7 @@ func fit_rules() -> void:
 	clock.fit_rules()
 	for p: Fighter in players.values():
 		if p.alive:
-			p.hp = clampi(roundi(p.hp * float(Rules.MAX_HP) / _max_hp), 1, Rules.MAX_HP)
+			p.fit_hp(_max_hp)
 		p.respawn_at = minf(p.respawn_at, time + Rules.RESPAWN_DELAY)
 		p.guard_until = minf(p.guard_until, time + Rules.GUARD_TIME)
 		p.scan_ready_at = minf(p.scan_ready_at, time + Rules.SCAN_INTERVAL)
