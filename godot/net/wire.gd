@@ -197,7 +197,10 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 		if p.owner != 0: # 分身だけに付ける、Godot 版だけの欄。JS 版は読まずに捨て、ふつうのボットとして描く
 			row.owner = p.owner
 		players.append(row)
-	return {"time": snapshot.time, "players": players}
+	var made: Dictionary = {"time": snapshot.time, "players": players}
+	if snapshot.map != Arena.FIRST: # 最初のマップでないときだけに付ける、Godot 版だけの欄
+		made.map = snapshot.map
+	return made
 
 
 ## 人の番号。1以上の整数でなければ 0。
@@ -237,6 +240,10 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		return null
 	var snapshot: Snapshot = Snapshot.new()
 	snapshot.time = value.time
+	if value.has("map"):
+		if not _is(value.map, Is.ID) or not Arena.has(int(value.map)):
+			return null
+		snapshot.map = int(value.map)
 	for d: Variant in value.players:
 		if not _has(d, PLAYER_FIELDS) or (d.has("owner") and not _is(d.owner, Is.ID)):
 			return null

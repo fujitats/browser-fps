@@ -5,7 +5,6 @@ extends Node3D
 ## 設定した視野に対する、画面の端の広がりの倍率。上下の視野が75度のとき、スコープは25度、ブリンクは87度になる。横の角度にも同じ倍率で効く
 const SCOPE_SPREAD: float = tan(deg_to_rad(25.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
 const BLINK_SPREAD: float = tan(deg_to_rad(87.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
-const SKY: int = 0x8fb6d8
 const MARK_COLOR: int = 0xff4d2e
 const OWN_CLONE_COLOR: int = 0x2eff5b
 ## 影の塗りの濃さ。輪郭は透けさせない
@@ -21,6 +20,11 @@ class Tracer extends RefCounted:
 
 ## 設定した横の視野の角度(度)
 var fov: float = Settings.DEFAULT_FOV
+var _environment: Environment = Environment.new()
+var _sun: DirectionalLight3D = DirectionalLight3D.new()
+## 描いているマップの立体と、その番号
+var _map: Node3D = Node3D.new()
+var _shown_map: int = 0
 var _camera: Camera3D = Camera3D.new()
 var _gun: Node3D = Node3D.new()
 var _flash: MeshInstance3D
@@ -52,7 +56,8 @@ func _spread_fov(spread: float) -> float:
 
 func _ready() -> void:
 	_build_light()
-	_build_map()
+	add_child(_map)
+	show_map()
 	_camera.keep_aspect = Camera3D.KEEP_WIDTH # 画面の縦横比が変わっても、横の角度を保つ
 	_camera.fov = fov
 	_camera.near = 0.05
@@ -67,30 +72,41 @@ func _ready() -> void:
 
 
 func _build_light() -> void:
-	var environment: Environment = Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Shapes.color(SKY)
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Shapes.color(0xc4c9d4)
-	environment.ambient_light_energy = 0.6
-	environment.fog_enabled = true
-	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = Shapes.color(SKY)
-	environment.fog_density = 1.0
-	environment.fog_sky_affect = 0.0
-	environment.fog_depth_begin = 50.0 # マップの端から端まで(対角で約88m)でも、相手の姿が残る濃さ
-	environment.fog_depth_end = 113.0
+	_environment.background_mode = Environment.BG_COLOR
+	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_environment.fog_enabled = true
+	_environment.fog_mode = Environment.FOG_MODE_DEPTH
+	_environment.fog_density = 1.0
+	_environment.fog_sky_affect = 0.0
 	var world: WorldEnvironment = WorldEnvironment.new()
-	world.environment = environment
+	world.environment = _environment
 	add_child(world)
-	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	sun.light_energy = 0.5
-	sun.look_at_from_position(Vector3(10.0, 25.0, 6.0), Vector3.ZERO)
-	add_child(sun)
+	add_child(_sun)
+
+
+## いまのマップ(Arena)を描き直す。マップが変わったら呼ぶ。前のマップでの弾の線とサーチの影は消す。
+func show_map() -> void:
+	clear()
+	if _shown_map == Arena.number:
+		return
+	_shown_map = Arena.number
+	var look: MapLook = MapLook.of(Arena.number)
+	_environment.background_color = Shapes.color(look.sky)
+	_environment.ambient_light_color = Shapes.color(look.ambient)
+	_environment.ambient_light_energy = look.ambient_energy
+	_environment.fog_light_color = Shapes.color(look.sky)
+	_environment.fog_depth_begin = look.fog_begin
+	_environment.fog_depth_end = look.fog_end
+	_sun.light_color = Shapes.color(look.sun)
+	_sun.light_energy = look.sun_energy
+	_sun.look_at_from_position(look.sun_at, Vector3.ZERO)
+	for node: Node in _map.get_children():
+		node.queue_free()
+	_build_map(look)
 
 
 ## 箱は色ごとに1つにまとめ、描く回数を減らす。
-func _build_map() -> void:
+func _build_map(look: MapLook) -> void:
 	var tools: Dictionary[int, SurfaceTool] = {}
 	var edges: PackedVector3Array = PackedVector3Array()
 	for b: MapBox in Arena.boxes:
@@ -107,19 +123,19 @@ func _build_map() -> void:
 		var node: MeshInstance3D = MeshInstance3D.new()
 		node.mesh = tools[color].commit()
 		node.material_override = Shapes.lit(color)
-		add_child(node)
-	add_child(Shapes.lines(edges, Shapes.flat(0x1d2433)))
+		_map.add_child(node)
+	_map.add_child(Shapes.lines(edges, Shapes.flat(look.edge)))
 	var floor_mesh: PlaneMesh = PlaneMesh.new()
 	floor_mesh.size = Vector2.ONE * Arena.HALF * 2.0
 	var floor_node: MeshInstance3D = MeshInstance3D.new()
 	floor_node.mesh = floor_mesh
-	floor_node.material_override = Shapes.lit(0x7d8790)
-	add_child(floor_node)
+	floor_node.material_override = Shapes.lit(look.ground)
+	_map.add_child(floor_node)
 	var grid: PackedVector3Array = PackedVector3Array()
 	for i: int in range(-int(Arena.HALF), int(Arena.HALF) + 1, 2):
 		grid.append_array(PackedVector3Array([Vector3(i, 0.005, -Arena.HALF), Vector3(i, 0.005, Arena.HALF),
 			Vector3(-Arena.HALF, 0.005, i), Vector3(Arena.HALF, 0.005, i)]))
-	add_child(Shapes.lines(grid, Shapes.flat(0x6a737f)))
+	_map.add_child(Shapes.lines(grid, Shapes.flat(look.grid)))
 
 
 func _build_gun() -> void:

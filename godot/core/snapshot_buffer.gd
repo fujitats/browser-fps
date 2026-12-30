@@ -23,6 +23,11 @@ func push(snapshot: Snapshot, now: float) -> void:
 		_list.pop_front()
 
 
+## 溜めた状態を捨てる。時計のずれは覚えておく。マップが変わったとき、前のマップの位置を新しいマップに映さないために呼ぶ。
+func forget() -> void:
+	_list.clear()
+
+
 func latest() -> Snapshot:
 	return null if _list.is_empty() else _list[-1]
 

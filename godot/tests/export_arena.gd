@@ -13,7 +13,7 @@ func _init() -> void:
 
 ## 記録の形。座標の並びは JS 版の地形に合わせる(巡回地点は x, z, 高さ)。
 static func record() -> Dictionary:
-	var spawns: Array = Arena.SPAWNS.map(func(s: Vector2i) -> Array: return [s.x, s.y])
+	var spawns: Array = Arena.spawns.map(func(s: Vector2i) -> Array: return [s.x, s.y])
 	var waypoints: Array = []
 	for i: int in range(0, Arena.waypoints.size(), 3):
 		waypoints.append([Arena.waypoints[i], Arena.waypoints[i + 2], Arena.waypoints[i + 1]])

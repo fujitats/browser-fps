@@ -22,14 +22,14 @@ func test_マップの端の外へは出られない() -> void:
 
 ## 満員でも同じ場所に重ならず、どこからでもほかの場所へ歩いて行ける。
 func test_リスポーンの場所は_マップの中で_立てて_互いに行き来できる() -> void:
-	assert_gte(Arena.SPAWNS.size(), Rules.MAX_HUMANS + Rules.ROOM_BOTS, "満員の人数ぶん")
-	var first: Vector2i = Arena.SPAWNS[0]
+	assert_gte(Arena.spawns.size(), Rules.MAX_HUMANS + Rules.ROOM_BOTS, "満員の人数ぶん")
+	var first: Vector2i = Arena.spawns[0]
 	var outside: int = 0
-	for s: Vector2i in Arena.SPAWNS:
+	for s: Vector2i in Arena.spawns:
 		assert_lt(maxf(absf(s.x), absf(s.y)), Arena.HALF - Rules.RADIUS, "%s はマップの中" % s)
 		assert_true(BodyPhysics.fits(s.x, 0.0, s.y, 0.0), "%s で立てる" % s)
-		assert_has(Arena.SPAWNS, -s, "向かい側にもある")
-		for other: Vector2i in Arena.SPAWNS:
+		assert_has(Arena.spawns, -s, "向かい側にもある")
+		for other: Vector2i in Arena.spawns:
 			assert_true(other == s or Vector2(s).distance_to(Vector2(other)) >= 8.0, "%s と %s は離れている" % [s, other])
 		outside += int(maxf(absf(s.x), absf(s.y)) > JS_HALF)
 		for way: Array in [[first, s], [s, first]]:
@@ -39,7 +39,7 @@ func test_リスポーンの場所は_マップの中で_立てて_互いに行�
 
 func test_ボットが巡回する地点は_すべてたどり着ける() -> void:
 	for i: int in range(0, Arena.waypoints.size(), 3):
-		_reaches(Vector3(Arena.SPAWNS[0].x, 0.0, Arena.SPAWNS[0].y), Vector3(Arena.waypoints[i], Arena.waypoints[i + 1], Arena.waypoints[i + 2]))
+		_reaches(Vector3(Arena.spawns[0].x, 0.0, Arena.spawns[0].y), Vector3(Arena.waypoints[i], Arena.waypoints[i + 1], Arena.waypoints[i + 2]))
 
 
 func _reaches(from: Vector3, to: Vector3) -> void:
