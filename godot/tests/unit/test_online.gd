@@ -415,9 +415,9 @@ func test_本人も分身もボットも_どの画面でも同じ色() -> void:
 	var seats: Array[Seat] = [host, _guest("一人目"), _guest("二人目")]
 	_run(seats, 10)
 	var world: GameWorld = host.session._world
-	for seat: Seat in seats: # 全員が1回ずつ倒されて復活し、本人と分身が同時にいる
-		var fallen: Fighter = world.players[seat.session.my_id]
-		world._damage(world.players.values().filter(func(p: Fighter) -> bool: return p.bot)[0], fallen, false, Rules.MAX_HP)
+	for fallen: Fighter in world.players.values(): # 人もボットも1回ずつ倒されて復活し、全員の本人と分身が同時にいる
+		var by: Fighter = world.players[1 if fallen.id != 1 else 2]
+		world._damage(by, fallen, false, Rules.MAX_HP)
 		_run(seats, 1)
 		world.respawn(fallen.id, fallen.life)
 	_run(seats, 5)
@@ -425,8 +425,8 @@ func test_本人も分身もボットも_どの画面でも同じ色() -> void:
 		var arena: ArenaView = add_child_autofree(ArenaView.new())
 		var players: Array[Snapshot.PlayerView] = seat.play.buffer.latest().players
 		arena.show_players(players, seat.session.my_id)
-		assert_eq(players.filter(func(p: Snapshot.PlayerView) -> bool: return p.owner != 0 and p.alive).size(), 3)
-		assert_gte(arena._avatars.size(), 7, "自分のほかの全員")
+		assert_eq(players.filter(func(p: Snapshot.PlayerView) -> bool: return p.owner != 0 and p.alive).size(), 5, "人3人とボット2体の分身")
+		assert_eq(arena._avatars.size(), 9, "自分のほかの全員")
 		var looks: Dictionary[Array, bool] = {}
 		for avatar: Avatar in arena._avatars.values():
 			looks[avatar._materials.map(func(m: StandardMaterial3D) -> Color: return Color(m.albedo_color, 1.0))] = true
