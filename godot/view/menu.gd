@@ -15,6 +15,7 @@ signal volume_changed(kind: Settings.Volume, value: int)
 signal volume_chosen
 signal fov_changed(value: float)
 signal max_fps_changed(value: int)
+signal bot_level_changed(value: BotStrength.Level)
 
 const TITLE_HELP: String = """WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / E: サーチ / Space: ジャンプ / Esc: メニュー
 E: 遠くや壁の向こうも含む相手全員の、押した瞬間の位置を3秒表示(使うと12秒待つ)
@@ -23,10 +24,10 @@ JS 版の人が作った部屋では、E で見えるのは25m以内の相手だ
 空中で Space: ブリンク(WASD で向きを選び、上を向くと高く上がる)
 Shift + 前進: ダッシュ / C か Ctrl: しゃがみ / ダッシュ中に C か Ctrl: スライディング
 Ctrl + W はブラウザのタブを閉じる操作と重なります。前に進みながらしゃがむときは C を使ってください。
-階段から屋上に上がれます。低い通路は、しゃがむかスライディングで通れます。
+パソコン用のゲームです。階段から屋上に上がれます。低い通路は、しゃがむかスライディングで通れます。
 撃ち続けると弾が散り、照準の輪や十字が広がります。止めると戻り、しゃがむと散りにくくなります。
-倒されたら Space ですぐリスポーン。直後の5秒間は無敵です(クリックで終わる)。
-パソコンのキーボードとマウスで遊びます。"""
+倒されたら Space ですぐリスポーン。直後の5秒間は無敵です(クリックで終わる)。"""
+const BOT_LEVELS: Dictionary[BotStrength.Level, String] = {BotStrength.Level.WEAK: "弱", BotStrength.Level.NORMAL: "中", BotStrength.Level.STRONG: "強"}
 const COPY: String = "招待URLをコピー"
 ## 板の高さの上限。窓の高さに対する割合
 const PANEL_HEIGHT: float = 0.97
@@ -62,6 +63,9 @@ var _sliders: Array[VolumeSlider] = []
 var _fov_bars: Array[HSlider] = []
 var _fov_numbers: Array[Label] = []
 var _fps_buttons: Dictionary[Button, int] = {}
+var _level_buttons: Dictionary[Button, BotStrength.Level] = {}
+## 参加者の一時停止にだけ出す、ボットの強さの断り
+var _bot_rule: Label
 
 var player_name: String:
 	get:
@@ -98,7 +102,9 @@ func _init() -> void:
 	var note: Label = Label.new()
 	note.text = "対戦は止まりません。"
 	_fill_invite()
-	_pause = _panel("一時停止", [note, _button("ゲームに戻る", resume_pressed), _invite, _options(), _display(), _volumes(), _help(PAUSE_HELP), _button("退出してタイトルへ", leave_pressed)])
+	_bot_rule = _help("この部屋のボットは、部屋を作った人が選んだ強さになります。")
+	_bot_rule.visible = false
+	_pause = _panel("一時停止", [note, _button("ゲームに戻る", resume_pressed), _invite, _options(), _bot_rule, _display(), _volumes(), _help(PAUSE_HELP), _button("退出してタイトルへ", leave_pressed)])
 	show_title()
 
 
@@ -201,6 +207,15 @@ func show_max_fps(value: int) -> void:
 		button.set_pressed_no_signal(_fps_buttons[button] == value)
 
 
+func show_bot_level(level: BotStrength.Level) -> void:
+	for button: Button in _level_buttons:
+		button.set_pressed_no_signal(_level_buttons[button] == level)
+
+
+func show_bot_rule(shown: bool) -> void:
+	_bot_rule.visible = shown
+
+
 func _button(text: String, pressed: Signal) -> Button:
 	var button: Button = Button.new()
 	button.text = text
@@ -229,15 +244,35 @@ func _display() -> VBoxContainer:
 	for fps: int in Settings.FPS_CHOICES:
 		choices.append(_fps_button(fps))
 	var column: VBoxContainer = VBoxContainer.new()
+	column.add_child(_bot_level())
 	column.add_child(_row([_caption("視野角"), bar, number]))
 	column.add_child(_row(choices))
 	return column
 
 
-## どれが選ばれているかは show_max_fps が決める。選ばれているものを押しても、選ばれたままにする。
 func _fps_button(fps: int) -> Button:
+	var button: Button = _choice("自動" if fps == Settings.AUTO_FPS else str(fps), func() -> void:
+		show_max_fps(fps)
+		max_fps_changed.emit(fps))
+	_fps_buttons[button] = fps
+	return button
+
+
+func _bot_level() -> HBoxContainer:
+	var choices: Array[Control] = [_caption("ボットの強さ")]
+	for level: BotStrength.Level in BOT_LEVELS:
+		var button: Button = _choice(BOT_LEVELS[level], func() -> void:
+			show_bot_level(level)
+			bot_level_changed.emit(level))
+		_level_buttons[button] = level
+		choices.append(button)
+	return _row(choices)
+
+
+## 並べて1つだけ選ぶボタン。どれが選ばれているかは show_… が決める。選ばれているものを押しても、選ばれたままにする。
+func _choice(text: String, chosen_by_user: Callable) -> Button:
 	var button: Button = Button.new()
-	button.text = "自動" if fps == Settings.AUTO_FPS else str(fps)
+	button.text = text
 	button.toggle_mode = true
 	button.focus_mode = Control.FOCUS_NONE # 試合中の Space で押されないようにする
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -248,10 +283,7 @@ func _fps_button(fps: int) -> Button:
 		button.add_theme_stylebox_override(state, chosen)
 	for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
 		button.add_theme_color_override(state, Shapes.color(0x1a2130))
-	button.pressed.connect(func() -> void:
-		show_max_fps(fps)
-		max_fps_changed.emit(fps))
-	_fps_buttons[button] = fps
+	button.pressed.connect(chosen_by_user)
 	return button
 
 
@@ -342,7 +374,7 @@ func _panel(title: String, items: Array[Control]) -> Control:
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", 8) # 1280×720 の窓で、タイトルがスクロールなしで収まる間隔
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var scroll: ScrollContainer = ScrollContainer.new() # 低い窓でも、全部の項目に届くようにする
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

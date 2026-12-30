@@ -38,6 +38,7 @@ func test_画面に出す位置の補間() -> void:
 func test_復活後の無敵() -> void:
 	for steps: Array in golden("guard"):
 		var world: GameWorld = GameWorld.new(SeededRandom.new(21))
+		world.bots_use_skills = false # 途中で出る分身も、JS 版のボットと同じ動きにする
 		var a: Fighter = world.add("a")
 		var b: Fighter = world.add("b")
 		for i: int in steps.size():
@@ -192,6 +193,7 @@ func test_試合まるごと() -> void:
 
 func _replay(scene: Dictionary) -> bool:
 	var world: GameWorld = GameWorld.new(SeededRandom.new(int(scene.seed)))
+	world.bots_use_skills = false # スキルや特別な動きを使うのは Godot 版だけなので、突き合わせでは止める
 	var me: Fighter = world.add("自分")
 	for i: int in int(scene.bots):
 		world.add("ボット%d" % (i + 1), true)

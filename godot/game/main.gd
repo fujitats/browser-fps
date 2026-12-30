@@ -50,10 +50,12 @@ func _ready() -> void:
 	menu.volume_chosen.connect(sounds.play_name.bind(SoundCue.Name.SHOT)) # 決めた音量を聞かせる
 	menu.fov_changed.connect(_on_fov_changed)
 	menu.max_fps_changed.connect(_on_max_fps_changed)
+	menu.bot_level_changed.connect(_on_bot_level_changed)
 	_show_reticle()
 	_show_volume()
 	_show_fov()
 	_show_max_fps()
+	_show_bot_level()
 	menu.code = Network.normalize_code(Browser.invited_code())
 	if not menu.code.is_empty():
 		menu.show_status("招待されています。名前を入れて「部屋に入る」を押してください。")
@@ -91,6 +93,7 @@ func _open(message: String, make_session: Callable) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_joining = make_session.call()
+	_joining.set_bot_level(_settings.bot_level)
 	_joining.entered.connect(_on_entered)
 	_joining.failed.connect(_on_failed)
 	_joining.open()
@@ -117,6 +120,7 @@ func _on_entered() -> void:
 	hud.reset()
 	hud.show_room(session.code)
 	menu.show_invite(session.code, Browser.invite_url(session.code))
+	menu.show_bot_rule(not session.is_host)
 	hud.visible = true
 	Browser.set_playing(true)
 	if session.is_host and not session.code.is_empty():
@@ -341,6 +345,19 @@ func _on_max_fps_changed(value: int) -> void:
 func _show_max_fps() -> void:
 	Engine.max_fps = _settings.max_fps
 	menu.show_max_fps(_settings.max_fps)
+
+
+func _on_bot_level_changed(value: BotStrength.Level) -> void:
+	_settings.bot_level = value
+	_settings.save()
+	_show_bot_level()
+	for session: Session in [_joining, play.session if play != null else null]:
+		if session != null: # 試合中のボットにも、すぐに効かせる
+			session.set_bot_level(value)
+
+
+func _show_bot_level() -> void:
+	menu.show_bot_level(_settings.bot_level)
 
 
 func _toggle_fullscreen() -> void:

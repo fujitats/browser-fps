@@ -20,7 +20,7 @@ var guard_until: float = 0.0
 var scan_ready_at: float = 0.0
 var weapon: Weapon
 var brain: BotBrain = null
-## ボットの強さ。人では使わない
+## このボットだけの強さ。null なら、試合の設定(GameWorld.bot_level)に従う
 var strength: BotStrength = null
 ## 分身なら、持ち主の番号。0 なら分身ではない
 var owner: int = 0

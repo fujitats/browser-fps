@@ -1,6 +1,8 @@
 class_name BotBrain
 extends RefCounted
-## ボットの考え方。世界の中の自分の体を動かし、撃てるときは世界に射撃を頼む。JS 版 js/core/bots.js と同じ判断をする。
+## ボットの考え方。世界の中の自分の体を動かし、撃てるときは世界に射撃を頼む。JS 版 js/core/bots.js と同じ判断をし、
+## その上に、Godot 版だけのスキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を足す。
+## 強さで変わる数値は BotStrength が、動き方の決まりは BotMoves が持つ。
 
 ## 動く相手への道を引き直す間隔
 const REPLAN_SECONDS: float = 0.5
@@ -8,9 +10,24 @@ const REPLAN_SECONDS: float = 0.5
 const KEEP_SECONDS: float = 0.4
 const SIGHT_RANGE: float = 35.0
 
+## まとめ撃ちを使う、残りの弾の下限と、相手までの遠さの上限(m)
+const FULL_SHOT_AMMO: int = 8
+const FULL_SHOT_RANGE: float = 25.0
+## まとめ撃ちの前に、頭を狙って構える秒
+const FULL_SHOT_AIM: float = 0.35
+## これより近ければ、間合いを詰めない
+const CLOSE_RANGE: float = 7.0
+## これより遠ければ、走って近づく
+const FAR_RANGE: float = 14.0
+## 体力がこれ以下か、リロード中なら、逃げる向きに動く
+const HURT_HP: int = 50
+## 走る・滑る・ブリンクする先に、これだけ空きが要る(m)
+const CLEAR_RUN: float = 5.0
+## 撃ち合いで滑るときに、相手への向きからそらす角度(ラジアン)
+const SLIDE_ASIDE: float = 0.6
+
 ## 動かしている体。think の間だけ持つ(互いに持ち合うと、試合を終えてもメモリに残る)
 var _bot: Fighter = null
-var _strength: BotStrength
 
 var _seen: float = 0.0
 ## 途切れずに見えている時間
@@ -35,6 +52,11 @@ var _stuck: float = 0.0
 var _dead_end: Nav.PathPoint = null
 ## その行き止まりに着いて、横に動きながら撃っている間
 var _cornered: bool = false
+var _moves: BotMoves = BotMoves.new()
+## まとめ撃ちの構えの残り秒。0 なら構えていない
+var _aim_left: float = 0.0
+## 滑ったりブリンクしたりして、道から離れたかもしれない
+var _strayed: bool = false
 
 # この更新での動き
 var _vx: float = 0.0
@@ -47,8 +69,7 @@ var _found_dist: float = 0.0
 var _found_aim_y: float = 0.0
 
 
-func _init(strength: BotStrength) -> void:
-	_strength = strength
+func _init() -> void:
 	Nav.prepare()
 
 
@@ -60,14 +81,24 @@ func think(world: GameWorld, bot: Fighter, dt: float) -> void:
 	_plan_age += dt
 	_hold_left -= dt
 	_approach_left -= dt
+	# 低い通路に出た分身は、抜けたところで立つ。滑っている間の姿勢は BotMoves に任せる
+	if _bot.crouch > 0.0 and not _moves.busy and BodyPhysics.fits(_bot.x, _bot.y, _bot.z, 0.0):
+		_bot.crouch = 0.0
 	_look(world)
+	if _strayed and not _moves.busy and _bot.on_ground:
+		_strayed = false
+		_rejoin()
 	if _found != null:
 		_fight(world, dt)
 	elif _target_id != 0 and _hidden < KEEP_SECONDS:
+		_aim_left = 0.0
 		_wait_for_target(world.random, dt)
 	else:
-		_search(world.random, dt)
-	_blocked = BodyPhysics.step_body(_bot, _vx, _vz, _jump, dt) != BodyPhysics.HIT_NONE
+		_aim_left = 0.0
+		_search(world, dt)
+	if _jump or (not _path.is_empty() and _path[0].jump): # 木箱などへは、走らずに跳び乗る
+		_moves.stop_dash()
+	_blocked = _moves.step(_bot, _vx, _vz, _jump, dt)
 	_bot = null
 	_found = null
 
@@ -103,6 +134,7 @@ func _fight(world: GameWorld, dt: float) -> void:
 	if _target_id != p.id:
 		_target_id = p.id
 		_seen = 0.0
+		_aim_left = 0.0
 	_seen += dt
 	_sight += dt
 	_hidden = 0.0
@@ -133,16 +165,100 @@ func _fight(world: GameWorld, dt: float) -> void:
 			_strafe = -_strafe
 		_sidestep(forward)
 		# ときどき跳んで狙いを外す。近づく途中で木箱などに止められたら跳び越える
-		_jump = _hop or (forward > 0.0 and _blocked)
+		_jump = not _moves.busy and (_hop or (forward > 0.0 and _blocked)) # 走る・滑る・ブリンクの途中では跳ばない
 		if _bot.on_ground:
 			_hop = false
 	# 見つけてから反応するまで少し待ち、狙いをぶらして、間隔を空けて撃つ
-	if _seen > _strength.reaction and random.next() < dt * _strength.fire_rate:
-		var yaw: float = _bot.yaw + (random.next() - 0.5) * _strength.aim_error * 2.0
-		var pitch: float = _bot.pitch + (random.next() - 0.5) * _strength.aim_error
+	var strength: BotStrength = world.strength_of(_bot)
+	if world.bots_use_skills:
+		_use_fight_skills(world, strength, dt)
+	if _aim_left <= 0.0 and not _moves.dashing and _seen > strength.reaction and random.next() < dt * strength.fire_rate:
+		var yaw: float = _bot.yaw + (random.next() - 0.5) * strength.aim_error * 2.0
+		var pitch: float = _bot.pitch + (random.next() - 0.5) * strength.aim_error
 		world.fire(_bot, yaw, pitch, world.time, false)
 	if _bot.weapon.ammo == 0:
 		_bot.weapon.start_reload()
+
+
+## 撃ち合いの間に使うもの。構えている間と、ほかの動きをしている間は、次を始めない。
+func _use_fight_skills(world: GameWorld, strength: BotStrength, dt: float) -> void:
+	var random: RandomSource = world.random
+	var weapon: Weapon = _bot.weapon
+	if _aim_left > 0.0:
+		_aim_left -= dt
+		if _aim_left <= 0.0 and _head_in_sight():
+			_full_shot(world, strength)
+		return
+	if _moves.busy:
+		return
+	if _seen > strength.reaction and not weapon.reloading and weapon.ammo >= FULL_SHOT_AMMO and _found_dist < FULL_SHOT_RANGE \
+			and random.next() < dt * strength.full_shot_rate and _head_in_sight():
+		_aim_left = FULL_SHOT_AIM
+		world.drop_guard(_bot.id, _bot.life) # 人が右クリックしたときと同じ
+		return
+	var weak: bool = _bot.hp <= HURT_HP or weapon.reloading
+	if _bot.on_ground and _moves.can_blink and (weak or _found_dist > CLOSE_RANGE) and random.next() < dt * strength.blink_rate:
+		if weak:
+			_blink_away()
+		else:
+			_blink(1.0, 0.0)
+	elif _bot.on_ground and _moves.can_slide and _found_dist > CLOSE_RANGE and random.next() < dt * strength.slide_rate:
+		var yaw: float = _bot.yaw + _strafe * SLIDE_ASIDE
+		if _clear(-sin(yaw), -cos(yaw)):
+			_moves.slide(-sin(yaw), -cos(yaw))
+			_strayed = true
+	elif _bot.on_ground and (_found_dist > FAR_RANGE or weapon.reloading) and random.next() < dt * strength.dash_rate:
+		# 弾を込める間は横へ、遠ければ相手のほうへ走る
+		var yaw: float = _bot.yaw + (_strafe * PI / 2.0 if weapon.reloading else 0.0)
+		if _clear(-sin(yaw), -cos(yaw)):
+			_moves.dash(0.4 + random.next() * 0.6, -sin(yaw), -cos(yaw))
+			_strayed = true
+
+
+## 残りの弾をまとめて、頭へ撃つ。ぶれと弾の数の決まりは、通常の射撃や人の一発と同じ。
+func _full_shot(world: GameWorld, strength: BotStrength) -> void:
+	var yaw: float = _bot.yaw + (world.random.next() - 0.5) * strength.aim_error * 2.0
+	var pitch: float = atan2(_head_of(_found) - _bot.eye_height(), _distance(_found.x, _found.z)) + (world.random.next() - 0.5) * strength.aim_error
+	world.fire(_bot, yaw, pitch, world.time, true)
+
+
+static func _head_of(p: Fighter) -> float:
+	return p.y + Body.neck_of(p.crouch) + 0.2
+
+
+func _head_in_sight() -> bool:
+	return _sees_through(_found.x - _bot.x, _head_of(_found) - _bot.eye_height(), _found.z - _bot.z, _bot.eye_height())
+
+
+## 自分のいる所の高さ y から (dx, dy, dz) だけ先まで、遮るものがないか。
+func _sees_through(dx: float, dy: float, dz: float, y: float) -> bool:
+	var dist: float = sqrt(dx * dx + dy * dy + dz * dz)
+	return dist > 0.0 and BodyPhysics.ray_map(PackedFloat64Array([_bot.x, y, _bot.z]), PackedFloat64Array([dx / dist, dy / dist, dz / dist]), dist) >= dist
+
+
+## (x, z) の向きに、走ったり滑ったりできる空きがあるか。x, z は長さ 1。
+func _clear(x: float, z: float) -> bool:
+	for height: float in [0.5, 1.5]:
+		if not _sees_through(x * CLEAR_RUN, 0.0, z * CLEAR_RUN, _bot.y + height):
+			return false
+	return true
+
+
+## 移動キー(forward, side)の向きへブリンクする。先が空いていなければ何もしない。
+func _blink(forward: float, side: float) -> bool:
+	var s: float = sin(_bot.yaw)
+	var c: float = cos(_bot.yaw)
+	if not _clear(-s * forward + c * side, -c * forward - s * side):
+		return false
+	_moves.blink(_bot.yaw, _bot.pitch, forward, side)
+	_strayed = true
+	return true
+
+
+## 横か後ろの、空いているほうへ逃げる。
+func _blink_away() -> void:
+	if not _blink(0.0, _strafe) and not _blink(0.0, -_strafe):
+		_blink(-1.0, 0.0)
 
 
 ## 角に隠れたら、横に動く向きを返して、見える所へ戻る。階段などを上る途中なら、そのまま進む。
@@ -159,18 +275,86 @@ func _wait_for_target(random: RandomSource, dt: float) -> void:
 		_sidestep(0.0)
 
 
-func _search(random: RandomSource, dt: float) -> void:
+func _search(world: GameWorld, dt: float) -> void:
+	var random: RandomSource = world.random
+	_skip_passed()
 	if _target_id != 0: # 見失ったら、最後に見た所まで追う
 		_target_id = 0
 		_plan(_last_x, _last_y, _last_z)
 	if _follow(dt):
 		_turn_to(atan2(-_vx, -_vz), dt)
 		_bot.pitch = 0.0
+		if world.bots_use_skills:
+			_use_travel_skills(world, world.strength_of(_bot), dt)
 	else: # 着いても見つからなければ、巡回に戻る
 		var i: int = floori(random.next() * (Arena.waypoints.size() / 3.0)) * 3
 		_plan(Arena.waypoints[i], Arena.waypoints[i + 1], Arena.waypoints[i + 2])
 	if _bot.weapon.ammo < 4:
 		_bot.weapon.start_reload()
+
+
+## 相手を探して移動する間に使うもの。
+func _use_travel_skills(world: GameWorld, strength: BotStrength, dt: float) -> void:
+	var random: RandomSource = world.random
+	if world.time >= _bot.scan_ready_at and random.next() < dt * strength.scan_rate:
+		_scan(world)
+		return
+	if _moves.sliding:
+		if _moves.along_slide(_vx, _vz) < 0.9: # 道が曲がったら、立って道に戻る
+			_moves.stand()
+		return
+	if _moves.busy:
+		if _moves.dashing and _moves.can_slide and _bot.on_ground and random.next() < dt * strength.slide_rate:
+			_slide_along_path()
+	elif _path.size() >= 4 and _bot.on_ground and random.next() < dt * strength.dash_rate:
+		_moves.dash(1.5 + random.next() * 1.5)
+
+
+## サーチを使い、見つけた中でいちばん近い相手のいた所へ向かう。
+func _scan(world: GameWorld) -> void:
+	var best: GameEvent.Mark = null
+	var best_far: float = INF
+	for m: GameEvent.Mark in world.scan_from(_bot.id, Pose.of(_bot, _bot.yaw, _bot.pitch, _bot.life)).marks:
+		var far: float = _distance(m.x, m.z) + absf(m.y - _bot.y) * 3.0 # 高さの違いは、回り道になるので重く見る
+		if far < best_far:
+			best = m
+			best_far = far
+	if best != null:
+		_plan(best.x, best.y, best.z)
+
+
+## 道の先がまっすぐ空いていれば滑る。
+func _slide_along_path() -> void:
+	var length: float = sqrt(_vx * _vx + _vz * _vz)
+	if length == 0.0:
+		return
+	var x: float = _vx / length
+	var z: float = _vz / length
+	var ahead: float = 0.0
+	for p: Nav.PathPoint in _path:
+		var dx: float = p.x - _bot.x
+		var dz: float = p.z - _bot.z
+		if p.jump or absf(p.y - _bot.y) > 0.05 or absf(dx * z - dz * x) > 0.4:
+			break
+		ahead = dx * x + dz * z
+	if ahead >= CLEAR_RUN:
+		_moves.slide(x, z)
+		_strayed = true
+
+
+## 滑っている間に通り過ぎた地点は、着いたことにする。
+func _skip_passed() -> void:
+	while _moves.sliding and _path.size() > 1 and _moves.along_slide(_path[0].x - _bot.x, _path[0].z - _bot.z) <= 0.0:
+		_path.pop_front()
+		_stuck = 0.0
+
+
+## 道から離れたので、同じ行き先への道を引き直す。
+func _rejoin() -> void:
+	if not _path.is_empty():
+		var goal: Nav.PathPoint = _path[-1]
+		_path.clear()
+		_plan(goal.x, goal.y, goal.z)
 
 
 func _distance(x: float, z: float) -> float:

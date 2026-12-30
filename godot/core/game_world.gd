@@ -5,6 +5,8 @@ extends RefCounted
 const COLORS: Array[int] = [0xe2574c, 0x4c8fe2, 0x58c46b, 0xe2b44c, 0xb06ce0, 0x4cd0d0, 0xe27ab0, 0x9aa7bd]
 const HISTORY_SECONDS: float = 1.0
 const MAX_REWIND: float = 0.4
+## リロードの終わりがこの秒数以内なら、終わったことにして撃てる。人の射撃の知らせが、通信の揺らぎで早く届いた分
+const RELOAD_GRACE: float = 0.25
 
 
 class PastFrame extends RefCounted:
@@ -15,6 +17,11 @@ class PastFrame extends RefCounted:
 var random: RandomSource
 var players: Dictionary[int, Fighter] = {}
 var time: float = 0.0
+## 通常のボットの強さ。試合の途中で変えると、すぐに効く
+var bot_level: BotStrength.Level = BotStrength.DEFAULT
+## ボットがスキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を使うか。
+## false なら JS 版のボットと同じ動きになる。使うのは JS 版との突き合わせだけ
+var bots_use_skills: bool = true
 var _events: Array[GameEvent] = []
 var _history: Array[PastFrame] = []
 var _next_id: int = 1
@@ -26,9 +33,9 @@ func _init(p_random: RandomSource = null) -> void:
 	random = p_random if p_random != null else RandomSource.new()
 
 
-## strength はボットの強さ。渡さなければ「中」。
+## strength は、試合の設定によらず強さを決めたいボットにだけ渡す。
 func add(name: String, bot: bool = false, strength: BotStrength = null) -> Fighter:
-	var player: Fighter = _make(name, bot, strength if strength != null else BotStrength.medium())
+	var player: Fighter = _make(name, bot, strength)
 	player.color = _free_color(player.id)
 	players[player.id] = player
 	_spawn(player)
@@ -44,6 +51,10 @@ func _make(name: String, bot: bool, strength: BotStrength) -> Fighter:
 	player.strength = strength
 	player.weapon = Weapon.new(1 if bot else 4)
 	return player
+
+
+func strength_of(player: Fighter) -> BotStrength:
+	return player.strength if player.strength != null else BotStrength.of(bot_level)
 
 
 ## 分身も一緒にいなくなる。
@@ -86,7 +97,7 @@ func _add_clone(owner: Fighter, at: Pose) -> void:
 	clone.crouch = 0.0 if BodyPhysics.fits(at.x, at.y, at.z, 0.0) else 1.0 # 低い通路では、立つと天井にめり込む
 	clone.hp = Clone.HP
 	clone.life = 1
-	clone.brain = BotBrain.new(clone.strength)
+	clone.brain = BotBrain.new()
 	players[clone.id] = clone
 
 
@@ -135,7 +146,7 @@ func _spawn(player: Fighter) -> void:
 	player.guard_until = time + Rules.GUARD_TIME if player.life > 0 else 0.0 # 初めての出現では無敵にしない
 	player.life += 1
 	if player.bot: # 倒される前にたどっていた道は捨てる
-		player.brain = BotBrain.new(player.strength)
+		player.brain = BotBrain.new()
 	player.weapon.refill()
 	_reset_scan(player)
 
@@ -210,17 +221,18 @@ func shoot_from(id: int, pose: Pose, view_time: float, scoped: bool) -> bool:
 
 
 ## サーチ。生きている相手なら、どれだけ離れていても全員を見せる(JS 版は 25m まで)。結果は使った人だけに届く知らせにする。位置は押した瞬間のもので、その後の動きは渡さない。
-func scan_from(id: int, pose: Pose) -> void:
+## 本人に届くものと同じ結果を返す。倒れていて使えなければ null。
+func scan_from(id: int, pose: Pose) -> GameEvent:
 	var user: Fighter = _current(id, pose.life)
 	if user == null:
-		return
+		return null
 	move(id, pose)
 	var result: GameEvent = GameEvent.new(GameEvent.Kind.SCAN)
 	result.only = user.id
 	_events.append(result)
 	result.wait = user.scan_ready_at - time
 	if result.wait > 0.0: # まだ使えない。残りの待ち時間だけを返す
-		return
+		return result
 	user.scan_ready_at = time + Rules.SCAN_INTERVAL
 	result.wait = Rules.SCAN_INTERVAL
 	result.accepted = true
@@ -239,6 +251,7 @@ func scan_from(id: int, pose: Pose) -> void:
 			var seen: GameEvent = GameEvent.new(GameEvent.Kind.SCANNED)
 			seen.only = p.id
 			_events.append(seen)
+	return result
 
 
 ## その時刻の位置と姿勢。記録がないときと、復活をまたぐときは今のもの。
@@ -272,7 +285,9 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	if not shooter.alive:
 		return false
 	shooter.guard_until = 0.0 # 無敵のまま撃てないよう、クリックの知らせがなくてもここで終える。ボットもここを通る
-	var bullets: int = shooter.weapon.try_fire(0.25, scoped)
+	# ボットの射撃は通信を通らないので、人の手元と同じく猶予なし。JS 版との突き合わせのときだけ、JS 版と同じ猶予を残す
+	var grace: float = 0.0 if shooter.bot and bots_use_skills else RELOAD_GRACE
+	var bullets: int = shooter.weapon.try_fire(grace, scoped)
 	if bullets == 0:
 		return false
 	var origin: PackedFloat64Array = PackedFloat64Array([shooter.x, shooter.eye_height(), shooter.z])
@@ -344,8 +359,6 @@ func update(dt: float) -> void:
 			if p.owner == 0 and time >= p.respawn_at: # 分身は復活しない
 				_spawn(p)
 		elif p.bot:
-			if p.crouch > 0.0 and BodyPhysics.fits(p.x, p.y, p.z, 0.0): # 低い通路に出た分身は、抜けたところで立つ
-				p.crouch = 0.0
 			p.brain.think(self, p, dt)
 	_settle_clones()
 	var frame: PastFrame = PastFrame.new()
