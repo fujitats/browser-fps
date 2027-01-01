@@ -10,6 +10,9 @@ const OUTER: float = 11.0
 ## 回廊の階段の長さの半分。前後は平らな床になる
 const RUN: float = 3.0
 const LEVEL3: float = FLOOR * 3.0
+## いちばん上の階の箱と、塔の角の柱の高さ。柱の上には、その箱からブリンクしても乗れない
+const TOP_BOX: float = 1.0
+const SPIRE_TOP: float = LEVEL3 + TOP_BOX + OUT_OF_REACH
 ## 塔の外の壁。立っても越しに撃てず、跳んでも越えられない
 const FIN_HEIGHT: float = 2.6
 const FIN_THICK: float = 0.6
@@ -69,12 +72,12 @@ static func _build_strand() -> Array[MapBox]:
 	strand.append(box(-8.0, -6.0, 1.2, 1.6, 1.8, BLOCK, LEVEL2))
 	strand.append(box(9.9, -4.0, 1.4, 1.4, 1.0, CRATE, TOP))
 	strand.append(box(8.0, 6.0, 1.2, 1.6, 1.8, BLOCK, TOP))
-	strand.append(box(-9.6, 1.0, 1.2, 2.4, 1.0, CRATE, LEVEL3))
+	strand.append(box(-9.6, 1.0, 1.2, 2.4, TOP_BOX, CRATE, LEVEL3))
 	# 2段目どうしをつなぐ橋。3段目の橋とは位置をずらす
 	strand.append(_floor_at(-INNER, INNER, 4.0, 6.0, 2))
 	# 塔の角の柱と、吹き抜けの角の柱。床の縁と面が重なるとちらつくので、少しはみ出させる
 	for side: float in [-1.0, 1.0]:
-		strand.append(box(-10.6, side * 10.6, 1.2, 1.2, LEVEL3 + 3.0, SPIRE))
+		strand.append(box(-10.6, side * 10.6, 1.2, 1.2, SPIRE_TOP, SPIRE))
 		strand.append(box(-7.3, side * 7.3, 1.0, 1.0, LEVEL3 - DECK_THICK, SPIRE))
 	# 塔の1階。壁はなく、どこからでも入れる
 	strand.append(box(-4.0, -3.5, 2.0, 1.4, 1.0, CRATE))

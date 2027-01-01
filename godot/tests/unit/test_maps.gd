@@ -128,8 +128,8 @@ func test_割れ谷は_台地の上だけ見通しがよい() -> void:
 	assert_gt(mean.call(far[RavineMap.PLATEAU]), mean.call(far[0.0]) * 2.0)
 
 
-## 千本柱の庭では、どの柱の間も通れ、どこからブリンクしても柱の上に乗れない。
-func test_千本柱は_間を通れて_上には乗れない() -> void:
+## 千本柱の庭では、どの柱の間も通れる。上に乗れないことは、下の test_柱や壁の上には… で確かめる。
+func test_千本柱は_間を通れる() -> void:
 	Arena.use(5)
 	var pillars: Array = Arena.boxes.slice(4).filter(func(b: MapBox) -> bool: return b.y1 == PillarsMap.PILLAR_TOP and b.y0 == 0.0)
 	assert_gt(pillars.size(), 60)
@@ -138,7 +138,76 @@ func test_千本柱は_間を通れて_上には乗れない() -> void:
 			if other != b and other.y0 < Rules.HEIGHT:
 				var gap: float = maxf(maxf(other.x0 - b.x1, b.x0 - other.x1), maxf(other.z0 - b.z1, b.z0 - other.z1))
 				assert_gt(gap, Rules.RADIUS * 2.0 + 0.2, "(%.1f, %.1f) の柱の隣" % [b.x0, b.z0])
-	assert_gt(PillarsMap.PILLAR_TOP, PillarsMap.WALK + MapParts.HIGH_RAIL + 4.5)
+
+
+## 上に乗らせない柱・壁と、その高さ。これより低い箱・手すり・床は、すべて足場になるとみなす。
+const CLOSED: Dictionary[int, float] = {3: 6.0, 4: SpiralMap.SPIRE_TOP, 5: PillarsMap.PILLAR_TOP}
+
+
+## 箱や手すりの上からでも、跳んで、いろいろな時点で上へブリンクして、柱や壁の上に立てない。
+func test_柱や壁の上には_どの足場から跳んでブリンクしても立てない() -> void:
+	var rise: float = Nav.jump_height() + Rules.BLINK_SPEED * Rules.BLINK_TIME + Rules.BLINK_CARRY * Rules.BLINK_CARRY / (2.0 * Rules.GRAVITY)
+	assert_gt(MapParts.OUT_OF_REACH, rise + 0.2, "跳んでブリンクして上がれる高さより、余裕をもって高い")
+	for number: int in CLOSED:
+		var tried: Climb = _try_climbing(number, CLOSED[number])
+		gut.p("マップ%d: %d 通り試し、最も高く上がった分 %.2f m" % [number, tried.count, tried.rise])
+		assert_gt(tried.count, 30, "マップ%d で試した数" % number)
+		assert_gt(tried.rise, 4.7, "マップ%d で、跳んでブリンクできている" % number)
+		assert_eq(tried.reached, "", "マップ%d の柱や壁の上に立てる" % number)
+	# 試し方が正しいことの確かめ。割れ谷の台地の岩(2.6m)には、この跳び方で乗れる
+	assert_ne(_try_climbing(6, RavineMap.PLATEAU + 2.5).reached, "", "乗れる高さなら、乗れたと分かる")
+
+
+class Climb extends RefCounted:
+	var count: int = 0
+	var rise: float = 0.0
+	var reached: String = ""
+
+
+## 上面が closed 以上の箱それぞれへ、近くの低い足場の、いちばん近い所から跳ぶ。180度回すと同じ形なので、北側の箱だけを試す。
+func _try_climbing(number: int, closed: float) -> Climb:
+	Arena.use(number)
+	var made: Climb = Climb.new()
+	var inside: Array[MapBox] = Arena.boxes.slice(4) # はじめの4つは、上に乗れない外周の壁
+	for goal: MapBox in inside:
+		if goal.y1 < closed - 1e-3 or goal.z0 + goal.z1 > 1e-3:
+			continue
+		for foot: MapBox in inside:
+			var gap: float = maxf(maxf(foot.x0 - goal.x1, goal.x0 - foot.x1), maxf(foot.z0 - goal.z1, goal.z0 - foot.z1))
+			if foot.y1 >= closed - 1e-3 or goal.y1 - foot.y1 > 6.5 or gap > 5.0:
+				continue
+			for from: Vector2 in _starts(foot, goal):
+				for frame: int in [9, 15, 18, 21, 24, 30]:
+					_climb_once(made, Vector3(from.x, foot.y1, from.y), goal, frame, closed)
+	return made
+
+
+## foot の上で立てる所のうち、goal に近い所。
+func _starts(foot: MapBox, goal: MapBox) -> Array[Vector2]:
+	const AWAY: float = Rules.RADIUS + 0.01
+	var x: float = clampf((goal.x0 + goal.x1) / 2.0, foot.x0, foot.x1)
+	var z: float = clampf((goal.z0 + goal.z1) / 2.0, foot.z0, foot.z1)
+	var spots: Array[Vector2] = [Vector2(x, z), Vector2(goal.x0 - AWAY, z), Vector2(goal.x1 + AWAY, z), Vector2(x, goal.z0 - AWAY), Vector2(x, goal.z1 + AWAY)]
+	return spots.filter(func(at: Vector2) -> bool: return foot.under(at.x, at.y) and BodyPhysics.fits(at.x, foot.y1, at.y, 0.0))
+
+
+## goal へ走りながら跳び、frame 番目の更新で真上へブリンクし、そのまま goal の上へ進む。
+func _climb_once(made: Climb, from: Vector3, goal: MapBox, frame: int, closed: float) -> void:
+	var body: PlayerBody = PlayerBody.at(from.x, from.y, from.z)
+	var input: MoveInput = MoveInput.new()
+	input.forward = 1.0
+	input.sprint = true
+	input.pitch = PI / 2.0
+	made.count += 1
+	for i: int in 75:
+		input.jump = i == 0 or i == frame
+		input.yaw = atan2(body.x - (goal.x0 + goal.x1) / 2.0, body.z - (goal.z0 + goal.z1) / 2.0)
+		body.step(input, DT)
+		made.rise = maxf(made.rise, body.y - from.y)
+		if i > frame and body.on_ground:
+			if body.y > closed - 0.05 and made.reached == "":
+				made.reached = "%s から %d 番目の更新でブリンクして、高さ %.2f m に立った" % [from, frame, body.y]
+			return
 
 
 ## 段丘の段は、跳べばどこからでも上がれ、跳ばずには上がれない。織り路地の壁と布の上には、いちばん高い床からブリンクしても届かない。

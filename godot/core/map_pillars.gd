@@ -4,14 +4,16 @@ extends MapParts
 ## 遠くまで見えるすき間が無数にあり、1歩動くたびに見える所が変わる。1本の柱では隠れきれないので、柱から柱へ渡りながら撃ち合う。
 ## 庭を見下ろせるのは、真ん中の台と、そこへ渡る低い渡り廊下だけ。北側だけを書き、南側は180度回して作る。
 
-## 柱の高さ。庭のどこからブリンクしても上に乗れない
-const PILLAR_TOP: float = 7.5
 ## 柱の並びの間隔。1列おきに半分ずらす
 const PITCH: float = 4.2
 ## 渡り廊下の床。下を立って通れる
 const WALK: float = STEP_RISE * 7.0
 const WALK_RUN: float = STEP_DEPTH * 7.0
 const STAGE: float = 1.1
+## 真ん中の台の上の箱。庭でいちばん高い足場
+const STAGE_BOX: float = 1.0
+## 柱の高さ。庭のどこからブリンクしても上に乗れない
+const PILLAR_TOP: float = STAGE * 2.0 + STAGE_BOX + OUT_OF_REACH
 
 const DARK: int = 0x4c4c4c
 const PALE: int = 0xdedede
@@ -52,7 +54,7 @@ static func _build_walk() -> Array[MapBox]:
 		rail(-22.0, -21.8, -15.0, -4.0, WALK, HIGH_RAIL, WALKWAY),
 		rail(-20.2, -20.0, 1.0, 7.0, WALK, HIGH_RAIL, WALKWAY),
 		rail(-16.0, -10.0, -1.0, -0.8, WALK, HIGH_RAIL, WALKWAY),
-		box(-1.9, -2.4, 1.2, 1.2, 1.0, FALLEN, STAGE * 2.0),
+		box(-1.9, -2.4, 1.2, 1.2, STAGE_BOX, FALLEN, STAGE * 2.0),
 	]
 	walk.append_array(stairs(-22.0, -20.0, -15.0 - WALK_RUN, -15.0, Toward.Z_PLUS, 0.0, WALK, true))
 	walk.append_array(stairs(-22.0, -20.0, 7.0, 7.0 + WALK_RUN, Toward.Z_MINUS, 0.0, WALK, true))
