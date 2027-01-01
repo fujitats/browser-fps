@@ -27,6 +27,20 @@ const REACH_LAND_SOFT: float = 10.0
 const REACH_LAND_HARD: float = 32.0
 const REACH_APPEAR: float = 20.0
 
+## 足元で鳴る音の大きさ。自分の音は移動中ずっと鳴るので、銃声や合図を邪魔しないよう控えめにする。相手の音は、近くで方向が分かるように残す
+const STEP_OWN: float = 0.18
+const STEP_OTHER: float = 0.7
+const LAND_OWN: float = 0.22
+const LAND_OTHER: float = 0.5
+const JUMP_OWN: float = 0.2
+const JUMP_OTHER: float = 0.55
+const SLIDE_OWN: float = 0.2
+const SLIDE_OTHER: float = 0.65
+## 床の録音ごとの、耳に聞こえる大きさの違いをそろえる倍率。木は低い音が多くて小さく、金属は高く響いて大きく聞こえる
+const FLOOR_LEVEL: Dictionary[SoundClips.Kind, float] = {SoundClips.Kind.STEP_STONE: 1.0, SoundClips.Kind.STEP_WOOD: 1.55, SoundClips.Kind.STEP_METAL: 0.75}
+## 金属の足音は、録音どうしでも大きさが違うので、1つずつそろえる
+const METAL_TAKES: Array[float] = [1.4, 0.9, 1.17, 0.82, 1.02]
+
 const SINE: SoundSpec.Wave = SoundSpec.Wave.SINE
 const SAWTOOTH: SoundSpec.Wave = SoundSpec.Wave.SAWTOOTH
 const TRIANGLE: SoundSpec.Wave = SoundSpec.Wave.TRIANGLE
@@ -110,9 +124,9 @@ static func make(cue: SoundCue) -> SoundSpec:
 			_land(s, cue)
 		SoundCue.Name.JUMP:
 			_underfoot(s, cue, REACH_JUMP)
-			s.volume *= 0.7 if mine else 1.1
+			s.volume *= JUMP_OWN if mine else JUMP_OTHER
 			s.variety = 2
-			s.clip(_floor(cue), cue.take, 0.35) # 踏み切り
+			_foot(s, cue, cue.take, 0.35) # 踏み切り
 			s.clip(SoundClips.Kind.CLOTH, cue.take, 0.22, 0.03)
 		SoundCue.Name.SLIDE:
 			_slide(s, cue)
@@ -196,6 +210,11 @@ static func _floor(cue: SoundCue) -> SoundClips.Kind:
 	return SoundClips.Kind.STEP_STONE
 
 
+## 床を踏む音の層。どの床でも、同じ gain なら同じくらいの大きさに聞こえる。
+static func _foot(s: SoundSpec, cue: SoundCue, take: int, gain: float, delay: float = 0.0) -> void:
+	s.clip(_floor(cue), take, gain * FLOOR_LEVEL[_floor(cue)], delay)
+
+
 ## 足元で鳴る音に共通の決まり。上の階の音は床を通って低く響き、下の階の音は小さく、反響が増える。
 static func _underfoot(s: SoundSpec, cue: SoundCue, reach: float) -> void:
 	s.reach = reach
@@ -212,17 +231,19 @@ static func _underfoot(s: SoundSpec, cue: SoundCue, reach: float) -> void:
 ## 足音。weight は踏む強さ。左右の足で、交互に少し強さを変える。
 static func _step(s: SoundSpec, cue: SoundCue, reach: float, weight: float) -> void:
 	_underfoot(s, cue, reach)
-	s.volume *= (0.9 if cue.at.is_empty() else 1.7) * weight * (0.93 if cue.left else 1.0)
-	s.clip(_floor(cue), cue.take, 0.4)
+	s.volume *= (STEP_OWN if cue.at.is_empty() else STEP_OTHER) * weight * (0.93 if cue.left else 1.0)
+	if _floor(cue) == SoundClips.Kind.STEP_METAL:
+		s.volume *= METAL_TAKES[cue.take % METAL_TAKES.size()]
+	_foot(s, cue, cue.take, 0.4)
 
 
 ## 着地。強いほど重く、遠くまで聞こえる。
 static func _land(s: SoundSpec, cue: SoundCue) -> void:
 	_underfoot(s, cue, REACH_LAND_SOFT + (REACH_LAND_HARD - REACH_LAND_SOFT) * cue.strength)
-	s.volume *= (0.75 if cue.at.is_empty() else 1.1) * (0.4 + cue.strength * 0.9)
+	s.volume *= (LAND_OWN if cue.at.is_empty() else LAND_OTHER) * (0.4 + cue.strength * 0.9)
 	s.variety = 2
-	s.clip(_floor(cue), cue.take, 0.7)
-	s.clip(_floor(cue), cue.take + 1, 0.45, 0.045) # もう片方の足
+	_foot(s, cue, cue.take, 0.7)
+	_foot(s, cue, cue.take + 1, 0.45, 0.045) # もう片方の足
 	s.clip(SoundClips.Kind.THUD, 0, 0.5)
 	if cue.strength > 0.5: # 高い所から落ちた衝撃
 		s.tone(SINE, 85, 38, 0.3, 0.45, 0.0, 0.005)
@@ -231,8 +252,8 @@ static func _land(s: SoundSpec, cue: SoundCue) -> void:
 ## スライディング。途中から聞こえたときは、残りの時間だけを鳴らす。
 static func _slide(s: SoundSpec, cue: SoundCue) -> void:
 	_underfoot(s, cue, REACH_SLIDE)
-	s.volume *= 0.7 if cue.at.is_empty() else 1.2
+	s.volume *= SLIDE_OWN if cue.at.is_empty() else SLIDE_OTHER
 	s.variety = 1
 	s.clip(SoundClips.Kind.SLIDE, 0, 0.9, 0.0, minf(cue.elapsed, 1.0))
 	if cue.elapsed < 0.1: # 滑り出し
-		s.clip(_floor(cue), cue.take, 0.4)
+		_foot(s, cue, cue.take, 0.4)
