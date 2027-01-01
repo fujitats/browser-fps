@@ -1,9 +1,11 @@
 class_name Outline
 extends RefCounted
-## 敵の体を縁取る赤い線。体の箱の表面のうち、画面で見た輪郭のすぐ内側だけを塗る。
+## 敵の体を縁取る線。本人は赤、分身はオレンジ。体の箱の表面のうち、画面で見た輪郭のすぐ内側だけを塗る。
 ## 線は体より外へ広がらない。広げると、体が壁の角に隠れていても線だけが見え、敵の位置が分かってしまう。
 
 const COLOR: int = 0xff1414
+## 敵の分身の線。遠くの細い線でも赤と見分けられるよう、色合いだけでなく明るさも離す
+const CLONE_COLOR: int = 0xff9a00
 
 ## 線の太さは、遠くでも細くならないように画面の上で一定にする(高さ 720 の画面で PIXELS)。近くでは METERS より細くしない。
 const CODE: String = "
@@ -58,21 +60,29 @@ void fragment() {
 }
 "
 
-## どの敵にも同じ素材を使う。素材の違いから、分身か本人かが分かることはない
-static var _shared: ShaderMaterial = null
+## 本人用と分身用の素材。違うのは色だけで、描くためのプログラム(Shader)は1つを使い回す
+static var _original: ShaderMaterial = null
+static var _clone: ShaderMaterial = null
 
 
-static func material() -> ShaderMaterial:
-	if _shared == null:
-		_shared = ShaderMaterial.new()
-		_shared.shader = Shader.new()
-		_shared.shader.code = CODE
-		_shared.set_shader_parameter("color", Shapes.color(COLOR))
-	return _shared
+static func material(clone: bool = false) -> ShaderMaterial:
+	if _original == null:
+		var shader: Shader = Shader.new()
+		shader.code = CODE
+		_original = _colored(shader, COLOR)
+		_clone = _colored(shader, CLONE_COLOR)
+	return _clone if clone else _original
 
 
-## 箱の並びを1つの立体にまとめた線。描く回数を減らすため。boxes は、付ける部品から見た箱。
-static func around(boxes: Array[AABB]) -> MeshInstance3D:
+static func _colored(shader: Shader, rgb: int) -> ShaderMaterial:
+	var made: ShaderMaterial = ShaderMaterial.new()
+	made.shader = shader
+	made.set_shader_parameter("color", Shapes.color(rgb))
+	return made
+
+
+## 箱の並びを1つの立体にまとめた線。描く回数を減らすため。boxes は、付ける部品から見た箱。clone は、分身の線か。
+static func around(boxes: Array[AABB], clone: bool = false) -> MeshInstance3D:
 	var points: PackedVector3Array = PackedVector3Array()
 	var corners: PackedVector3Array = PackedVector3Array()
 	var halves: PackedVector2Array = PackedVector2Array()
@@ -99,6 +109,6 @@ static func around(boxes: Array[AABB]) -> MeshInstance3D:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var node: MeshInstance3D = MeshInstance3D.new()
 	node.mesh = mesh
-	node.material_override = material()
+	node.material_override = material(clone)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return node
