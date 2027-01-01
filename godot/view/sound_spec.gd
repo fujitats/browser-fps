@@ -38,6 +38,8 @@ var echo: float = 0.15
 var variety: int = 6
 ## 遠さや壁でこもる度合いの倍率。大きいほど高い音が残る
 var bright: float = 1.0
+## 鳴らす高さの倍率
+var pitch: float = 1.0
 
 
 ## 層の中身を1行の文字にしたもの。同じ文字なら同じ音。

@@ -27,7 +27,7 @@ var vote: int = 0
 ## 何回目の命か。復活する前の古い知らせを見分ける
 var life: int = 0
 var respawn_at: float = 0.0
-## 復活した後か、分身が出た後の無敵が終わる時刻
+## 復活した後の無敵が終わる時刻。分身は無敵にならない
 var guard_until: float = 0.0
 var scan_ready_at: float = 0.0
 var weapon: Weapon

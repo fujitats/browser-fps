@@ -78,7 +78,7 @@ class Voice extends RefCounted:
 	func _init(mixer: SoundMixer, p_spec: SoundSpec) -> void:
 		_mixer = mixer
 		spec = p_spec
-		_pitch = randf_range(0.95, 1.05) # 同じ音が続いても単調にならないよう、毎回少し変える
+		_pitch = spec.pitch * randf_range(0.95, 1.05) # 同じ音が続いても単調にならないよう、毎回少し変える
 		_volume = spec.volume * randf_range(0.88, 1.12)
 		take = mixer.take(spec)
 		_dry = _player(take.dry)
