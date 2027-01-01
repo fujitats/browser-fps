@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="576" viewBox="0 0 288 576">
+<title>黒ねこ</title>
+<defs>
+<clipPath id="head-back"><rect x="0" y="0" width="96" height="96"/></clipPath>
+<clipPath id="head-right"><rect x="96" y="0" width="96" height="96"/></clipPath>
+<clipPath id="head-front"><rect x="192" y="0" width="96" height="96"/></clipPath>
+<clipPath id="head-left"><rect x="0" y="96" width="96" height="96"/></clipPath>
+<clipPath id="head-top"><rect x="96" y="96" width="96" height="96"/></clipPath>
+<clipPath id="head-bottom"><rect x="192" y="96" width="96" height="96"/></clipPath>
+<clipPath id="torso-back"><rect x="0" y="192" width="96" height="96"/></clipPath>
+<clipPath id="torso-right"><rect x="96" y="192" width="96" height="96"/></clipPath>
+<clipPath id="torso-front"><rect x="192" y="192" width="96" height="96"/></clipPath>
+<clipPath id="torso-left"><rect x="0" y="288" width="96" height="96"/></clipPath>
+<clipPath id="torso-top"><rect x="96" y="288" width="96" height="96"/></clipPath>
+<clipPath id="torso-bottom"><rect x="192" y="288" width="96" height="96"/></clipPath>
+<clipPath id="legs-back"><rect x="0" y="384" width="96" height="96"/></clipPath>
+<clipPath id="legs-right"><rect x="96" y="384" width="96" height="96"/></clipPath>
+<clipPath id="legs-front"><rect x="192" y="384" width="96" height="96"/></clipPath>
+<clipPath id="legs-left"><rect x="0" y="480" width="96" height="96"/></clipPath>
+<clipPath id="legs-top"><rect x="96" y="480" width="96" height="96"/></clipPath>
+<clipPath id="legs-bottom"><rect x="192" y="480" width="96" height="96"/></clipPath>
+</defs>
+<!-- 頭の後ろ -->
+<g clip-path="url(#head-back)"><g transform="translate(0 0)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><path d="M6 28 L10 2 L36 16 Z" fill="#4b4859"/><g transform="translate(96 0) scale(-1 1)"><path d="M6 28 L10 2 L36 16 Z" fill="#4b4859"/></g><path d="M30 44 h36 M34 58 h28 M30 72 h36" fill="none" stroke="#4b4859" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<!-- 頭の右 -->
+<g clip-path="url(#head-right)"><g transform="translate(96 0)"><g transform="translate(96 0) scale(-1 1)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><path d="M8 30 L16 2 L40 20 Z" fill="#4b4859"/><path d="M60 40 h22 M64 54 h22 M60 68 h22" fill="none" stroke="#4b4859" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+<!-- 頭の前 -->
+<g clip-path="url(#head-front)"><g transform="translate(192 0)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><path d="M4 30 L8 2 L34 16 Z" fill="#4b4859"/><path d="M10 24 L12 9 L26 17 Z" fill="#f0a6b8"/><ellipse cx="27" cy="42" rx="15" ry="14" fill="#ffe169"/><ellipse cx="28" cy="42" rx="4.5" ry="12" fill="#17161d"/><ellipse cx="24" cy="36" rx="3" ry="3" fill="#fff"/><path d="M4 62 L22 65 M3 73 L21 71" fill="none" stroke="#b9b6c6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(96 0) scale(-1 1)"><path d="M4 30 L8 2 L34 16 Z" fill="#4b4859"/><path d="M10 24 L12 9 L26 17 Z" fill="#f0a6b8"/><ellipse cx="27" cy="42" rx="15" ry="14" fill="#ffe169"/><ellipse cx="28" cy="42" rx="4.5" ry="12" fill="#17161d"/><ellipse cx="24" cy="36" rx="3" ry="3" fill="#fff"/><path d="M4 62 L22 65 M3 73 L21 71" fill="none" stroke="#b9b6c6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><ellipse cx="48" cy="70" rx="20" ry="15" fill="#4b4859"/><path d="M42 61 L54 61 L48 68 Z" fill="#f0a6b8"/><path d="M48 68 Q47 78 36 76" fill="none" stroke="#25232e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(96 0) scale(-1 1)"><path d="M48 68 Q47 78 36 76" fill="none" stroke="#25232e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+<!-- 頭の左 -->
+<g clip-path="url(#head-left)"><g transform="translate(0 96)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><path d="M8 30 L16 2 L40 20 Z" fill="#4b4859"/><path d="M60 40 h22 M64 54 h22 M60 68 h22" fill="none" stroke="#4b4859" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<!-- 頭の上 -->
+<g clip-path="url(#head-top)"><g transform="translate(96 96)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><path d="M4 92 L10 66 L34 88 Z" fill="#4b4859"/><g transform="translate(96 0) scale(-1 1)"><path d="M4 92 L10 66 L34 88 Z" fill="#4b4859"/></g><path d="M48 20 v40 M36 24 v28 M60 24 v28" fill="none" stroke="#4b4859" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<!-- 頭の下 -->
+<g clip-path="url(#head-bottom)"><g transform="translate(192 96)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/></g></g>
+<!-- 胴の後ろ -->
+<g clip-path="url(#torso-back)"><g transform="translate(0 192)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><rect x="0" y="0" width="96" height="13" fill="#3f74c9"/><path d="M20 32 h56 M26 50 h44" fill="none" stroke="#4b4859" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M48 92 C48 70 74 78 70 60" fill="none" stroke="#25232e" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<!-- 胴の右 -->
+<g clip-path="url(#torso-right)"><g transform="translate(96 192)"><g transform="translate(96 0) scale(-1 1)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><rect x="0" y="0" width="96" height="13" fill="#3f74c9"/><path d="M50 32 h46 M58 50 h38 M50 68 h46" fill="none" stroke="#4b4859" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+<!-- 胴の前 -->
+<g clip-path="url(#torso-front)"><g transform="translate(192 192)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><ellipse cx="48" cy="62" rx="27" ry="34" fill="#f3efe6"/><rect x="0" y="0" width="96" height="13" fill="#3f74c9"/><path d="M20 50 q6 4 12 0 M18 66 q6 4 12 0" fill="none" stroke="#dcd6c8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(96 0) scale(-1 1)"><path d="M20 50 q6 4 12 0 M18 66 q6 4 12 0" fill="none" stroke="#dcd6c8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><ellipse cx="48" cy="15" rx="9" ry="9" fill="#ffe169"/><ellipse cx="48" cy="17" rx="2.5" ry="2.5" fill="#25232e"/><path d="M48 18 v5" fill="none" stroke="#25232e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<!-- 胴の左 -->
+<g clip-path="url(#torso-left)"><g transform="translate(0 288)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><rect x="0" y="0" width="96" height="13" fill="#3f74c9"/><path d="M50 32 h46 M58 50 h38 M50 68 h46" fill="none" stroke="#4b4859" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<!-- 胴の上 -->
+<g clip-path="url(#torso-top)"><g transform="translate(96 288)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/></g></g>
+<!-- 胴の下 -->
+<g clip-path="url(#torso-bottom)"><g transform="translate(192 288)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/></g></g>
+<!-- 脚の後ろ -->
+<g clip-path="url(#legs-back)"><g transform="translate(0 384)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><path d="M10 22 h76 M10 42 h76" fill="none" stroke="#4b4859" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><rect x="0" y="76" width="96" height="20" fill="#f3efe6"/></g></g>
+<!-- 脚の右 -->
+<g clip-path="url(#legs-right)"><g transform="translate(96 384)"><g transform="translate(96 0) scale(-1 1)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><path d="M44 22 h52 M50 42 h46" fill="none" stroke="#4b4859" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><rect x="0" y="76" width="96" height="20" fill="#f3efe6"/></g></g></g>
+<!-- 脚の前 -->
+<g clip-path="url(#legs-front)"><g transform="translate(192 384)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><rect x="0" y="76" width="96" height="20" fill="#f3efe6"/><path d="M32 84 v12 M64 84 v12" fill="none" stroke="#bdb6a8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<!-- 脚の左 -->
+<g clip-path="url(#legs-left)"><g transform="translate(0 480)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><path d="M44 22 h52 M50 42 h46" fill="none" stroke="#4b4859" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><rect x="0" y="76" width="96" height="20" fill="#f3efe6"/></g></g>
+<!-- 脚の上 -->
+<g clip-path="url(#legs-top)"><g transform="translate(96 480)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/></g></g>
+<!-- 脚の下 -->
+<g clip-path="url(#legs-bottom)"><g transform="translate(192 480)"><rect x="0" y="0" width="96" height="96" fill="#34323f"/><ellipse cx="48" cy="54" rx="22" ry="20" fill="#f0a6b8"/></g></g>
+</svg>

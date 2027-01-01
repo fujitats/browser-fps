@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="576" viewBox="0 0 288 576">
+<title>宇宙飛行士</title>
+<defs>
+<clipPath id="head-back"><rect x="0" y="0" width="96" height="96"/></clipPath>
+<clipPath id="head-right"><rect x="96" y="0" width="96" height="96"/></clipPath>
+<clipPath id="head-front"><rect x="192" y="0" width="96" height="96"/></clipPath>
+<clipPath id="head-left"><rect x="0" y="96" width="96" height="96"/></clipPath>
+<clipPath id="head-top"><rect x="96" y="96" width="96" height="96"/></clipPath>
+<clipPath id="head-bottom"><rect x="192" y="96" width="96" height="96"/></clipPath>
+<clipPath id="torso-back"><rect x="0" y="192" width="96" height="96"/></clipPath>
+<clipPath id="torso-right"><rect x="96" y="192" width="96" height="96"/></clipPath>
+<clipPath id="torso-front"><rect x="192" y="192" width="96" height="96"/></clipPath>
+<clipPath id="torso-left"><rect x="0" y="288" width="96" height="96"/></clipPath>
+<clipPath id="torso-top"><rect x="96" y="288" width="96" height="96"/></clipPath>
+<clipPath id="torso-bottom"><rect x="192" y="288" width="96" height="96"/></clipPath>
+<clipPath id="legs-back"><rect x="0" y="384" width="96" height="96"/></clipPath>
+<clipPath id="legs-right"><rect x="96" y="384" width="96" height="96"/></clipPath>
+<clipPath id="legs-front"><rect x="192" y="384" width="96" height="96"/></clipPath>
+<clipPath id="legs-left"><rect x="0" y="480" width="96" height="96"/></clipPath>
+<clipPath id="legs-top"><rect x="96" y="480" width="96" height="96"/></clipPath>
+<clipPath id="legs-bottom"><rect x="192" y="480" width="96" height="96"/></clipPath>
+</defs>
+<!-- 頭の後ろ -->
+<g clip-path="url(#head-back)"><g transform="translate(0 0)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><rect x="20" y="20" width="56" height="50" fill="#b6bfcc" rx="8"/><rect x="28" y="28" width="40" height="12" fill="#edf0f4" rx="3"/><path d="M30 52 h36 M30 60 h36" fill="none" stroke="#edf0f4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><rect x="0" y="84" width="96" height="6" fill="#b6bfcc"/></g></g>
+<!-- 頭の右 -->
+<g clip-path="url(#head-right)"><g transform="translate(96 0)"><g transform="translate(96 0) scale(-1 1)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><ellipse cx="48" cy="46" rx="22" ry="22" fill="#b6bfcc"/><ellipse cx="48" cy="46" rx="14" ry="14" fill="#3b6fc4"/><ellipse cx="48" cy="46" rx="6" ry="6" fill="#edf0f4"/><rect x="0" y="84" width="96" height="6" fill="#b6bfcc"/></g></g></g>
+<!-- 頭の前 -->
+<g clip-path="url(#head-front)"><g transform="translate(192 0)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><rect x="6" y="14" width="84" height="62" fill="#b6bfcc" rx="22"/><rect x="11" y="19" width="74" height="52" fill="#20283c" rx="18"/><path d="M18 42 Q20 26 40 25 L30 66 Q18 60 18 42 Z" fill="#5b76a8"/><path d="M46 25 h8 L44 68 h-8 Z" fill="#41588a"/><ellipse cx="70" cy="34" rx="4" ry="4" fill="#fff"/><ellipse cx="62" cy="54" rx="2" ry="2" fill="#fff"/><rect x="38" y="82" width="20" height="7" fill="#3b6fc4" rx="3"/></g></g>
+<!-- 頭の左 -->
+<g clip-path="url(#head-left)"><g transform="translate(0 96)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><ellipse cx="48" cy="46" rx="22" ry="22" fill="#b6bfcc"/><ellipse cx="48" cy="46" rx="14" ry="14" fill="#3b6fc4"/><ellipse cx="48" cy="46" rx="6" ry="6" fill="#edf0f4"/><rect x="0" y="84" width="96" height="6" fill="#b6bfcc"/></g></g>
+<!-- 頭の上 -->
+<g clip-path="url(#head-top)"><g transform="translate(96 96)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><rect x="40" y="0" width="16" height="96" fill="#3b6fc4"/></g></g>
+<!-- 頭の下 -->
+<g clip-path="url(#head-bottom)"><g transform="translate(192 96)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/></g></g>
+<!-- 胴の後ろ -->
+<g clip-path="url(#torso-back)"><g transform="translate(0 192)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><rect x="10" y="8" width="76" height="66" fill="#b6bfcc" rx="8"/><rect x="18" y="16" width="26" height="48" fill="#edf0f4" rx="6"/><rect x="52" y="16" width="26" height="48" fill="#edf0f4" rx="6"/><rect x="0" y="78" width="96" height="10" fill="#3b6fc4"/><ellipse cx="48" cy="40" rx="4" ry="4" fill="#e8c45a"/></g></g>
+<!-- 胴の右 -->
+<g clip-path="url(#torso-right)"><g transform="translate(96 192)"><g transform="translate(96 0) scale(-1 1)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><rect x="0" y="0" width="96" height="8" fill="#b6bfcc"/><ellipse cx="48" cy="30" rx="18" ry="13" fill="#3b6fc4"/><ellipse cx="48" cy="30" rx="10" ry="7" fill="#e8c45a"/><path d="M40 30 h16" fill="none" stroke="#edf0f4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="0" y="78" width="96" height="10" fill="#3b6fc4"/></g></g></g>
+<!-- 胴の前 -->
+<g clip-path="url(#torso-front)"><g transform="translate(192 192)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><rect x="0" y="0" width="96" height="8" fill="#b6bfcc"/><rect x="18" y="24" width="60" height="38" fill="#b6bfcc" rx="6"/><rect x="22" y="28" width="52" height="30" fill="#dfe4eb" rx="4"/><ellipse cx="33" cy="38" rx="5" ry="5" fill="#3b6fc4"/><ellipse cx="48" cy="38" rx="5" ry="5" fill="#e8c45a"/><ellipse cx="63" cy="38" rx="5" ry="5" fill="#5d6b85"/><rect x="28" y="48" width="40" height="6" fill="#20283c" rx="2"/><path d="M22 30 Q6 34 8 70" fill="none" stroke="#b6bfcc" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(96 0) scale(-1 1)"><path d="M22 30 Q6 34 8 70" fill="none" stroke="#b6bfcc" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g><rect x="0" y="78" width="96" height="10" fill="#3b6fc4"/><rect x="40" y="76" width="16" height="14" fill="#b6bfcc" rx="2"/></g></g>
+<!-- 胴の左 -->
+<g clip-path="url(#torso-left)"><g transform="translate(0 288)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><rect x="0" y="0" width="96" height="8" fill="#b6bfcc"/><ellipse cx="48" cy="30" rx="18" ry="13" fill="#3b6fc4"/><ellipse cx="48" cy="30" rx="10" ry="7" fill="#e8c45a"/><path d="M40 30 h16" fill="none" stroke="#edf0f4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="0" y="78" width="96" height="10" fill="#3b6fc4"/></g></g>
+<!-- 胴の上 -->
+<g clip-path="url(#torso-top)"><g transform="translate(96 288)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/></g></g>
+<!-- 胴の下 -->
+<g clip-path="url(#torso-bottom)"><g transform="translate(192 288)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/></g></g>
+<!-- 脚の後ろ -->
+<g clip-path="url(#legs-back)"><g transform="translate(0 384)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><rect x="0" y="38" width="96" height="8" fill="#b6bfcc"/><rect x="0" y="54" width="96" height="7" fill="#3b6fc4"/><rect x="0" y="74" width="96" height="22" fill="#6e7a90"/></g></g>
+<!-- 脚の右 -->
+<g clip-path="url(#legs-right)"><g transform="translate(96 384)"><g transform="translate(96 0) scale(-1 1)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><rect x="0" y="38" width="96" height="8" fill="#b6bfcc"/><rect x="0" y="54" width="96" height="7" fill="#3b6fc4"/><rect x="0" y="74" width="96" height="22" fill="#6e7a90"/></g></g></g>
+<!-- 脚の前 -->
+<g clip-path="url(#legs-front)"><g transform="translate(192 384)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><rect x="0" y="38" width="96" height="8" fill="#b6bfcc"/><rect x="14" y="18" width="68" height="16" fill="#b6bfcc" rx="4"/><rect x="0" y="54" width="96" height="7" fill="#3b6fc4"/><rect x="0" y="74" width="96" height="22" fill="#6e7a90"/></g></g>
+<!-- 脚の左 -->
+<g clip-path="url(#legs-left)"><g transform="translate(0 480)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><rect x="0" y="38" width="96" height="8" fill="#b6bfcc"/><rect x="0" y="54" width="96" height="7" fill="#3b6fc4"/><rect x="0" y="74" width="96" height="22" fill="#6e7a90"/></g></g>
+<!-- 脚の上 -->
+<g clip-path="url(#legs-top)"><g transform="translate(96 480)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/></g></g>
+<!-- 脚の下 -->
+<g clip-path="url(#legs-bottom)"><g transform="translate(192 480)"><rect x="0" y="0" width="96" height="96" fill="#edf0f4"/><rect x="0" y="0" width="96" height="96" fill="#4d576b"/></g></g>
+</svg>
