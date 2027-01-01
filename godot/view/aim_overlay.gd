@@ -23,9 +23,9 @@ func _init() -> void:
 func _draw() -> void:
 	var center: Vector2 = size / 2.0
 	if guarded:
-		_draw_edge(Shapes.color(Shapes.GUARD_COLOR, 0.69), 70.0)
+		draw_edge(self, Shapes.color(Shapes.GUARD_COLOR, 0.69), 70.0)
 	if hurt > 0.0:
-		_draw_edge(Color(0.87, 0.13, 0.07, hurt * 0.8), 140.0)
+		draw_edge(self, Color(0.87, 0.13, 0.07, hurt * 0.8), 140.0)
 	if scoped:
 		_draw_scope(center)
 	elif not alive:
@@ -57,11 +57,12 @@ func _draw_scope(center: Vector2) -> void:
 	draw_line(center - Vector2(radius, 0.0), center + Vector2(radius, 0.0), hair, 1.0)
 
 
-## 画面の縁から depth の幅で、内側へ薄くなる色を塗る。
-func _draw_edge(edge: Color, depth: float) -> void:
+## on の描く中で、画面の縁から depth の幅で、内側へ薄くなる色を塗る。
+static func draw_edge(on: Control, edge: Color, depth: float) -> void:
+	var size: Vector2 = on.size
 	var clear: Color = Color(edge, 0.0)
 	var outer: Array[Vector2] = [Vector2.ZERO, Vector2(size.x, 0.0), size, Vector2(0.0, size.y)]
 	var inner: Array[Vector2] = [Vector2(depth, depth), Vector2(size.x - depth, depth), size - Vector2(depth, depth), Vector2(depth, size.y - depth)]
 	for i: int in 4:
 		var j: int = (i + 1) % 4
-		draw_polygon(PackedVector2Array([outer[i], outer[j], inner[j], inner[i]]), PackedColorArray([edge, edge, clear, clear]))
+		on.draw_polygon(PackedVector2Array([outer[i], outer[j], inner[j], inner[i]]), PackedColorArray([edge, edge, clear, clear]))

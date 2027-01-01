@@ -27,6 +27,8 @@ const REACH_LAND_SOFT: float = 10.0
 const REACH_LAND_HARD: float = 32.0
 const REACH_APPEAR: float = 20.0
 
+## 続けて倒した音が、いちばん上の段階までに上がる高さ(半音の数)
+const KILL_RISE: float = 4.0
 ## 足元で鳴る音の大きさ。自分の音は移動中ずっと鳴るので、かすかに分かるだけにする。相手の音は、近くで方向が分かるように残す
 const STEP_OWN: float = 0.07
 const STEP_OTHER: float = 0.7
@@ -83,9 +85,9 @@ static func make(cue: SoundCue) -> SoundSpec:
 			if cue.head:
 				s.tone(SINE, 2850, 0, 0.14, 0.14, 0.01, 0.001)
 		SoundCue.Name.KILL:
-			_kill(s)
+			_kill(s, cue)
 		SoundCue.Name.CLONE_KILL:
-			_clone_kill(s)
+			_clone_kill(s, cue)
 		SoundCue.Name.HURT: # 受けたダメージが大きいほど重く響く
 			_place(s, OWN, 0.55 + minf(1.0, cue.amount / 75.0) * 0.4, 0.05)
 			s.clip(SoundClips.Kind.FLESH, cue.take, 0.75)
@@ -184,22 +186,33 @@ static func _gun(s: SoundSpec, cue: SoundCue, volume: float, near: float) -> voi
 	s.bright = GUN_BRIGHT
 
 
-static func _kill(s: SoundSpec) -> void:
-	_place(s, OWN, 0.35, 0.3)
-	s.tone(SINE, 150, 50, 0.18, 0.5)
-	var delays: Array[float] = [0.04, 0.11, 0.18]
-	for i: int in 3:
-		var from: float = 330.0 * (i + 2)
-		s.tone(TRIANGLE, from, 0, 0.28, 0.26, delays[i], 0.004)
-		s.tone(SINE, from * 2.0, 0, 0.14, 0.08, delays[i], 0.004)
+## 本人を倒した音。金属バットの打球の響きと、スイカが爆ぜる湿った音を重ねる。続けて倒した段階が上がるほど、高く、厚く、大きくする。
+static func _kill(s: SoundSpec, cue: SoundCue) -> void:
+	var more: float = float(clampi(cue.stage, 1, KillStreak.STAGES) - 1) / (KillStreak.STAGES - 1)
+	_place(s, OWN, lerpf(0.3, 0.46, more), lerpf(0.14, 0.24, more))
+	s.pitch = pow(2.0, KILL_RISE * more / 12.0)
+	s.variety = 3
+	s.clip(SoundClips.Kind.BAT, cue.take, 0.8)
+	s.clip(SoundClips.Kind.SPLAT, cue.take, 0.85, 0.02)
+	s.tone(SINE, 110, 42, 0.22 + 0.16 * more, 0.3 + 0.3 * more, 0.01)
+	if cue.stage >= 2: # もう一度、別の爆ぜ方を続ける
+		s.clip(SoundClips.Kind.SPLAT, cue.take + 1, 0.25 + 0.4 * more, 0.1)
+	if cue.stage >= 3: # 打球の響きを追いかけさせる
+		s.clip(SoundClips.Kind.BAT, cue.take + 1, 0.15 + 0.3 * more, 0.07)
+	if cue.stage >= 4:
+		s.clip(SoundClips.Kind.SPLAT, cue.take + 2, 0.45 * more, 0.2)
+	if cue.stage >= 5: # 頭打ちの段階だけ、高い響きが上へ抜ける
+		s.tone(TRIANGLE, 1065, 0, 0.5, 0.12, 0.09, 0.004)
+		s.tone(TRIANGLE, 1597, 0, 0.6, 0.12, 0.16, 0.004)
 
 
-## 分身を倒した音。上がっていく KILL の3音と聞き分けられるよう、煙のように下がりながら消える音にする。
-static func _clone_kill(s: SoundSpec) -> void:
-	_place(s, OWN, 0.4, 0.45)
-	s.noise(BANDPASS, 3200, 400, 0.4, 0.4, 0.0, 0.01, 1.2)
-	s.tone(SINE, 880, 294, 0.3, 0.32, 0.0, 0.004)
-	s.tone(TRIANGLE, 587, 147, 0.42, 0.24, 0.09, 0.01)
+## 分身を倒した音。金属の響きは入れず、小さく爆ぜて、煙のように下がりながら消える。
+static func _clone_kill(s: SoundSpec, cue: SoundCue) -> void:
+	_place(s, OWN, 0.22, 0.25)
+	s.variety = 3
+	s.clip(SoundClips.Kind.SPLAT, cue.take, 0.45)
+	s.noise(BANDPASS, 3200, 400, 0.35, 0.3, 0.0, 0.01, 1.2)
+	s.tone(SINE, 880, 294, 0.3, 0.2, 0.0, 0.004)
 
 
 ## 床の材質ごとの足音の録音。地面はコンクリート、箱や階段は木、橋や上の階は金属の板。
