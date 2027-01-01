@@ -787,21 +787,31 @@ try {
   const ended = at().guard === 0;
   await strike();
   out.guard = { ok: died && safe === 100 && kept && ended && at().hp === 75, text: [died, safe, kept, ended, at().hp].join(' ') };
-  // 部屋の親の目の前に立って、撃たれるのを待つ
   user.leave();
-  const host = near.player(1);
-  near.move({ x: host.x - Math.sin(host.yaw) * 2, y: host.y, z: host.z - Math.cos(host.yaw) * 2 });
-  await wait(300);
   window.__prey = near;
+  // 部屋の親の目の前に立って、撃たれるのを待つ
+  window.__stand = async () => {
+    await until(() => near.player(1).alive);
+    const host = near.player(1);
+    near.move({ x: host.x - Math.sin(host.yaw) * 2, y: host.y, z: host.z - Math.cos(host.yaw) * 2 });
+    await wait(300);
+    return true;
+  };
   return out;
 })()
 "@
   Assert-That '版が違う参加者は断られる' ($direct.refused -eq 'version,version,version') $direct.refused
   Assert-That '動いた直後のサーチでも使った位置で決まり、結果は本人だけに届く' $direct.scan
   Assert-That '復活後の無敵は、クリックが届くと全員の画面で終わる' $direct.guard.ok $direct.guard.text
-  Invoke-Fire $a
   $hit = "window.__prey.events.find((e) => e.type === 'hit' && e.by === 1)"
-  Assert-That '部屋の親が撃った弾が、目の前の参加者に当たる' (Wait-Js $light "!!$hit && window.__prey.player(window.__prey.id).hp < 75" 3) (Invoke-Js $light "JSON.stringify($hit ?? null)")
+  # 撃つ前に、さっき出た分身が部屋の親を倒すことがある。そのときは復活を待ち、立ち直して撃ち直す
+  for ($i = 0; $i -lt 4; $i++) {
+    Invoke-Js $light 'window.__stand()' | Out-Null
+    Invoke-Fire $a
+    $struck = Wait-Js $light "!!$hit && window.__prey.player(window.__prey.id).hp < 75" 3
+    if ($struck) { break }
+  }
+  Assert-That '部屋の親が撃った弾が、目の前の参加者に当たる' $struck (Invoke-Js $light "JSON.stringify($hit ?? null)")
   Save-Shot $a '10-hit'
 
   Write-Host '--- 満員 ---'
