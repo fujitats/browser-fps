@@ -2,14 +2,15 @@ class_name MapParts
 extends RefCounted
 ## マップを組み立てる部品。壁・階段・床・縁の作り方と、寸法・色を、どのマップも同じものから取る。
 
-const WALL: int = 0x46536e
-const CRATE: int = 0xb9824a
-const BLOCK: int = 0x6f8f9f
-const TOWER: int = 0x8a6fa8
-const HOUSE: int = 0xa9a08c
-const ROOF: int = 0x9a5a48
-const STAIR: int = 0x8c94a3
-const DECK: int = 0x7d6a52
+## マップに色は付けず、明るさだけで見分ける(人・弾・スキルの色を目立たせるため)。上れる階段をいちばん明るく、上の階の床を暗くする
+const WALL: int = 0x484848
+const CRATE: int = 0xc4c4c4
+const BLOCK: int = 0x606060
+const TOWER: int = 0x3e3e3e
+const HOUSE: int = 0xa4a4a4
+const ROOF: int = 0x686868
+const STAIR: int = 0xe2e2e2
+const DECK: int = 0x747474
 
 ## 1階ぶんの高さと、壁の厚さ
 const FLOOR: float = 3.3
