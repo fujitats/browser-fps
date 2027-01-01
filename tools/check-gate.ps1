@@ -2,14 +2,19 @@
 # Mutex は持ち主のプロセスがどう終わっても OS が外すので、強制終了されても次が動ける。
 $checkGateName = 'Global\blockarena-check'
 
-# 順番が来るまで待って、Mutex を返す。終わったら Exit-CheckGate に渡す。呼ぶ側は try の中で呼ぶ(待っている間に止められても片付くように)
-function Enter-CheckGate([string]$name = $checkGateName) {
+# 使い方: $turn = New-CheckGate; try { Wait-CheckGate $turn; … } finally { Exit-CheckGate $turn }
+# 作るのと待つのを分けてあるのは、順番が来た瞬間に中断されても、呼ぶ側が Mutex を持っていて必ず外せるようにするため
+function New-CheckGate([string]$name = $checkGateName) {
   # 別の権限や別のユーザーで動いていても、同じ Mutex を開けるようにする
   $rule = New-Object Security.AccessControl.MutexAccessRule (New-Object Security.Principal.SecurityIdentifier 'S-1-1-0'), 'FullControl', 'Allow'
   $security = New-Object Security.AccessControl.MutexSecurity
   $security.AddAccessRule($rule)
   $created = $false
-  $gate = if ($PSVersionTable.PSEdition -eq 'Core') { [Threading.MutexAcl]::Create($false, $name, [ref]$created, $security) } else { New-Object Threading.Mutex $false, $name, ([ref]$created), $security }
+  if ($PSVersionTable.PSEdition -eq 'Core') { [Threading.MutexAcl]::Create($false, $name, [ref]$created, $security) } else { New-Object Threading.Mutex $false, $name, ([ref]$created), $security }
+}
+
+# 順番が来るまで待つ
+function Wait-CheckGate($gate) {
   $watch = [Diagnostics.Stopwatch]::StartNew()
   $next = 0
   # 長く待つと、その間 Ctrl+C が効かないので、短く区切る
@@ -21,11 +26,9 @@ function Enter-CheckGate([string]$name = $checkGateName) {
     }
   }
   if ($next) { Write-Host "順番が来ました($([int]$watch.Elapsed.TotalSeconds) 秒待ちました)" }
-  $gate
 }
 
 function Exit-CheckGate($gate) {
-  if (-not $gate) { return }
   try { $gate.ReleaseMutex() } catch [ApplicationException] { } # 持っていなければ何もしない
   $gate.Dispose()
 }
