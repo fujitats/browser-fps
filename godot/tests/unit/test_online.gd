@@ -576,7 +576,7 @@ func test_親がマップを切り替えると_参加者も同じマップに出
 	assert_eq([Arena.number, world.map], [1, 1])
 	world._damage(world.players[1], world.players[2], false, Rules.MAX_HP)
 	_run(seats, 5)
-	for number: int in [2, 3, 1]:
+	for number: int in [2, 3, 4, 5, 6, 1]:
 		var before: int = Arena.number
 		var life: int = seats[1].play.life
 		seats[0].session.next_map()
@@ -598,13 +598,13 @@ func test_親がマップを切り替えると_参加者も同じマップに出
 func test_途中から入った人も_いまのマップで始まる() -> void:
 	var host: Seat = _host()
 	_run([host], 2)
-	host.session.change_map(3)
+	host.session.change_map(6)
 	Arena.use(1)
 	var guest: Seat = _guest()
 	for i: int in 3:
 		host.network.poll()
 		_run([guest], 1)
-	assert_eq([guest.play.map, Arena.number], [3, 3])
+	assert_eq([guest.play.map, Arena.number], [6, 6])
 
 
 func test_サーチの結果は使った人だけに届く() -> void:

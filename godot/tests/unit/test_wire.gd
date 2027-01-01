@@ -20,10 +20,10 @@ func _other_maps() -> String:
 func test_マップの番号は_正しいものだけを読む() -> void:
 	var raw: Dictionary = (golden("hostMessages").snapshot as Dictionary).duplicate()
 	assert_eq(Wire.to_snapshot(raw).map, 1, "欄がなければ、最初のマップ")
-	for number: int in [2, 3]:
+	for number: int in range(2, Arena.COUNT + 1):
 		raw.map = float(number)
 		assert_eq(Wire.from_snapshot(Wire.to_snapshot(raw)).map, number)
-	for bad: Variant in [0, 4, 1.5, -1, "2", null]:
+	for bad: Variant in [0, 7, 1.5, -1, "2", null]:
 		raw.map = bad
 		assert_null(Wire.to_snapshot(raw), str(bad))
 

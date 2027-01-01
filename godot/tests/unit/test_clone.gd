@@ -417,7 +417,7 @@ func test_マップを替えても_替えた先の出現地点に_離れて出�
 	var people: Array[Fighter] = []
 	for i: int in Rules.MAX_HUMANS + Rules.ROOM_BOTS:
 		people.append(_world.add("人%d" % i, i >= Rules.MAX_HUMANS))
-	for number: int in [2, 3, 1]:
+	for number: int in [2, 3, 4, 5, 6, 1]:
 		_kill(people[0], people[1]) # 分身が出る前に替えたら、その分は出ない
 		assert_true(_world.change_map(number))
 		_world._settle_clones()
