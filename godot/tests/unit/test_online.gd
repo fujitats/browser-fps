@@ -553,16 +553,17 @@ func test_分身は本人と同じ色で_人とボットは違う色なのが_�
 				colors[Shapes.color(p.color)] = true
 				continue
 			clones += 1
-			assert_eq(_body_color(arena, p.id), Shapes.color(seat.play.buffer.latest().find(p.owner).color), "%s は本人と同じ色" % p.name)
+			assert_eq(p.color, seat.play.buffer.latest().find(p.owner).color, "%s は本人と同じ色" % p.name)
 			if p.owner != seat.session.my_id: # 自分の体は描かない
-				assert_eq(_body_color(arena, p.id), _body_color(arena, p.owner), "画面に並んでも同じ")
+				assert_eq(_body_look(arena, p.id), _body_look(arena, p.owner), "画面に並んでも同じ")
 		assert_eq([colors.size(), clones], [5, world.players.size() - 5], "人3人とボット2体は、みんな違う色")
 		assert_gt(clones, 5)
 		arena.clear()
 
 
-func _body_color(arena: ArenaView, id: int) -> Color:
-	return Color(((arena._avatars[id]._torso.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D).albedo_color, 1.0)
+func _body_look(arena: ArenaView, id: int) -> Array:
+	var worn: StandardMaterial3D = (arena._avatars[id]._torso.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D
+	return [Color(worn.albedo_color, 1.0), worn.albedo_texture]
 
 
 ## 本物では、マップは画面ごとに別々に持つ。ここでは1つを分け合うので、参加者が受け取る前に前のマップへ戻し、参加者の側だけで切り替わることを確かめる。

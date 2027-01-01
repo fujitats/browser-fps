@@ -23,6 +23,7 @@ var paused: bool = false
 var arena: ArenaView = ArenaView.new()
 var hud: Hud = Hud.new()
 var menu: Menu = Menu.new()
+var skins: SkinPicker = SkinPicker.new()
 var sounds: Sounds = Sounds.new()
 var soundscape: Soundscape = null
 var _settings: Settings
@@ -54,6 +55,7 @@ func _ready() -> void:
 	add_child(layer)
 	layer.add_child(hud)
 	layer.add_child(menu)
+	layer.add_child(skins)
 	add_child(sounds)
 	hud.visible = false
 	menu.player_name = _settings.player_name
@@ -63,6 +65,9 @@ func _ready() -> void:
 	menu.copy_pressed.connect(func() -> void: Browser.copy(Browser.invite_url(play.session.code), menu.show_copied))
 	menu.resume_pressed.connect(resume)
 	menu.leave_pressed.connect(leave)
+	menu.skin_pressed.connect(func() -> void: skins.open(_settings.skin))
+	menu.show_skin(_settings.skin)
+	skins.chosen.connect(_on_skin_chosen)
 	menu.reticle_pressed.connect(_toggle_reticle)
 	menu.fullscreen_pressed.connect(_toggle_fullscreen)
 	menu.volume_changed.connect(_on_volume_changed)
@@ -189,6 +194,7 @@ func _open(message: String, make_session: Callable) -> void:
 	await arena.warm_up()
 	_joining = make_session.call()
 	_joining.set_bot_level(_settings.bot_level)
+	_joining.wear(_settings.skin)
 	if Browser.round_seconds() > 0.0:
 		_joining.set_round_seconds(Browser.round_seconds())
 	_joining.entered.connect(_on_entered)
@@ -435,6 +441,12 @@ func _on_moved(dt: float) -> void:
 
 func _on_hurt() -> void:
 	hud.flash_hurt()
+
+
+func _on_skin_chosen(skin: int) -> void:
+	_settings.skin = skin
+	_settings.save()
+	menu.show_skin(skin)
 
 
 func _toggle_reticle() -> void:

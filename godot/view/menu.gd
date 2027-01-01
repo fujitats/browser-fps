@@ -8,6 +8,7 @@ signal join_pressed
 signal copy_pressed
 signal resume_pressed
 signal leave_pressed
+signal skin_pressed
 signal reticle_pressed
 signal fullscreen_pressed
 signal volume_changed(kind: Settings.Volume, value: int)
@@ -47,6 +48,7 @@ class VolumeSlider extends RefCounted:
 var _title: Control
 var _pause: Control
 var _name: LineEdit = LineEdit.new()
+var _skin: Button
 var _start: Button
 var _create: Button
 var _join: Button
@@ -98,7 +100,10 @@ func _init() -> void:
 	_start = _button("1人で遊ぶ(ボット戦)", start_pressed)
 	var name_label: Label = Label.new()
 	name_label.text = "名前"
-	_title = _panel("ブロックアリーナ", [_row([name_label, _name]), _start, _online(), _status, _options(), _display(), _volumes(), _help(TITLE_HELP)])
+	_skin = _button("", skin_pressed)
+	_skin.size_flags_horizontal = Control.SIZE_FILL
+	show_skin(Skins.PLAIN)
+	_title = _panel("ブロックアリーナ", [_row([name_label, _name, _skin]), _start, _online(), _status, _options(), _display(), _volumes(), _help(TITLE_HELP)])
 	var note: Label = Label.new()
 	note.text = "対戦は止まりません。"
 	_fill_invite()
@@ -123,7 +128,7 @@ func show_pause() -> void:
 
 ## 始める準備をしている間は、もう一度押せないようにする。
 func set_busy(busy: bool, message: String = "") -> void:
-	for button: Button in [_start, _create, _join]:
+	for button: Button in [_start, _create, _join, _skin]:
 		button.disabled = busy
 	_status.text = message
 
@@ -184,6 +189,10 @@ func _fill_invite() -> void:
 	for item: Control in [_invite_code, _invite_note, _invite_url, _copy]:
 		_invite.add_child(item)
 	_invite.visible = false
+
+
+func show_skin(skin: int) -> void:
+	_skin.text = "スキン: %s" % SkinArt.name_of(skin)
 
 
 func show_reticle(cross: bool) -> void:
