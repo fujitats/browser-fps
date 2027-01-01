@@ -16,11 +16,19 @@ const FOV_STEP: float = 0.5
 ## 最大FPS の選択肢。0 は自動で、ディスプレイの速さまで出す
 const AUTO_FPS: int = 0
 const FPS_CHOICES: Array[int] = [AUTO_FPS, 30, 60, 120, 144, 240]
+const MOUSE_SECTION: String = "mouse"
+## マウスの感度。初めの速さに掛ける倍率
+const MIN_SENSITIVITY: float = 0.1
+const MAX_SENSITIVITY: float = 3.0
+const DEFAULT_SENSITIVITY: float = 1.0
+const SENSITIVITY_STEP: float = 0.01
 
 ## ボットの強さを保存するときの名前
 const BOT_LEVEL_KEYS: Dictionary[BotStrength.Level, String] = {BotStrength.Level.WEAK: "weak", BotStrength.Level.NORMAL: "normal", BotStrength.Level.STRONG: "strong"}
 
 enum Volume { MASTER, EFFECTS }
+## SCOPE は、スコープ中だけ NORMAL に重ねて掛ける
+enum Sensitivity { NORMAL, SCOPE }
 
 var player_name: String = ""
 ## スキン(Skins)の番号。保存するのは名前なので、並びが変わっても同じものになる
@@ -31,6 +39,7 @@ var cross_reticle: bool = false
 var volumes: Dictionary[Volume, int] = {Volume.MASTER: DEFAULT_VOLUME, Volume.EFFECTS: DEFAULT_VOLUME}
 var fov: float = DEFAULT_FOV
 var max_fps: int = AUTO_FPS
+var sensitivities: Dictionary[Sensitivity, float] = {Sensitivity.NORMAL: DEFAULT_SENSITIVITY, Sensitivity.SCOPE: DEFAULT_SENSITIVITY}
 var bot_level: BotStrength.Level = BotStrength.DEFAULT
 
 
@@ -48,6 +57,8 @@ static func read() -> Settings:
 		else:
 			settings.fov = _fov_from_vertical(file.get_value(DISPLAY_SECTION, "fov", 75))
 		settings.max_fps = _max_fps(file.get_value(DISPLAY_SECTION, "max_fps", AUTO_FPS))
+		for kind: Sensitivity in settings.sensitivities:
+			settings.sensitivities[kind] = _sensitivity(file.get_value(MOUSE_SECTION, _sensitivity_key(kind), DEFAULT_SENSITIVITY))
 		settings.bot_level = _bot_level(file.get_value(SECTION, "bot_level", ""))
 	return settings
 
@@ -62,6 +73,8 @@ func save() -> void:
 		file.set_value(VOLUME_SECTION, _key(kind), volumes[kind])
 	file.set_value(DISPLAY_SECTION, "horizontal_fov", fov)
 	file.set_value(DISPLAY_SECTION, "max_fps", max_fps)
+	for kind: Sensitivity in sensitivities:
+		file.set_value(MOUSE_SECTION, _sensitivity_key(kind), sensitivities[kind])
 	file.save(path)
 
 
@@ -88,6 +101,16 @@ static func _fov_from_vertical(saved: Variant) -> float:
 		var across: float = rad_to_deg(2.0 * atan(tan(deg_to_rad(saved) / 2.0) * 16.0 / 9.0))
 		return clampf(snappedf(across, FOV_STEP), MIN_FOV, MAX_FOV)
 	return DEFAULT_FOV
+
+
+static func _sensitivity_key(kind: Sensitivity) -> String:
+	return (Sensitivity.find_key(kind) as String).to_lower()
+
+
+static func _sensitivity(saved: Variant) -> float:
+	if (saved is int or saved is float) and saved >= MIN_SENSITIVITY and saved <= MAX_SENSITIVITY:
+		return snappedf(saved, SENSITIVITY_STEP)
+	return DEFAULT_SENSITIVITY
 
 
 static func _bot_level(saved: Variant) -> BotStrength.Level:
