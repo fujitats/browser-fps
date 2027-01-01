@@ -27,6 +27,18 @@ func join(code: String) -> void:
 		_net.join(code)
 
 
+func advertise(card: Dictionary) -> void:
+	if _net != null:
+		_net.advertise(JSON.stringify(card))
+
+
+func watch() -> void:
+	if _net == null:
+		_missing = true
+	else:
+		_net.watch()
+
+
 func send(link: int, message: Dictionary, keep: bool = false) -> void:
 	if _net != null:
 		_net.send(link, JSON.stringify(message), keep)
@@ -66,3 +78,7 @@ func poll() -> void:
 				closed.emit(int(event[1]))
 			"status":
 				status_changed.emit(event[1])
+			"listed":
+				listing_changed.emit(event[1])
+			"searched":
+				searched.emit()

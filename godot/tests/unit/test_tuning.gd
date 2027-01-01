@@ -281,7 +281,7 @@ func test_部屋の親からの壊れた数値は使わない() -> void:
 
 ## ボットと分身をいちばん多くしても、1つの知らせが上限(超えると接続が切れる)を超えない。
 func test_数をいちばん多くしても_知らせが上限に収まる() -> void:
-	Tuning.apply({"Clone.LIMIT": 99, "Rules.ROOM_BOTS": 99})
+	Tuning.apply({"Clone.LIMIT": 99, "Rules.ROOM_BOTS": 99, "Rules.PELLETS_MAX": 99})
 	var world: GameWorld = GameWorld.new(SeededRandom.new(1))
 	for i: int in Rules.MAX_HUMANS + Rules.ROOM_BOTS:
 		world.add("ながいなまえの人%d" % i, i >= Rules.MAX_HUMANS)
@@ -295,6 +295,11 @@ func test_数をいちばん多くしても_知らせが上限に収まる() -> 
 			e.target = p.id % world.players.size() + 1
 			e.from = PackedFloat64Array([p.x + world.random.next(), 1.6, p.z + world.random.next()])
 			e.to = PackedFloat64Array([world.random.next() * 60.0, world.random.next(), world.random.next() * 60.0])
+			if kind == GameEvent.Kind.SHOT:
+				for n: int in Rules.PELLETS_MAX - 1:
+					e.more.append(PackedFloat64Array([world.random.next() * 60.0, world.random.next() * 7.0, world.random.next() * 60.0]))
+			else:
+				e.hits = Rules.PELLETS_MAX
 			events.append(e)
 	var size: int = JSON.stringify(Wire.pack(Wire.state_of_match(world.snapshot(), events))).to_utf8_buffer().size()
 	gut.p("%d体が一度に撃って当てた知らせは %d バイト" % [world.players.size(), size])

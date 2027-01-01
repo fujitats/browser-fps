@@ -3,7 +3,7 @@ extends GoldenTest
 
 
 func test_版が_通信の形とマップの形と部屋の上限に合っている() -> void:
-	assert_eq(Wire.VERSION, "%s+z+round+points+heal+vote+rules+skin%d+maps%s+max%d" % [GoldenRecorder.version(), Skins.KEYS.size(), _other_maps(), Rules.MAX_HUMANS], "マップの形を変えたら、Wire.VERSION も新しい値に直してください")
+	assert_eq(Wire.VERSION, "%s+z+round+points+heal+vote+rules+pellets+skin%d+maps%s+max%d" % [GoldenRecorder.version(), Skins.KEYS.size(), _other_maps(), Rules.MAX_HUMANS], "マップの形を変えたら、Wire.VERSION も新しい値に直してください")
 
 
 ## 2つ目からのマップの形を短くまとめたもの。形が違う版どうしは、同じ部屋に入れない。

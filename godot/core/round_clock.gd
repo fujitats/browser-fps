@@ -67,6 +67,11 @@ func advance(dt: float) -> bool:
 	return true
 
 
+## 戦っている間はラウンドの残り、合間は次のラウンドまでの残り(秒)。結果を見せている間は、この後の投票の時間も入れる。
+func until_change() -> float:
+	return left + (VOTE_SECONDS if resting and not voting else 0.0)
+
+
 func copy() -> RoundClock:
 	var c: RoundClock = RoundClock.new()
 	c.number = number

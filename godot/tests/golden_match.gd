@@ -133,7 +133,7 @@ static func guard_edges() -> Array:
 ## 見通しが壁の角をちょうど通ると、見えるかどうかが小数の丸めで決まり、動かす環境で答えが変わることがある。そのときは種を変える。
 static func matches() -> Array:
 	return [_match(2, 3, 60), _match(56, 3, 60), _match(3, 5, 40),
-		_match(4, 3, 40, [-13, 3.3, -3]), _match(41, 3, 60, [-9, 6.6, 4.3]), _match(6, 3, 40, [-11.2, 8.4, 0])] # 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
+		_match(4, 3, 40, [-13, 3.3, -3]), _match(43, 3, 60, [-9, 6.6, 4.3]), _match(6, 3, 40, [-11.2, 8.4, 0])] # 2階、屋上、屋上の箱の上(いちばん高い所。ボットは登れない)
 
 
 ## 人は種で決まる操作をし、ボットは同じ乱数の列で考える。perch なら、人はこの [x, y, z] に立ったままで、ボットが追ってくる。
@@ -238,9 +238,12 @@ static func _shoot_nearest(world: GameWorld, me: Fighter, body: PlayerBody, scop
 static func _numbers(e: GameEvent) -> Array:
 	match e.kind:
 		GameEvent.Kind.SHOT:
-			return [e.by, e.bullets, int(e.scoped)] + Array(e.to)
+			var shot: Array = [e.by, e.bullets, int(e.scoped)] + Array(e.to)
+			for at: PackedFloat64Array in e.more:
+				shot.append_array(Array(at))
+			return shot
 		GameEvent.Kind.HIT:
-			return [e.by, e.target, int(e.head), e.amount] + Array(e.from)
+			return [e.by, e.target, int(e.head), e.amount] + Array(e.from) + ([e.hits] if e.hits > 1 else [])
 		GameEvent.Kind.KILL:
 			return [e.by, e.target]
 		GameEvent.Kind.SCAN:

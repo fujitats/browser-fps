@@ -109,7 +109,7 @@ func test_人と弾とスキルと銃の色は_どのマップでも変わらな
 		assert_eq(Color(arena._ghost_edge.albedo_color, 1.0), _look(0xff4d2e), "サーチの影")
 		assert_has(_colors(arena._gun), _look(0xc2602a), "自分の銃")
 		for heavy: bool in [false, true]:
-			arena.add_tracer(PackedFloat64Array([0, 1, 0]), PackedFloat64Array([0, 1, 9]), false, heavy)
+			arena.add_tracer(_shot_event(heavy), false)
 			assert_eq(Color(arena._tracers[-1].material.albedo_color, 1.0), _look(0x7ae8ff if heavy else 0xfff1a8), "弾の線")
 
 
@@ -119,3 +119,11 @@ func _colors(root: Node) -> Array[Color]:
 		if part.material_override is StandardMaterial3D:
 			all.append((part.material_override as StandardMaterial3D).albedo_color)
 	return all
+
+
+func _shot_event(heavy: bool) -> GameEvent:
+	var shot: GameEvent = GameEvent.new(GameEvent.Kind.SHOT)
+	shot.from = PackedFloat64Array([0, 1, 0])
+	shot.to = PackedFloat64Array([0, 1, 9])
+	shot.scoped = heavy
+	return shot

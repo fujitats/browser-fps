@@ -11,6 +11,8 @@ signal event_happened(event: GameEvent)
 signal ended(reason: String)
 ## 画面に出し続ける、通信のようす。空なら何も出さない
 signal status_changed(text: String)
+## 作った部屋が、開いている部屋の一覧に出ているかが変わった
+signal listing_changed(shown: bool)
 ## 決まりの数値(Tuning)が変わった。もう新しい数値になっている
 signal rules_changed
 

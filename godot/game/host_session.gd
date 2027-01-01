@@ -7,6 +7,8 @@ const GUEST_TIMEOUT: float = 8.0
 const REFUSE_DELAY: float = 1.0
 ## 決まりの数値を変えて配る間隔(秒)。つまみを動かしている間に、送りすぎないようにする
 const RULES_INTERVAL: float = 0.1
+## 一覧に出している部屋のようすを、知らせ直す間隔(秒)
+const CARD_INTERVAL: float = 2.0
 
 
 class Guest extends RefCounted:
@@ -15,6 +17,10 @@ class Guest extends RefCounted:
 	var silent: float = 0.0
 
 
+## 開いている部屋の一覧に出すか。出さなければ、招待された人だけが入れる。open() の前に決める
+var listed: bool = false
+var _since_card: float = CARD_INTERVAL
+var _told_humans: int = 0
 var _network: Network
 var _guests: Dictionary[int, Guest] = {}
 ## 次に変える数値と、それがあるか
@@ -32,6 +38,7 @@ func _init(name: String, bots: int, network: Network, random: RandomSource = nul
 	_network.received.connect(_on_received)
 	_network.closed.connect(_drop)
 	_network.status_changed.connect(status_changed.emit)
+	_network.listing_changed.connect(listing_changed.emit)
 
 
 func open() -> void:
@@ -53,6 +60,17 @@ func tick(dt: float) -> void:
 	if _rules_waiting and _since_rules >= RULES_INTERVAL:
 		_use_next_rules()
 	super(dt)
+	_advertise(dt)
+
+
+## 一覧を見ている人に、部屋のようすを知らせる。人の出入りは、すぐに知らせる。
+func _advertise(dt: float) -> void:
+	_since_card += dt
+	if not listed or (_since_card < CARD_INTERVAL and _told_humans == _world.human_count()):
+		return
+	_since_card = 0.0
+	_told_humans = _world.human_count()
+	_network.advertise(Wire.card(code, _world.players[my_id].name, _told_humans, _world.map, _world.clock))
 
 
 ## 続けて変えたときは、間の数値を飛ばす。ここの試合にだけ先に効かせると、途中の数値で減った弾などが参加者とずれるので、

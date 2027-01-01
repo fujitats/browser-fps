@@ -242,6 +242,17 @@ func test_通信の形() -> void:
 	assert_null(Wire.to_snapshot(raw), "ないマップの票は読まない")
 
 
+func test_部屋の一覧に出す残りは_結果の間も投票の時間を含む() -> void:
+	var clock: RoundClock = RoundClock.new()
+	clock.set_length(1.0)
+	var seen: Array = []
+	for seconds: float in [0.0, 1.0, 8.0]: # 戦う、結果、投票
+		clock.advance(seconds)
+		var card: RoomCard = Wire.to_card(Wire.card("ABC234", "親", 1, 1, clock))
+		seen.append([card.resting, card.left])
+	assert_eq(seen, [[false, 1.0], [true, 18.0], [true, 10.0]])
+
+
 # ---- 画面 ----
 
 func _solo_hud(window: Vector2) -> Array:

@@ -1,11 +1,11 @@
 ﻿# 開発用の通し確認。公開するページ(_site/)を画面なしの Edge で開き、キーとマウスの入力を送って確かめる。
 # ルール・動き方・マップ・ボット・音の計算は、Godot のテスト(README の「テスト」)で確かめる。ここで見るのは、書き出したゲームがブラウザで動き、操作と通信がつながっていること。
-# 何も付けないと、独立した5組(page / solo / online / room / relay)を同時に走らせる。-Part で1組だけにできる。
+# 何も付けないと、独立した6組(page / solo / online / room / list / relay)を同時に走らせる。-Part で1組だけにできる。
 # 使い方: 先に tools/ci/build-site.sh で _site/ を作ってから、powershell -ExecutionPolicy Bypass -File tools\check.ps1
 # オンラインの確認には、インターネットと PeerJS の公開サーバーが要る。
 # 1組が -Limit 秒で終わらなければ、時間切れとして止める。
 # -Profiles は、このスクリプトが組のプロセスを起動するときだけ使う。
-param([ValidateSet('all', 'page', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'), [int]$Limit = 300, [string]$Site = (Join-Path $PSScriptRoot '..\_site'), [string]$Profiles)
+param([ValidateSet('all', 'page', 'solo', 'online', 'room', 'list', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'), [int]$Limit = 300, [string]$Site = (Join-Path $PSScriptRoot '..\_site'), [string]$Profiles)
 
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath (Join-Path $Site 'index.html'))) { throw "$Site に公開するものがありません。先に tools/ci/build-site.sh で作ってください。" }
@@ -97,7 +97,7 @@ public sealed class CheckJob : IDisposable {
 '@
   }
 
-  $names = if ($Part -eq 'all') { 'page', 'solo', 'online', 'room', 'relay' } else { $Part }
+  $names = if ($Part -eq 'all') { 'page', 'solo', 'online', 'room', 'list', 'relay' } else { $Part }
   $id = "$PID-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
   $profileRoot = Join-Path $env:TEMP "blockarena-edge-$id" # この回の Edge の一時フォルダーは、すべてこの中に作る
   $jobs = @()
@@ -152,7 +152,7 @@ for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath '$quoted'); `$i++) { Remov
     $ready.Dispose(); $finished.Dispose()
   }
   if ($failed) { Write-Host "失敗した組: $($failed -join ', ')"; exit 1 }
-  if ($Part -eq 'all') { Write-Host "5組すべて成功 / 画面の写し: $Shots" }
+  if ($Part -eq 'all') { Write-Host "6組すべて成功 / 画面の写し: $Shots" }
   exit 0
 }
 
@@ -269,15 +269,16 @@ function Save-Shot($page, [string]$name) {
 
 # ---- ゲームの操作 ----
 # 画面はすべて1枚の絵(canvas)なので、ボタンは場所で押す。1280×720 のときの、ボタンの真ん中。menu.gd の並びを変えたら、-Shots の写しを見て直す
-$buttons = @{ skin = @(266, 162); shark = @(656, 283); skinDone = @(640, 628); solo = @(210, 217); create = @(117, 361); join = @(117, 410); resume = @(210, 119); leave = @(210, 675) }
+$buttons = @{ skin = @(266, 162); shark = @(656, 283); skinDone = @(640, 628); solo = @(210, 217); browse = @(210, 361); create = @(117, 438); listed = @(303, 451); join = @(117, 516); firstRoom = @(922, 206); resume = @(210, 119); leave = @(210, 675) }
 
 # ページに先に入れておく見張り。ゲームは変えずに、通信の口(godot/web/net.js)を通るものを横から読む。画面の中身は直接読めないため
 $watch = @'
 (() => {
   const unpack = async (m) => (m.z ? JSON.parse(await new Response(new Blob([Uint8Array.from(atob(m.z), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate'))).text()) : m);
   // code: できた部屋の招待コード、joined: 入ろうとしたコード、failed: つながらなかった理由、sent: 参加者として送ったもの、closed: 切れた相手の数
+  // rooms: 一覧に出ている部屋(つながりの番号ごと)、searched: 一通り探し終えた回数、listed: 作った部屋が一覧に出ているか
   // id・players・events・answers: 部屋の親が配った、自分の番号・全員の様子・出来事・ほかの返事
-  const seen = window.__seen = { code: '', joined: '', failed: '', sent: [], closed: 0, id: 0, players: [], events: [], answers: [] };
+  const seen = window.__seen = { code: '', joined: '', failed: '', sent: [], closed: 0, rooms: {}, searched: 0, listed: null, id: 0, players: [], events: [], answers: [] };
   seen.player = (id) => seen.players.find((p) => p.id === id);
   let order = Promise.resolve();
   const note = (packed) => { order = order.then(async () => {
@@ -288,17 +289,21 @@ $watch = @'
   }); };
   let net;
   Object.defineProperty(window, 'blockArenaNet', { get: () => net, set: (made) => {
-    const { join, send, take } = made;
+    const { join, send, take, watch } = made;
     let guest = false;
     net = { ...made,
       join: (code) => { guest = true; seen.joined = code; join(code); },
+      watch: () => { guest = false; seen.rooms = {}; seen.searched = 0; watch(); },
       send: (id, json, keep) => { if (guest) seen.sent.push(JSON.parse(json)); else note(JSON.parse(json)); send(id, json, keep); },
       take: () => {
         const text = take();
         for (const [kind, first, message] of text ? JSON.parse(text) : []) {
           if (kind === 'opened') seen.code = first;
           else if (kind === 'failed') seen.failed = first;
-          else if (kind === 'closed') seen.closed++;
+          else if (kind === 'closed') { seen.closed++; delete seen.rooms[first]; }
+          else if (kind === 'searched') seen.searched++;
+          else if (kind === 'listed') seen.listed = first;
+          else if (kind === 'message' && message?.type === 'room') seen.rooms[first] = message;
           else if (kind === 'message' && guest) note(message);
         }
         return text;
@@ -325,6 +330,16 @@ $watch = @'
     me.send('hello', { version, name: 'x' });
     await window.__until(() => me.first);
     return me;
+  };
+  /** 画面を通さず、一覧に出す部屋。card は、決まったようすから変える所。 */
+  window.__open = async (version, card) => {
+    const { hostRoom, listRoom } = await import('/peer.js'), made = await hostRoom({ onJoin() {}, onStatus() {} });
+    let shown = false;
+    const listing = listRoom((ok) => { shown = ok; }), tell = () => listing.tell({ type: 'room', version, code: made.code, name: 'x', humans: 1, max: 4, map: 1, resting: false, left: 200, ...card });
+    tell();
+    const beat = setInterval(tell, 2000); // 黙っていると、一覧から消える
+    await window.__until(() => shown);
+    return { close: () => { clearInterval(beat); listing.close(); made.close(); } };
   };
   window.__wait = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__until = async (test) => { for (let i = 0; i < 200 && !test(); i++) await window.__wait(50); return !!test(); };
@@ -407,7 +422,7 @@ try {
   $edgeA = Start-Edge ($Port + 1000) 'a'
   $a = New-Page $edgeA 'A'
   Add-Script $a $watch | Out-Null
-  if ($Part -in 'online', 'room', 'relay') {
+  if ($Part -in 'online', 'room', 'list', 'relay') {
     $edgeB = Start-Edge ($Port + 1100) 'b' # 裏に回ったタブは描画が止まるので、別のブラウザにする
     $b = New-Page $edgeB 'B'
     foreach ($page in $a, $b) { Add-Script $page $pretendLock | Out-Null }
@@ -710,6 +725,10 @@ try {
   Invoke-Fire $b 1000
   Assert-That '押し続けると連射する' (Wait-Js $a "$fires.length >= 5" 3) (Invoke-Js $a "$fires.length")
   $fired = Invoke-Js $a "$fires.length"
+  # 直前の1回の広がりが残っていても、1回ごとに1発ずつ増える。more は、増えた弾の着弾点(to からのずれを x, y, z の順に並べたもの)
+  $pellets = "$fires.map((e) => 1 + (e.more?.length ?? 0) / 3)"
+  Assert-That '押し続けるほど、同時に出る弾が増える' (Invoke-Js $a "$pellets[0] === 1 && $pellets.at(-1) >= 5 && $pellets.slice(2).every((n, i) => n >= $pellets[i + 1])") (Invoke-Js $a "$pellets.join()")
+  Assert-That '増えた弾の着弾点が、両方の画面で同じ' (Wait-Js $b "JSON.stringify($fires.map((e) => [e.to, e.more])) === '$(Invoke-Js $a "JSON.stringify($fires.map((e) => [e.to, e.more]))")'" 3)
   Send-Mouse $b 'mousePressed' 640 360 'right'; Start-Sleep -Milliseconds 300
   Save-Shot $b '7-scope'
   Invoke-Fire $b
@@ -791,21 +810,31 @@ try {
   const ended = at().guard === 0;
   await strike();
   out.guard = { ok: died && safe === 100 && kept && ended && at().hp === 75, text: [died, safe, kept, ended, at().hp].join(' ') };
-  // 部屋の親の目の前に立って、撃たれるのを待つ
   user.leave();
-  const host = near.player(1);
-  near.move({ x: host.x - Math.sin(host.yaw) * 2, y: host.y, z: host.z - Math.cos(host.yaw) * 2 });
-  await wait(300);
   window.__prey = near;
+  // 部屋の親の目の前に立って、撃たれるのを待つ
+  window.__stand = async () => {
+    await until(() => near.player(1).alive);
+    const host = near.player(1);
+    near.move({ x: host.x - Math.sin(host.yaw) * 2, y: host.y, z: host.z - Math.cos(host.yaw) * 2 });
+    await wait(300);
+    return true;
+  };
   return out;
 })()
 "@
   Assert-That '版が違う参加者は断られる' ($direct.refused -eq 'version,version,version') $direct.refused
   Assert-That '動いた直後のサーチでも使った位置で決まり、結果は本人だけに届く' $direct.scan
   Assert-That '復活後の無敵は、クリックが届くと全員の画面で終わる' $direct.guard.ok $direct.guard.text
-  Invoke-Fire $a
   $hit = "window.__prey.events.find((e) => e.type === 'hit' && e.by === 1)"
-  Assert-That '部屋の親が撃った弾が、目の前の参加者に当たる' (Wait-Js $light "!!$hit && window.__prey.player(window.__prey.id).hp < 75" 3) (Invoke-Js $light "JSON.stringify($hit ?? null)")
+  # 撃つ前に、さっき出た分身が部屋の親を倒すことがある。そのときは復活を待ち、立ち直して撃ち直す
+  for ($i = 0; $i -lt 4; $i++) {
+    Invoke-Js $light 'window.__stand()' | Out-Null
+    Invoke-Fire $a
+    $struck = Wait-Js $light "!!$hit && window.__prey.player(window.__prey.id).hp < 75" 3
+    if ($struck) { break }
+  }
+  Assert-That '部屋の親が撃った弾が、目の前の参加者に当たる' $struck (Invoke-Js $light "JSON.stringify($hit ?? null)")
   Save-Shot $a '10-hit'
 
   Write-Host '--- 満員 ---'
@@ -832,10 +861,68 @@ try {
   Assert-That 'ない招待コードなら、部屋がないと分かる' (Wait-Js $b "window.__seen.failed.includes('部屋が見つかりません')" 40) (Invoke-Js $b 'window.__seen.failed')
   }
 
+  if ($Part -eq 'list') {
+  $names = "Object.values(window.__seen.rooms).map((m) => m.name + m.humans).sort().join()"
+  Write-Host '--- 開いている部屋の一覧 ---'
+  Open-Game $b
+  Invoke-Click $b 'browse'
+  Assert-That '部屋がなければ、探し終えて、ないと分かる' ((Wait-Js $b 'window.__seen.searched >= 1') -and (Invoke-Js $b $names) -eq '')
+  Start-Sleep -Milliseconds 300
+  Save-Shot $b '12-list-empty'
+  Open-Game $a
+  Save-Shot $a '13-create'
+  $code = New-Room $a
+  Assert-That '作った部屋が、開いたままの一覧に自動で出る' ((Wait-Js $a 'window.__seen.listed === true') -and (Wait-Js $b "$names === 'プレイヤー1'" 30)) (Invoke-Js $b $names)
+  Start-Sleep -Milliseconds 300
+  Save-Shot $a '14-listed-room'
+  Save-Shot $b '15-list-one'
+  Invoke-Click $b 'firstRoom'
+  Assert-That '一覧から選ぶと、招待なしで入れる' ((Test-Playing $b 45) -and (Invoke-Js $b "window.__seen.joined === '$code'")) (Invoke-Js $b 'window.__seen.failed')
+  Invoke-Click $a 'resume'
+  Start-Sleep -Milliseconds 800
+  Save-Shot $b '16-entered'
+
+  Write-Host '--- いくつかの部屋と、満員 ---'
+  $version = Invoke-Js $b "window.__seen.sent.find((m) => m.type === 'hello').version"
+  $light = New-Page $edgeB 'C'
+  Add-Script $light $watch | Out-Null
+  Open-Page $light "licenses.txt?debug=1&signal=$($Port + 500)"
+  if (-not (Wait-Js $light "document.readyState === 'complete' && !!window.__open")) { throw '部屋を作るページが開きません' }
+  Invoke-Js $light "(async () => { window.__in = await window.__enter('$code', '$version'); window.__rooms = await Promise.all([{ name: 'あおい', humans: 4, map: 2, left: 74 }, { name: 'みどり', humans: 3, map: 3, resting: true, left: 6 }].map((card) => window.__open('$version', card))); return 1; })()" | Out-Null
+  Send-Cdp $b 'Page.bringToFront' | Out-Null # 裏のタブは止まるので、見るページを前に戻す
+  Open-Game $b
+  Invoke-Click $b 'browse'
+  Assert-That '全部の部屋と、今の人数が出る' (Wait-Js $b "$names === 'あおい4,みどり3,プレイヤー2'" 30) (Invoke-Js $b $names)
+  Start-Sleep -Milliseconds 300
+  Save-Shot $b '17-list-many'
+  Invoke-Js $light "(async () => { for (const room of window.__rooms) room.close(); for (let i = 0; i < 2; i++) await window.__enter('$code', '$version'); return 1; })()" | Out-Null
+  Assert-That '閉じた部屋は消え、満員になった部屋は人数が変わる' (Wait-Js $b "$names === 'プレイヤー4'" 20) (Invoke-Js $b $names)
+  Start-Sleep -Milliseconds 300
+  Save-Shot $b '18-list-full'
+  Invoke-Click $b 'firstRoom'
+  Start-Sleep -Milliseconds 1000
+  Assert-That '満員の部屋は選べない' (Invoke-Js $b "window.__seen.joined === '' && !window.__playing")
+
+  Write-Host '--- 一覧に出さない部屋 ---'
+  Open-Game $a
+  Assert-That '部屋を作った人がページを開き直すと、一覧から消える' (Wait-Js $b "$names === ''" 20) (Invoke-Js $b $names)
+  Invoke-Click $a 'listed'
+  Start-Sleep -Milliseconds 300
+  Save-Shot $a '19-create-unlisted'
+  New-Room $a | Out-Null
+  $round = Invoke-Js $b 'window.__seen.searched'
+  Assert-That '「一覧に出す」を外した部屋は、探し直しても出ない' ((Wait-Js $b "window.__seen.searched >= $($round + 2)" 40) -and (Invoke-Js $b $names) -eq '' -and (Invoke-Js $a 'window.__seen.listed') -eq $null)
+  Save-Shot $a '20-unlisted-room'
+  $script:problems = @($script:problems | Where-Object { $_ -notmatch '^\[C\].*favicon\.ico' }) # 軽いページにはアイコンの指定がないだけ
+  }
+
   if ($Part -eq 'relay') {
   Write-Host '--- PeerJS の公開サーバー(1回だけつなぐ) ---'
   Open-Game $a -public
   $code = New-Room $a
+  Open-Game $b -public # ?debug=1 の一覧は、遊ぶ人の一覧とは別になる
+  Invoke-Click $b 'browse'
+  Assert-That '公開サーバーでも、作った部屋が一覧に出る' (Wait-Js $b "Object.values(window.__seen.rooms).some((m) => m.code === '$code')" 45) "$(Invoke-Js $a 'window.__seen.listed') $(Invoke-Js $b 'window.__seen.searched')"
   Open-Game $b "?debug=1&room=$code" -public
   Invoke-Click $b 'join'
   Assert-That '公開サーバーで部屋を作って入れる' (Test-Playing $b 45) (Invoke-Js $b 'window.__seen.failed')
