@@ -420,7 +420,7 @@ static func _now() -> float:
 
 
 func _on_event(e: GameEvent) -> void:
-	soundscape.event(e, play.session.my_id)
+	soundscape.event(e, play.session.my_id, play.streak.stage)
 	var mine: bool = e.by == play.session.my_id
 	match e.kind:
 		GameEvent.Kind.SHOT:
@@ -434,10 +434,18 @@ func _on_event(e: GameEvent) -> void:
 				hud.add_kill(e.target_name)
 				if e.healed > 0:
 					hud.show_heal(e.healed)
+				_show_kill(e)
 			if e.target == play.session.my_id:
 				hud.set_killer(e.by_name)
 		GameEvent.Kind.SCANNED:
 			hud.alert_seen()
+
+
+## 倒した瞬間の演出。分身は控えめにし、本人は続けて倒すほど派手にする。
+func _show_kill(e: GameEvent) -> void:
+	var style: KillStyle = KillStyle.of(e.target_clone, play.streak.stage)
+	arena.burst(e.target, style)
+	hud.kill_mark.strike(style, 0 if e.target_clone else play.streak.count)
 
 
 func _on_shot(scoped: bool) -> void:

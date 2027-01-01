@@ -52,6 +52,8 @@ static func _variations(sound: SoundCue.Name) -> Array:
 			return [{}, {"take": 2}, {"far": true}, {"indoor": true}]
 		SoundCue.Name.HIT:
 			return [{}, {"head": true}]
+		SoundCue.Name.KILL:
+			return range(1, KillStreak.STAGES + 1).map(func(stage: int) -> Dictionary: return {"stage": stage})
 		SoundCue.Name.HURT:
 			return [{"amount": 10}, {"amount": 50}, {"amount": 200}]
 		SoundCue.Name.LAND:
