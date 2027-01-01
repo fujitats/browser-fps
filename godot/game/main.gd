@@ -330,6 +330,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if play == null or paused:
 		return
+	if play.voting and _on_vote_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey:
 		_on_key(event as InputEventKey)
 		get_viewport().set_input_as_handled()
@@ -341,6 +344,29 @@ func _input(event: InputEvent) -> void:
 			speed *= ArenaView.scope_sensitivity() * _settings.sensitivities[Settings.Sensitivity.SCOPE]
 		var moved: Vector2 = (event as InputEventMouseMotion).relative
 		play.look(-moved.x * speed, -moved.y * speed)
+
+
+## 投票の間の操作。数字キーか、マウスで動かす矢印のクリックで選ぶ。使ったものなら true。
+## マウスの固定は外さない。外すと、次のラウンドの初めに、ブラウザが固定を断ることがある。
+func _on_vote_input(event: InputEvent) -> bool:
+	if event is InputEventKey and event.pressed:
+		var digit: int = RoundVote.digit_of((event as InputEventKey).physical_keycode)
+		if digit > 0 and not event.echo:
+			play.vote(digit)
+		return digit > 0
+	if event is InputEventMouseMotion:
+		if holds_mouse.call():
+			hud.ballot.move_pointer((event as InputEventMouseMotion).relative)
+		else:
+			hud.ballot.put_pointer((event as InputEventMouseMotion).position, false)
+		return true
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var held: bool = holds_mouse.call()
+		if not held:
+			hud.ballot.put_pointer((event as InputEventMouseButton).position, false)
+		play.vote(hud.ballot.pointed())
+		return held # 固定されていなければ、続けて固定を取り直す
+	return false
 
 
 ## F2 で開け閉めし、Esc でも閉じる。使ったキーなら true。

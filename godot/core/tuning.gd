@@ -183,6 +183,7 @@ static func _make_groups() -> Array[Group]:
 			_item("Clone.LIMIT", "1人が持てる分身の上限", "体", 0, 8, 1, "0 にすると出ません。順位の数より多くは出ません"),
 			_item("RoundClock.PLAY_SECONDS", "ラウンドの長さ", "秒", 10, 1800, 10, "途中で変えると、過ぎた時間はそのままで残りが変わります"),
 			_item("RoundClock.RESULT_SECONDS", "結果の画面の時間", "秒", 1, 60, 1),
+			_item("RoundClock.VOTE_SECONDS", "次のマップの投票の時間", "秒", 1, 60, 1),
 		]),
 		_group("ボット", [
 			_item("Rules.SOLO_BOTS", "1人で遊ぶときのボットの数", "体", 0, 10, 1),

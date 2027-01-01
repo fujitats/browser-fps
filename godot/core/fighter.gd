@@ -22,6 +22,8 @@ var deaths: int = 0
 ## 試合全体の合計。ラウンドが変わっても残る
 var total_kills: int = 0
 var total_deaths: int = 0
+## 次のマップの投票で選んだマップの番号。0 なら、まだ投票していない
+var vote: int = 0
 ## 何回目の命か。復活する前の古い知らせを見分ける
 var life: int = 0
 var respawn_at: float = 0.0

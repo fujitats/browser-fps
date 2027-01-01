@@ -373,7 +373,9 @@ func show_match(health: int, clock: RoundClock) -> void:
 	_health_bar.value = health
 	_health.text = str(health)
 	var left: int = ceili(clock.left)
-	_round.text = "次のラウンドまで" if clock.resting else "ラウンド %d" % clock.number
+	_round.text = "ラウンド %d" % clock.number
+	if clock.resting:
+		_round.text = "投票の締め切りまで" if clock.voting else "次のマップの投票まで"
 	_left.text = "%d秒" % left if clock.resting else "残り " + Hud.time_text(left)
 	_left.add_theme_color_override("font_color", Shapes.color(Hud.WARM_COLOR if left <= Hud.HURRY_SECONDS else MenuLook.TEXT))
 

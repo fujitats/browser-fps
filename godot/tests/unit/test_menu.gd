@@ -314,7 +314,10 @@ func test_一時停止の間も_体力と残り時間が_何を開いていて�
 	latest.clock.resting = true
 	latest.clock.left = 5.5
 	main._process(0.0)
-	assert_eq([main.menu._round.text, main.menu._left.text], ["次のラウンドまで", "6秒"])
+	assert_eq([main.menu._round.text, main.menu._left.text], ["次のマップの投票まで", "6秒"])
+	latest.clock.voting = true
+	main._process(0.0)
+	assert_eq([main.menu._round.text, main.menu._left.text], ["投票の締め切りまで", "6秒"])
 
 
 func test_操作方法に_視点の動かし方と_一時停止のしかたがある() -> void:

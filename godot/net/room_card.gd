@@ -12,7 +12,7 @@ var humans: int
 var max_humans: int
 ## マップの番号
 var map: int
-## ラウンドの結果を見せている間か
+## ラウンドの合間(結果と投票)か
 var resting: bool
 ## ラウンドか、次のラウンドまでの残り(秒)
 var left: float

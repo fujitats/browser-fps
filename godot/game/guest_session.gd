@@ -78,6 +78,10 @@ func scan(pose: Pose) -> void:
 	_network.send(_link, Wire.with_pose("scan", pose))
 
 
+func vote(number: int) -> void:
+	_network.send(_link, Wire.vote(number))
+
+
 func leave() -> void:
 	_over = true
 	_network.leave()

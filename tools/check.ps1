@@ -253,6 +253,7 @@ $keyInfo = @{ KeyW = @('w', 87); KeyA = @('a', 65); KeyS = @('s', 83); KeyD = @(
   KeyC = @('c', 67); ShiftLeft = @('Shift', 16); ControlLeft = @('Control', 17) }
 $keyInfo.KeyE = @('e', 69)
 $keyInfo.F2 = @('F2', 113)
+$keyInfo.Digit2 = @('2', 50)
 function Send-Key($page, [string]$code, [string]$type, [int]$modifiers = 0) {
   Send-Cdp $page 'Input.dispatchKeyEvent' @{ type = $type; code = $code; key = $keyInfo[$code][0]; windowsVirtualKeyCode = $keyInfo[$code][1]; modifiers = $modifiers } | Out-Null
 }
@@ -489,6 +490,7 @@ try {
   Open-Game $a '?debug=1&round=4' # 4秒ごとに次のラウンドになる
   Invoke-Click $a 'solo'
   Test-Playing $a | Out-Null
+  $round = [Diagnostics.Stopwatch]::StartNew()
   Send-Key $a 'KeyW' 'keyDown'; Invoke-Fire $a 1500; Send-Key $a 'KeyW' 'keyUp'
   Save-Shot $a '3-solo'
   Assert-That '撃つと音が鳴る' ((Invoke-Js $a 'window.__sound.played') -gt 5)
@@ -504,8 +506,14 @@ try {
   Send-Key $a 'ControlLeft' 'keyUp'
 
   Write-Host '--- ラウンドの切り替わり ---'
-  Start-Sleep -Seconds 14 # 結果を見せる8秒をはさんで、次のマップの試合へ移る
-  Assert-That '次のラウンドと次のマップへ移っても続く' (Invoke-Js $a 'window.__playing === true')
+  # 戦う4秒、結果の8秒、投票の10秒の後に、投票で決まったマップの試合へ移る。投票は12〜22秒の間
+  Start-Sleep -Milliseconds ([Math]::Max(0, 14000 - $round.ElapsedMilliseconds))
+  Send-Key $a 'Digit2' 'keyDown'; Send-Key $a 'Digit2' 'keyUp'
+  Start-Sleep -Milliseconds 300
+  Assert-That '投票の間も、マウスの固定は外れない' (Invoke-Js $a '!!document.pointerLockElement && window.__playing === true')
+  Save-Shot $a '4-vote'
+  Start-Sleep -Milliseconds ([Math]::Max(0, 23500 - $round.ElapsedMilliseconds))
+  Assert-That '投票の後、次のラウンドへ移っても続く' (Invoke-Js $a '!!document.pointerLockElement && window.__playing === true')
   Save-Shot $a '4-next-round'
 
   Write-Host '--- 一時停止と退出 ---'

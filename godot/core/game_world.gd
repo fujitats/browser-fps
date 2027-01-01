@@ -36,6 +36,9 @@ var time: float = 0.0
 var clock: RoundClock = RoundClock.new()
 ## いまのマップの番号。変えるときは change_map() を使う
 var map: int = Arena.number
+## 直前の投票で、いちばん多かった票の数と、その票数で並んだマップの数。締め切ったときに決まり、後から人が抜けても変わらない
+var won_votes: int = 0
+var tied_maps: int = 0
 ## 通常のボットの強さ。試合の途中で変えると、すぐに効く
 var bot_level: BotStrength.Level = BotStrength.DEFAULT
 ## ボットがスキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を使うか。
@@ -512,9 +515,13 @@ func _heal(shooter: Fighter, victim: Fighter) -> int:
 
 func update(dt: float) -> void:
 	time += dt
+	var voting: bool = clock.voting
 	if clock.advance(dt):
 		_start_round()
-	if not clock.resting: # 結果を見せている間は、全員がその場で止まる
+	elif clock.voting and not voting:
+		for p: Fighter in players.values():
+			p.vote = 0
+	if not clock.resting: # ラウンドの合間は、全員がその場で止まる
 		_act(dt)
 	var frame: PastFrame = PastFrame.new()
 	frame.time = time
@@ -525,12 +532,24 @@ func update(dt: float) -> void:
 		_history.pop_front()
 
 
-## 次のラウンドを始める。ラウンドの記録を0にして、全員を次のマップに出し直す。全体の記録は残す。
+## 次のマップに投票する。締め切りまでは、何度でも選び直せる。ボットは投票しない。
+func vote(id: int, number: int) -> void:
+	var p: Fighter = players.get(id)
+	if clock.voting and p != null and not p.bot and Arena.has(number):
+		p.vote = number
+
+
+## 次のラウンドを始める。ラウンドの記録を0にして、全員を投票で決まったマップに出し直す。全体の記録は残す。
 func _start_round() -> void:
 	for p: Fighter in players.values():
 		p.kills = 0
 		p.deaths = 0
-	change_map(Arena.after(map))
+	var votes: Array[int] = []
+	votes.assign(players.values().map(func(p: Fighter) -> int: return p.vote))
+	var first: Array[int] = MapVote.leaders(votes)
+	won_votes = votes.count(first[0])
+	tied_maps = first.size()
+	change_map(MapVote.pick(votes, random))
 
 
 func _act(dt: float) -> void:
@@ -556,6 +575,8 @@ func snapshot() -> Snapshot:
 	s.time = time
 	s.clock = clock.copy()
 	s.map = map
+	s.won_votes = won_votes
+	s.tied_maps = tied_maps
 	for p: Fighter in players.values():
 		var v: Snapshot.PlayerView = Snapshot.PlayerView.new()
 		v.id = p.id
@@ -576,6 +597,7 @@ func snapshot() -> Snapshot:
 		v.deaths = p.deaths
 		v.total_kills = p.total_kills
 		v.total_deaths = p.total_deaths
+		v.vote = p.vote if clock.voting else 0
 		v.life = p.life
 		v.guard = guard_left(p)
 		v.owner = p.owner
