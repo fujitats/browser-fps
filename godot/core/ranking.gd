@@ -4,27 +4,30 @@ extends RefCounted
 ## 倒されたときに出る分身の数は、ラウンドの順位で決まる。
 
 
-## 同じ人は比べない。撃破が多い人が上、同じなら倒された数が少ない人が上、それも同じなら先に入った人が上。同じ順位の人はいない。
-static func is_ahead(kills_a: int, deaths_a: int, id_a: int, kills_b: int, deaths_b: int, id_b: int) -> bool:
-	if kills_a != kills_b:
-		return kills_a > kills_b
-	return deaths_a < deaths_b if deaths_a != deaths_b else id_a < id_b
+## 小さい人ほど上。ポイントが多い人、同じなら撃破が多い人、それも同じなら倒された数が少ない人、すべて同じなら先に入った人が上。同じ順位の人はいない。
+static func _key(points: int, kills: int, deaths: int, id: int) -> Array[int]:
+	return [-points, -kills, deaths, id]
 
 
 ## このラウンドの順位で、上から何番目か(1 から)。分身は数えない。
 static func place_of(who: Fighter, players: Array[Fighter]) -> int:
 	var place: int = 1
+	var mine: Array[int] = _round_key(who)
 	for p: Fighter in players:
 		if p != who and p.owner == 0:
-			place += int(is_ahead(p.kills, p.deaths, p.id, who.kills, who.deaths, who.id))
+			place += int(_round_key(p) < mine)
 	return place
+
+
+static func _round_key(p: Fighter) -> Array[int]:
+	return _key(Points.of(p.kills, p.deaths), p.kills, p.deaths, p.id)
 
 
 ## このラウンドの順位の順。分身が倒した分は持ち主に付くので、分身は入れない。
 static func by_round(players: Array[Snapshot.PlayerView]) -> Array[Snapshot.PlayerView]:
 	var sorted: Array[Snapshot.PlayerView] = _without_clones(players)
 	sorted.sort_custom(func(a: Snapshot.PlayerView, b: Snapshot.PlayerView) -> bool:
-		return is_ahead(a.kills, a.deaths, a.id, b.kills, b.deaths, b.id))
+		return _key(a.round_points(), a.kills, a.deaths, a.id) < _key(b.round_points(), b.kills, b.deaths, b.id))
 	return sorted
 
 
@@ -32,7 +35,7 @@ static func by_round(players: Array[Snapshot.PlayerView]) -> Array[Snapshot.Play
 static func by_total(players: Array[Snapshot.PlayerView]) -> Array[Snapshot.PlayerView]:
 	var sorted: Array[Snapshot.PlayerView] = _without_clones(players)
 	sorted.sort_custom(func(a: Snapshot.PlayerView, b: Snapshot.PlayerView) -> bool:
-		return is_ahead(a.total_kills, a.total_deaths, a.id, b.total_kills, b.total_deaths, b.id))
+		return _key(a.total_points(), a.total_kills, a.total_deaths, a.id) < _key(b.total_points(), b.total_kills, b.total_deaths, b.id))
 	return sorted
 
 
