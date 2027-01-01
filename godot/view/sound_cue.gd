@@ -32,6 +32,8 @@ var elapsed: float = 0.0
 var amount: int = 25
 ## 頭に当てたか
 var head: bool = false
+## 続けて倒した段階(KillStreak.stage)
+var stage: int = 1
 ## しゃがみから立つ音か
 var up: bool = false
 ## スコープから目を離す音か
