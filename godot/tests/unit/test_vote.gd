@@ -123,10 +123,8 @@ func test_前のラウンドの票は_次の投票に残らない() -> void:
 	var world: GameWorld = _voting_world(1)
 	world.vote(1, 2)
 	_updates(world, VOTE_FRAMES)
-	assert_eq(world.snapshot().votes(), [2] as Array[int], "決まった直後は、知らせるために残す")
-	_updates(world, 60 * 5)
 	assert_eq(world.snapshot().votes(), [0] as Array[int])
-	_updates(world, TO_VOTE - 60 * 5)
+	_updates(world, TO_VOTE)
 	assert_true(world.clock.voting)
 	assert_eq(world.players[1].vote, 0)
 
@@ -139,7 +137,7 @@ func test_抜けた人の票は数えない() -> void:
 	world.remove(2)
 	world.remove(3)
 	_updates(world, VOTE_FRAMES)
-	assert_eq(world.map, 2)
+	assert_eq([world.map, world.won_votes, world.tied_maps], [2, 1, 1])
 
 
 # ---- オンライン ----
@@ -184,10 +182,34 @@ func test_オンラインで_全員に同じ票と残り時間と結果が見え
 	_step(plays, 10)
 	_same(plays, [1, 2, 2], 1)
 	_step(plays, VOTE_FRAMES - 40)
-	_same(plays, [1, 2, 2], 2)
+	_same(plays, [0, 0, 0], 2)
 	for play: Play in plays:
 		assert_eq([play.voting, play.resting, play.alive], [false, false, true])
 		assert_eq(RoundVote.reason(play.buffer.latest()), "投票で決まりました（2票）")
+
+
+func test_締め切りの後に投票した人が抜けても_全員と途中で入った人に_決まったときの結果が出る() -> void:
+	var host: HostSession = HostSession.new("親", 2, FakeNetwork.new(_rooms), SeededRandom.new(5))
+	var plays: Array[Play] = [_join(host)]
+	host.set_round_seconds(1.0)
+	plays.append(_guest("投票した人"))
+	plays.append(_guest("残る人"))
+	_step(plays, TO_VOTE + 10)
+	assert_true(plays[1].voting)
+	plays[1].vote(2)
+	_step(plays, VOTE_FRAMES)
+	_same(plays, [0, 0, 0], 2)
+	plays[1].session.leave()
+	plays.remove_at(1)
+	_step(plays, 10)
+	plays.append(_guest("後から"))
+	_step(plays, 10)
+	_same(plays, [0, 0, 0], 2)
+	for play: Play in plays:
+		var latest: Snapshot = play.buffer.latest()
+		assert_false(latest.players.any(func(p: Snapshot.PlayerView) -> bool: return p.name == "投票した人"))
+		assert_gt(latest.clock.news_left, 0.0, "まだ知らせている間")
+		assert_eq(RoundVote.reason(latest), "投票で決まりました（1票）")
 
 
 func _same(plays: Array[Play], votes: Array, map: int) -> void:
@@ -206,9 +228,16 @@ func test_通信の形() -> void:
 	var snapshot: Snapshot = _voting_world(2).snapshot()
 	snapshot.players[1].vote = 3
 	snapshot.clock.news_left = 1.5
+	snapshot.won_votes = 4
+	snapshot.tied_maps = 2
 	var raw: Dictionary = Wire.from_snapshot(snapshot)
 	var read: Snapshot = Wire.to_snapshot(raw)
 	assert_eq([read.clock.voting, read.clock.news_left, read.votes()], [true, 1.5, [0, 3] as Array[int]])
+	assert_eq([read.won_votes, read.tied_maps], [4, 2])
+	for bad: Array in [["wonVotes", -1], ["wonVotes", 0.5], ["tiedMaps", 0], ["tiedMaps", "1"]]:
+		var broken: Dictionary = raw.duplicate(true)
+		broken.round[bad[0]] = bad[1]
+		assert_null(Wire.to_snapshot(broken), str(bad))
 	raw.players[1].vote = Arena.COUNT + 1
 	assert_null(Wire.to_snapshot(raw), "ないマップの票は読まない")
 
@@ -263,11 +292,10 @@ func test_次のラウンドの初めに_決まったマップとわけを知ら
 	assert_eq([hud.ballot.visible, hud._news.visible], [false, true])
 	assert_eq([hud._news_name.text, hud._news_reason.text], ["マップ: 織り路地", "投票で決まりました（1票）"])
 	var latest: Snapshot = play.buffer.latest()
-	latest.find(1).vote = 0
+	latest.won_votes = 0
 	assert_eq(RoundVote.reason(latest), "投票がなかったので、ランダムに決まりました")
-	latest.players[0].vote = 2
-	assert_eq(RoundVote.reason(latest), "投票で決まりました", "票を入れた人が抜けて、数が合わないとき")
-	latest.players[1].vote = 3
+	latest.won_votes = 1
+	latest.tied_maps = 2
 	assert_eq(RoundVote.reason(latest), "1票ずつで並んだので、ランダムに決まりました")
 	latest.clock.news_left = 0.0
 	hud.show_play(play, 0.0, DT)

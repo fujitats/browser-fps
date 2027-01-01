@@ -28,6 +28,9 @@ var time: float = 0.0
 var clock: RoundClock = RoundClock.new()
 ## いまのマップの番号。変えるときは change_map() を使う
 var map: int = Arena.number
+## 直前の投票で、いちばん多かった票の数と、その票数で並んだマップの数。締め切ったときに決まり、後から人が抜けても変わらない
+var won_votes: int = 0
+var tied_maps: int = 0
 ## 通常のボットの強さ。試合の途中で変えると、すぐに効く
 var bot_level: BotStrength.Level = BotStrength.DEFAULT
 ## ボットがスキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を使うか。
@@ -492,6 +495,9 @@ func _start_round() -> void:
 		p.deaths = 0
 	var votes: Array[int] = []
 	votes.assign(players.values().map(func(p: Fighter) -> int: return p.vote))
+	var first: Array[int] = MapVote.leaders(votes)
+	won_votes = votes.count(first[0])
+	tied_maps = first.size()
 	change_map(MapVote.pick(votes, random))
 
 
@@ -518,6 +524,8 @@ func snapshot() -> Snapshot:
 	s.time = time
 	s.clock = clock.copy()
 	s.map = map
+	s.won_votes = won_votes
+	s.tied_maps = tied_maps
 	for p: Fighter in players.values():
 		var v: Snapshot.PlayerView = Snapshot.PlayerView.new()
 		v.id = p.id
@@ -538,7 +546,7 @@ func snapshot() -> Snapshot:
 		v.deaths = p.deaths
 		v.total_kills = p.total_kills
 		v.total_deaths = p.total_deaths
-		v.vote = p.vote if clock.voting or clock.news_left > 0.0 else 0
+		v.vote = p.vote if clock.voting else 0
 		v.life = p.life
 		v.guard = guard_left(p)
 		v.owner = p.owner

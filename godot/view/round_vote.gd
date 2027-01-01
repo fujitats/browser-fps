@@ -122,14 +122,9 @@ static func digit_of(key: Key) -> int:
 
 ## 決まったわけ。次のラウンドの初めに、マップの名前と一緒に出す。
 static func reason(snapshot: Snapshot) -> String:
-	var votes: Array[int] = snapshot.votes()
-	var first: Array[int] = MapVote.leaders(votes)
-	var most: int = votes.count(first[0])
-	if most == 0:
+	if snapshot.won_votes == 0:
 		return "投票がなかったので、ランダムに決まりました"
-	if not first.has(snapshot.map): # 投票した人が、決まった後に部屋を出た
-		return "投票で決まりました"
-	return "投票で決まりました（%d票）" % most if first.size() == 1 else "%d票ずつで並んだので、ランダムに決まりました" % most
+	return ("投票で決まりました（%d票）" if snapshot.tied_maps == 1 else "%d票ずつで並んだので、ランダムに決まりました") % snapshot.won_votes
 
 
 static func news_style() -> StyleBoxFlat:

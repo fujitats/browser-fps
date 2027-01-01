@@ -241,6 +241,8 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 		made.round.voting = true
 	if clock.news_left > 0.0: # 投票で決まったマップを知らせる間だけに付ける欄
 		made.round.newsLeft = clock.news_left
+		made.round.wonVotes = snapshot.won_votes
+		made.round.tiedMaps = snapshot.tied_maps
 	if snapshot.map != Arena.FIRST: # 最初のマップでないときだけに付ける欄
 		made.map = snapshot.map
 	return made
@@ -296,6 +298,11 @@ static func to_snapshot(value: Variant) -> Snapshot:
 	snapshot.clock.left = value.round.left
 	snapshot.clock.voting = snapshot.clock.resting and _flag(value.round, "voting")
 	snapshot.clock.news_left = _number(value.round, "newsLeft")
+	if snapshot.clock.news_left > 0.0:
+		if not _has(value.round, {"wonVotes": Is.COUNT, "tiedMaps": Is.ID}):
+			return null
+		snapshot.won_votes = int(value.round.wonVotes)
+		snapshot.tied_maps = int(value.round.tiedMaps)
 	if value.has("map"):
 		if not _is_map(value.map):
 			return null

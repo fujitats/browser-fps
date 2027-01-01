@@ -25,7 +25,7 @@ class PlayerView extends RefCounted:
 	## 試合全体の合計
 	var total_kills: int = 0
 	var total_deaths: int = 0
-	## 投票で選んだマップの番号。投票の間と、決まった直後だけ入る。0 なら投票していない
+	## 投票で選んだマップの番号。投票の間だけ入る。0 なら投票していない
 	var vote: int = 0
 	var life: int
 	var respawn_in: float
@@ -76,6 +76,9 @@ var map: int = Arena.FIRST
 var players: Array[PlayerView] = []
 ## ラウンドの番号と残り時間
 var clock: RoundClock = RoundClock.new()
+## 投票で決まったわけ。いちばん多かった票の数と、その票数で並んだマップの数。読むのは、決まったマップを知らせる間だけ
+var won_votes: int = 0
+var tied_maps: int = 0
 
 
 ## 全員の票。投票していない人の分は 0。
