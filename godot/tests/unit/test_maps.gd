@@ -264,7 +264,7 @@ func test_試合の途中で初めて出る見た目は_始める前に一度描
 	view.guard = 3.0
 	var foe: Snapshot.PlayerView = view.copy()
 	foe.id = 6
-	foe.owner = 0 # 敵。赤い線も出る
+	foe.owner = 0 # 敵。輪郭の線も出る
 	arena.show_players([view, foe], 1)
 	arena.add_tracer(PackedFloat64Array([0, 1, 0]), PackedFloat64Array([0, 1, 9]), false, true)
 	arena.add_tracer(PackedFloat64Array([0, 1, 0]), PackedFloat64Array([0, 1, 9]), true, false)
