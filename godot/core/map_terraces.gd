@@ -6,12 +6,12 @@ extends MapParts
 
 ## 段1つの高さ。跳べる高さ(約1.2m)より低く、跳ばずに上れる段差より高い
 const TIER: float = 1.1
-const CLIFF: int = 0xd8b9a4
-## 下の段ほど赤く、頂上ほど白い
-const STRATA: Array[int] = [0xc9776f, 0xdb9d88, 0xebc6ae, 0xfaf0e2]
-const PILLAR: int = 0xf6f3ec
-const DIKE: int = 0xe4d6c3
-const RAMP: int = 0xb8655f
+const CLIFF: int = 0xb4b4b4
+## 下の段ほど暗く、頂上ほど白い
+const STRATA: Array[int] = [0x8c8c8c, 0xaaaaaa, 0xc8c8c8, 0xe6e6e6]
+const PILLAR: int = 0xf4f4f4
+const DIKE: int = 0xd4d4d4
+const RAMP: int = 0x646464
 ## 塩田のあぜ。しゃがめば体が隠れ、立てば撃てて、跳べば越えられる
 const DIKE_HEIGHT: float = 1.0
 const DIKE_THICK: float = 0.8

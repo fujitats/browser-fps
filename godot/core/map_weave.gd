@@ -2,7 +2,7 @@ class_name WeaveMap
 extends MapParts
 ## マップ3「織り路地」。染め物の町の、高い壁にはさまれた細い路地。縦糸と横糸のように、南北と東西の路地が交わるたびに、上をまたぐ側と下をくぐる側が入れ替わる。
 ## どの路地も上り下りを繰り返すので、先が見えない。上の路地からは、交わる所で下の路地へ飛び降りられる。見通しは短く、出会い頭の撃ち合いになる。
-## 階段と床の色が路地の向き(南北は赤、東西は黄)を、壁の色が通り抜けられるか(紫なら織り場、青なら蔵)を表す。
+## 階段と床の明るさが路地の向き(南北は暗め、東西は明るめ)を、壁の明るさが通り抜けられるか(明るければ織り場、暗ければ蔵)を表す。
 
 ## 路地の真ん中の位置(南北の路地は x、東西の路地は z)と、幅の半分
 const LANES: Array[float] = [-18.0, -6.0, 6.0, 18.0]
@@ -17,12 +17,12 @@ const DOORWAY: float = 1.5
 const DOOR_TOP: float = 2.3
 const CLOTH_BOTTOM: float = 6.8
 
-const INDIGO: int = 0x7583b4
-const PLUM: int = 0x9c7fa6
-const WARP: int = 0xb84a3c
-const WEFT: int = 0xd29b3a
-const LOOM: int = 0x5e9c92
-const BALE: int = 0xcbbfa6
+const INDIGO: int = 0x565656
+const PLUM: int = 0xb0b0b0
+const WARP: int = 0x848484
+const WEFT: int = 0xe0e0e0
+const LOOM: int = 0x707070
+const BALE: int = 0xcacaca
 
 const SPAWNS: Array[Vector2i] = [
 	# まわりの道
