@@ -12,24 +12,40 @@ const LIMIT_FROM: float = -12.0
 const LIMIT_KNEE: float = 30.0
 const LIMIT_RATIO: float = 8.0
 const LIMIT_RELEASE: float = 0.12
+## 音量の設定まで掛けた後の、いちばん大きい所。1 を超えると、機械が波の頭を切り落として音が割れる
+const CEILING: float = 0.9
 
-## 1コマに進める残響作りの量(サンプル数)
+## 1コマに進める残響作りの量(サンプル数)と、波形作りの量(SoundSynth.HOP の何回分か)
 const ECHO_WORK: int = 3000
+const TAKE_WORK: int = 10
+## 音の速さ(m/秒)。遠い音ほど遅れて届く
+const SOUND_SPEED: float = 340.0
+## こもり具合の段。0 はこもらない。前もって全部作っておけるよう、1オクターブ刻みにまとめる
+const CUTOFFS: Array[float] = [0.0, 8000.0, 4000.0, 2000.0, 1000.0, 500.0]
+## 真後ろの音は耳の陰になるので、高い音と大きさをこの割合だけ減らす
+const BEHIND_MUFFLE: float = 0.6
+const BEHIND_QUIET: float = 0.25
 ## 壁や床の向こうの音の残響は、この高さより上を落とす
 const BLOCKED_ECHO_CUTOFF: float = 700.0
 
 static var _knee: float = _find_knee()
+## 抑えた分を持ち上げる倍率
+static var _makeup: float = pow(1.0 / _bend(1.0, _knee), 0.6)
 
 var max_voices: int = 24
 var voices: Array[Voice] = []
 var ear: PackedFloat64Array = PackedFloat64Array([0.0, 0.0, 0.0])
+var _yaw: float = 0.0
 var effects_gain: float = 1.0
+var _master_gain: float = 1.0
 var _listener: AudioListener3D = AudioListener3D.new()
 ## 作った音。中身が同じなら使い回す
 var _rendered: Dictionary[String, PackedFloat32Array] = {}
 var _takes: Dictionary[String, SoundSynth.Take] = {}
 var _echoes: Dictionary[String, SoundEcho] = {}
 var _echo_queue: Array[SoundEcho] = []
+## 作りかけの波形。前から順に進める
+var _take_queue: Array[SoundSynth.Take] = []
 ## 音が鳴り終わった後の残響
 var _tails: Array[Tail] = []
 var _squeeze: float = 1.0
@@ -54,6 +70,8 @@ class Voice extends RefCounted:
 	var _volume: float
 	var _pitch: float
 	var _age: float = 0.0
+	## 音が届くまでの残りの秒
+	var _wait: float = 0.0
 	var _fade: float = 0.0
 	var _fade_left: float = 0.0
 
@@ -87,11 +105,19 @@ class Voice extends RefCounted:
 		placed.attenuation_filter_cutoff_hz = 20500.0
 		placed.max_db = 6.0
 		placed.area_mask = 0
-		placed.panning_strength = 2.0 # プロジェクトの初期値の半分を打ち消し、真横の音は片側だけから鳴らす
+		placed.panning_strength = 1.5 # 真横の音も、反対の耳に小さく届く(約 12dB の差)
 		_mixer.add_child(placed)
 		return placed
 
+	## 鳴らし始める。離れた所の音は、届くまで待つ。
 	func start() -> void:
+		if not spec.at.is_empty():
+			_wait = _mixer.distance(spec.at) / SOUND_SPEED
+		if _wait < 1.0 / 120.0: # 画面の更新より細かい遅れは付けられない
+			_wait = 0.0
+			_sound()
+
+	func _sound() -> void:
 		_dry.call(&"play")
 		if _wet != null:
 			_wet.call(&"play")
@@ -109,7 +135,7 @@ class Voice extends RefCounted:
 		gain = _volume
 		if not spec.at.is_empty():
 			var far: float = _mixer.distance(spec.at)
-			gain *= SoundMixer.reach_gain(far, spec) * SoundMixer.distance_gain(far, spec.near)
+			gain *= SoundMixer.reach_gain(far, spec) * SoundMixer.distance_gain(far, spec.near) * (1.0 - BEHIND_QUIET * _mixer.behind(spec.at))
 		_apply(gain)
 
 	func _apply(level: float) -> void:
@@ -118,7 +144,7 @@ class Voice extends RefCounted:
 			_wet.set(&"volume_db", linear_to_db(maxf(1e-5, level * echo.scale * spec.echo)))
 
 	func level() -> float:
-		return take.level(_age * _pitch) * gain
+		return take.level(_age * _pitch) * gain if _wait <= 0.0 else 0.0
 
 	## 途中で消す。ぶつっと切れないよう、短く絞ってから片付ける。
 	func stop(fade: float = 0.08) -> void:
@@ -129,6 +155,11 @@ class Voice extends RefCounted:
 		_fade_left = fade + 0.02
 
 	func update(dt: float) -> void:
+		if _wait > 0.0 and not stopping:
+			_wait -= dt
+			if _wait <= 0.0:
+				_sound()
+			return
 		_age += dt
 		if stopping:
 			gain *= exp(-dt / _fade)
@@ -155,14 +186,15 @@ func _init() -> void:
 
 func _ready() -> void:
 	if AudioServer.get_bus_index(BUS) < 0:
-		AudioServer.add_bus()
+		AudioServer.bus_count += 1 # add_bus() は使わない。Web では通り道の番号が入れ替わり、全体の音量が効かなくなる(Godot 4.7.2)
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, BUS)
 	_listener.make_current()
 
 
 ## 音量は 0〜1。耳に合うよう2乗して使う。
 func set_volume(master: float, effects: float) -> void:
-	_set_bus(0, master ** 2)
+	_master_gain = master ** 2
+	_set_bus(0, _master_gain)
 	effects_gain = effects ** 2
 	_update_bus()
 
@@ -172,10 +204,19 @@ func listen(p_ear: PackedFloat64Array, yaw: float) -> void:
 	ear = p_ear
 	_listener.position = Vector3(ear[0], ear[1], ear[2])
 	_listener.rotation.y = yaw
+	_yaw = yaw
 
 
 func distance(at: PackedFloat64Array) -> float:
 	return sqrt((at[0] - ear[0]) ** 2 + (at[1] - ear[1]) ** 2 + (at[2] - ear[2]) ** 2)
+
+
+## どれだけ真後ろにあるか。真横から前なら 0、真後ろなら 1。
+func behind(at: PackedFloat64Array) -> float:
+	var x: float = at[0] - ear[0]
+	var z: float = at[2] - ear[2]
+	var far: float = sqrt(x * x + z * z)
+	return maxf(0.0, (x * sin(_yaw) + z * cos(_yaw)) / far) if far > 0.5 else 0.0 # 前は (-sin, -cos)。体に重なる音には向きがない
 
 
 ## 遠さによる小ささ。near までは満額。
@@ -218,28 +259,67 @@ func play(spec: SoundSpec) -> Voice:
 	return voice
 
 
-## 波形。こもり具合は半オクターブ刻みにまとめて使い回す。
+## いまの遠さ・壁・向きでの、こもり具合の段。
+func cutoff(spec: SoundSpec) -> float:
+	if spec.at.is_empty():
+		return 0.0
+	var hertz: float = air_cutoff(distance(spec.at), spec.blocked) * spec.bright * (1.0 - BEHIND_MUFFLE * behind(spec.at))
+	if hertz > CUTOFFS[1] * sqrt(2.0):
+		return 0.0
+	return CUTOFFS[clampi(1 + roundi(log(CUTOFFS[1] / hertz) / log(2.0)), 1, CUTOFFS.size() - 1)]
+
+
+## 鳴らせる波形。いまのこもり具合のものがまだなら、いちばん近いできあがったもので代え、次のために作っておく。1つもなければ、その場で作る。
 func take(spec: SoundSpec) -> SoundSynth.Take:
-	var cutoff: float = 0.0
-	if not spec.at.is_empty():
-		cutoff = pow(2.0, roundf(log(air_cutoff(distance(spec.at), spec.blocked)) / log(2.0) * 2.0) / 2.0)
-		if cutoff > 16000.0:
-			cutoff = 0.0
 	var contents: String = spec.contents()
-	var key: String = "%d %s" % [roundi(cutoff), contents]
+	var wanted: float = cutoff(spec)
+	var made: SoundSynth.Take = _take(contents, spec, wanted)
+	if made.dry != null:
+		return made
+	var place: int = CUTOFFS.find(wanted)
+	for off: int in range(1, CUTOFFS.size()):
+		for n: int in [place + off, place - off]:
+			if n >= 0 and n < CUTOFFS.size():
+				var other: SoundSynth.Take = _takes.get(_key(contents, CUTOFFS[n]))
+				if other != null and other.dry != null:
+					_take_queue.erase(made)
+					_take_queue.push_front(made)
+					return other
+	made.work(1000000)
+	_take_queue.erase(made)
+	return made
+
+
+func _take(contents: String, spec: SoundSpec, p_cutoff: float) -> SoundSynth.Take:
+	var key: String = _key(contents, p_cutoff)
 	if not _takes.has(key):
-		_takes[key] = SoundSynth.bake(_render(contents, spec), cutoff)
+		_takes[key] = SoundSynth.Take.new(_render(contents, spec), p_cutoff)
+		_take_queue.append(_takes[key])
 	return _takes[key]
+
+
+static func _key(contents: String, p_cutoff: float) -> String:
+	return "%d %s" % [roundi(p_cutoff), contents]
+
+
+## 鳴る前に作っておく。位置のある音は、こもり具合の段をすべて作る。
+func prepare(spec: SoundSpec) -> void:
+	var contents: String = spec.contents()
+	for p_cutoff: float in CUTOFFS if not spec.at.is_empty() else CUTOFFS.slice(0, 1):
+		_take(contents, spec, p_cutoff)
+	echo(spec)
+	if not spec.at.is_empty():
+		spec.blocked = true
+		echo(spec)
 
 
 ## 残響。初めての音なら作り始める。残響のない音なら null。
 func echo(spec: SoundSpec) -> SoundEcho:
 	if spec.echo <= 0.0:
 		return null
-	var contents: String = spec.contents()
-	var key: String = "%s %s" % [spec.blocked, contents]
+	var key: String = "%s %s" % [spec.blocked, spec.family()]
 	if not _echoes.has(key):
-		var samples: PackedFloat32Array = _render(contents, spec)
+		var samples: PackedFloat32Array = _render(spec.contents(), spec)
 		_echoes[key] = SoundEcho.new(SoundSynth.muffled(samples, BLOCKED_ECHO_CUTOFF) if spec.blocked else samples)
 		_echo_queue.append(_echoes[key])
 	return _echoes[key]
@@ -247,7 +327,7 @@ func echo(spec: SoundSpec) -> SoundEcho:
 
 ## 前もって作っておく音が、残響まで全部できたか。
 func is_idle() -> bool:
-	return _echo_queue.is_empty()
+	return _echo_queue.is_empty() and _take_queue.is_empty()
 
 
 func _render(contents: String, spec: SoundSpec) -> PackedFloat32Array:
@@ -275,23 +355,32 @@ func _process(delta: float) -> void:
 			tail.player.queue_free()
 			_tails.erase(tail)
 	_limit(delta)
-	if not _echo_queue.is_empty() and _echo_queue[0].work(ECHO_WORK):
+	if not _take_queue.is_empty():
+		if _take_queue[0].work(TAKE_WORK):
+			_take_queue.pop_front()
+	elif not _echo_queue.is_empty() and _echo_queue[0].work(ECHO_WORK):
 		_echo_queue.pop_front()
 
 
 ## いま鳴っている音の合計から、全体をどれだけ抑えるかを決める。大きくなったらすぐ抑え、静かになったらゆっくり戻す。
 func _limit(dt: float) -> void:
 	var power: float = 0.0
+	var most: float = 0.0 # 波の頭がすべて重なったときの大きさ
 	for v: Voice in voices:
-		power += v.level() ** 2
+		var level: float = v.level()
+		power += level ** 2
+		most += level
 	var loud: float = sqrt(power) * BUS_GAIN
 	var target: float = _curve(loud) / loud if loud > 1e-4 else 1.0
+	var out: float = most * BUS_GAIN * _makeup * effects_gain * _master_gain
+	if out * target > CEILING:
+		target = CEILING / out
 	_squeeze = target if target < _squeeze else target + (_squeeze - target) * exp(-dt / LIMIT_RELEASE)
 	_update_bus()
 
 
 func _update_bus() -> void:
-	_set_bus(AudioServer.get_bus_index(BUS), effects_gain * BUS_GAIN * _squeeze * pow(1.0 / _curve(1.0), 0.6))
+	_set_bus(AudioServer.get_bus_index(BUS), effects_gain * BUS_GAIN * _squeeze * _makeup)
 
 
 static func _set_bus(bus: int, gain: float) -> void:

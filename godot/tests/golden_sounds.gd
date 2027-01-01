@@ -5,7 +5,7 @@ extends RefCounted
 const WHERE: Array[float] = [1.0, 2.0, 3.0]
 ## 足元の床や、上下の階で変わる音
 const UNDERFOOT: Array[SoundCue.Name] = [SoundCue.Name.STEP_WALK, SoundCue.Name.STEP_SPRINT, SoundCue.Name.STEP_CROUCH, SoundCue.Name.LAND, SoundCue.Name.JUMP, SoundCue.Name.SLIDE, SoundCue.Name.CROUCH]
-## 記録する音と、その並び。分身を倒した音(CLONE_KILL)の中身は入れていない
+## 記録する音と、その並び。分身を倒した音(CLONE_KILL)・現れた音(APPEAR)・ラウンドの鐘の中身は入れていない
 const SOUNDS: Array[SoundCue.Name] = [
 	SoundCue.Name.SHOT, SoundCue.Name.HEAVY_SHOT, SoundCue.Name.RELOAD, SoundCue.Name.IMPACT_WALL, SoundCue.Name.IMPACT_BODY, SoundCue.Name.IMPACT_HEAD,
 	SoundCue.Name.HIT, SoundCue.Name.KILL, SoundCue.Name.HURT, SoundCue.Name.DEATH, SoundCue.Name.RESPAWN, SoundCue.Name.STEP_WALK,
@@ -40,7 +40,7 @@ static func recipes() -> Array:
 					cue.set(key, more[key])
 				var s: SoundSpec = SoundRecipes.make(cue)
 				made.append({"name": SoundRecorder.name_of(sound), "options": SoundRecorder.numbers(cue).map(GoldenRecorder.num),
-					"place": [int(not s.at.is_empty()), s.volume, s.priority, s.near, GoldenRecorder.num(s.reach), int(s.blocked), s.echo],
+					"place": [int(not s.at.is_empty()), s.volume, s.priority, s.near, GoldenRecorder.num(s.reach), int(s.blocked), s.echo, s.bright],
 					"layers": s.layers.map(func(layer: SoundSpec.Layer) -> Array: return layer.numbers())})
 	return made
 
@@ -48,8 +48,8 @@ static func recipes() -> Array:
 ## 同じ音の中での鳴らし分け。
 static func _variations(sound: SoundCue.Name) -> Array:
 	match sound:
-		SoundCue.Name.SHOT:
-			return [{"heat": 0.0}, {"heat": 0.375}, {"heat": 1.0}]
+		SoundCue.Name.SHOT, SoundCue.Name.HEAVY_SHOT:
+			return [{}, {"take": 2}, {"far": true}, {"indoor": true}]
 		SoundCue.Name.HIT:
 			return [{}, {"head": true}]
 		SoundCue.Name.HURT:

@@ -79,5 +79,5 @@ func test_記録の試合に_大事な場面がすべてある() -> void:
 	for what: String in seen:
 		assert_gt(seen[what], 0, what)
 	for sound: SoundCue.Name in SoundCue.Name.values():
-		if sound not in [SoundCue.Name.RELOAD, SoundCue.Name.HEAVY_SHOT, SoundCue.Name.SCANNED]: # 自分の装填と一発は操作したときに鳴る。ボットは覗いて撃たず、サーチも使わない
+		if sound not in [SoundCue.Name.RELOAD, SoundCue.Name.HEAVY_SHOT, SoundCue.Name.SCANNED, SoundCue.Name.ROUND_END, SoundCue.Name.ROUND_START]: # 自分の装填と一発は操作したときに鳴る。記録の試合は1ラウンドの中で終わる。ボットは覗いて撃たず、サーチも使わない
 			assert_true(heard.has(SoundRecorder.name_of(sound)), "鳴る音: " + SoundRecorder.name_of(sound))

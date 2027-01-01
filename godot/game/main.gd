@@ -406,7 +406,7 @@ static func _now() -> float:
 
 
 func _on_event(e: GameEvent) -> void:
-	soundscape.event(e, play.session.my_id, _now())
+	soundscape.event(e, play.session.my_id)
 	var mine: bool = e.by == play.session.my_id
 	match e.kind:
 		GameEvent.Kind.SHOT:
@@ -426,9 +426,7 @@ func _on_event(e: GameEvent) -> void:
 
 func _on_shot(scoped: bool) -> void:
 	arena.kick(scoped)
-	var cue: SoundCue = SoundCue.new(SoundCue.Name.HEAVY_SHOT if scoped else SoundCue.Name.SHOT)
-	cue.heat = play.weapon.shot_heat
-	sounds.play(cue)
+	soundscape.own_shot(scoped)
 
 
 func _on_moved(dt: float) -> void:

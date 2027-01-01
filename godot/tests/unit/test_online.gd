@@ -406,7 +406,7 @@ func test_分身が_両方の画面で同じに見え_得点もそろう() -> vo
 			assert_eq(seat.play.kill_log.texts()[-1], "%sの分身 が %s を倒しました" % [["親", "参加者"][turn], ["参加者", "親"][turn]])
 		var recorder: SoundRecorder = autofree(SoundRecorder.new())
 		var ears: Soundscape = Soundscape.new(recorder)
-		enemy.play.event_happened.connect(func(e: GameEvent) -> void: ears.event(e, enemy.session.my_id, _time))
+		enemy.play.event_happened.connect(func(e: GameEvent) -> void: ears.event(e, enemy.session.my_id))
 		world._damage(world.players[enemy.session.my_id], world.players[id], false, Rules.MAX_HP)
 		_run(seats, 3)
 		assert_eq(recorder.names, "hit cloneKill", "倒した人の画面で鳴る音")

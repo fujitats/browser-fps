@@ -1,0 +1,27 @@
+# 効果音の素材
+
+`godot/assets/sounds/` の音は、下の録音を切り出し、重ね、音量をそろえて作ったものです。元の録音は大きいので、リポジトリには入れていません。
+
+元の録音は、すべて **CC0 1.0**（著作権を放棄したもの。商用でも、表記なしで使えます）です。2027年1月1日に、それぞれの配布ページの表示で確かめました。作者の名前は、義務ではありませんが、お礼として残します。
+
+| フォルダー | 元の録音 | 作者 | 使っている所 |
+| --- | --- | --- | --- |
+| `guns/` | [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library)（`AK-47`・`SKS`・`Tikka`） | Ben Jaszczak、Brian Nelson、Kevin Heras、Matthew Nanney | 銃声（近く・遠く）、全弾の一発 |
+| `reload/` | [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds)（`assaultriflereload1.wav`） | SpringySpringo | リロード |
+| `reload/` | [Gun Reload Sound Effects](https://opengameart.org/content/gun-reload-sound-effects)（`clipload1.wav`・`clipload2.wav`） | BMacZero（Brian MacIntosh） | リロード、スコープの操作 |
+| `rpg/` | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | Kenney | 木の足音、衣擦れ、金具 |
+| `steps/` | [Fantozzi's Footsteps (Grass/Sand & Stone)](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone)（`flac`） | Fantozzi | コンクリートと金属の足音、滑る音、壁の破片 |
+| `sfx/` | [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) | rubberduck | 壁への着弾、着地、ラウンドの鐘 |
+| `woodmetal/` | [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | rubberduck | 金属の足音、壁と頭への着弾 |
+| `punch/` | [37 hits/punches](https://opengameart.org/content/37-hitspunches) | Independent.nu | 体と頭への着弾、被弾 |
+
+## 作り直す
+
+素材を変えるときだけ要ります。上の録音を、表のフォルダーの名前で1か所に展開し（フォルダーの中は、音のファイルを直接置きます。`guns/` だけは銃の名前のフォルダーごと置きます）、Python に `numpy`・`scipy`・`soundfile` を入れて流します。
+
+```bash
+python tools/sounds/make_sounds.py <録音のフォルダー> godot/assets/sounds
+godot --headless --path godot --import
+```
+
+素材の名前や数を変えたら、`godot/view/sound_clips.gd` の一覧も直します。

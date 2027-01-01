@@ -1,6 +1,6 @@
 class_name SoundSynth
 extends RefCounted
-## 層の重ね合わせから波形を作る。Web の Godot では鳴らす途中でフィルターをかけられないので、こもり具合も波形に焼き込む。
+## 層の重ね合わせから波形を作る。録音もここで混ぜる。Web の Godot では鳴らす途中でフィルターをかけられないので、こもり具合も波形に焼き込む。
 ## 波とノイズの作り方は Web Audio に合わせている。
 
 const RATE: int = 44100
@@ -20,6 +20,67 @@ class Take extends RefCounted:
 	var seconds: float
 	## HOP 秒ごとの、いちばん大きい所
 	var peaks: PackedFloat32Array = PackedFloat32Array()
+	var _source: PackedFloat32Array
+	var _data: PackedByteArray = PackedByteArray()
+	var _done: int = 0
+	## こもらせるフィルターの係数と、直前の値
+	var _b: float = 0.0
+	var _a1: float = 0.0
+	var _a2: float = 0.0
+	var _x1: float = 0.0
+	var _x2: float = 0.0
+	var _y1: float = 0.0
+	var _y2: float = 0.0
+
+	## render で作った音を、鳴らせる形にする。cutoff より高い音は落とす。0 なら落とさない。できあがるのは work を終えてから。
+	func _init(rendered: PackedFloat32Array, cutoff: float) -> void:
+		_source = rendered
+		seconds = float(rendered.size()) / RATE
+		_data.resize(rendered.size() * 2)
+		dry_scale = SoundSynth.peak(rendered, 0, rendered.size())
+		if cutoff > 0.0:
+			dry_scale *= 1.2 # フィルターで、わずかに元より大きくなることがある
+			var w: float = TAU * minf(cutoff, RATE * 0.49) / RATE
+			var alpha: float = sin(w) / (2.0 * db_to_linear(1.0))
+			_b = (1.0 - cos(w)) / 2.0 / (1.0 + alpha)
+			_a1 = -2.0 * cos(w) / (1.0 + alpha)
+			_a2 = (1.0 - alpha) / (1.0 + alpha)
+
+	## hops * HOP 秒ぶんだけ進める。できあがったら true。画面が止まらないよう、分けて進められる。
+	func work(hops: int) -> bool:
+		if dry != null:
+			return true
+		var hop: int = int(HOP * RATE)
+		for n: int in hops:
+			if _done >= _source.size():
+				break
+			_bake(_done, mini(_done + hop, _source.size()))
+		if _done < _source.size():
+			return false
+		dry = AudioStreamWAV.new()
+		dry.format = AudioStreamWAV.FORMAT_16_BITS
+		dry.mix_rate = RATE
+		dry.data = _data
+		_source = PackedFloat32Array()
+		_data = PackedByteArray()
+		return true
+
+	func _bake(from: int, to: int) -> void:
+		var most: float = 1e-6
+		var filtered: bool = _b > 0.0
+		for i: int in range(from, to):
+			var v: float = _source[i]
+			if filtered:
+				var y: float = _b * (v + 2.0 * _x1 + _x2) - _a1 * _y1 - _a2 * _y2
+				_x2 = _x1
+				_x1 = v
+				_y2 = _y1
+				_y1 = y
+				v = y
+			most = maxf(most, absf(v))
+			_data.encode_s16(i * 2, clampi(int(v / dry_scale * 32767.0), -32767, 32767))
+		peaks.append(most)
+		_done = to
 
 	## これから鳴る所の大きさ。画面の更新の間に鳴る分まで見込む。
 	func level(age: float) -> float:
@@ -40,20 +101,10 @@ static func _white_noise() -> PackedFloat32Array:
 	return noise
 
 
-## render で作った音を、鳴らせる形にする。cutoff より高い音は落とす。0 なら落とさない。
+## render で作った音を、最後まで一度に鳴らせる形にする。
 static func bake(rendered: PackedFloat32Array, cutoff: float) -> Take:
-	var samples: PackedFloat32Array = rendered
-	if cutoff > 0.0:
-		samples = muffled(rendered, cutoff)
-	var take: Take = Take.new()
-	take.seconds = float(samples.size()) / RATE
-	var hop: int = int(HOP * RATE)
-	for start: int in range(0, samples.size(), hop):
-		take.peaks.append(peak(samples, start, mini(start + hop, samples.size())))
-	take.dry_scale = 1e-6
-	for most: float in take.peaks:
-		take.dry_scale = maxf(take.dry_scale, most)
-	take.dry = stream(samples, take.dry_scale, RATE, false)
+	var take: Take = Take.new(rendered, cutoff)
+	take.work(rendered.size())
 	return take
 
 
@@ -65,13 +116,28 @@ static func muffled(samples: PackedFloat32Array, cutoff: float) -> PackedFloat32
 
 static func render(layers: Array[SoundSpec.Layer]) -> PackedFloat32Array:
 	var seconds: float = 0.0
+	var clips: Dictionary[SoundSpec.Layer, PackedFloat32Array] = {}
 	for layer: SoundSpec.Layer in layers:
-		seconds = maxf(seconds, layer.delay + maxf(layer.time, layer.attack + 0.005))
+		if layer.wave == SoundSpec.Wave.CLIP:
+			clips[layer] = SoundClips.samples(int(layer.from) as SoundClips.Kind, int(layer.to)).slice(int(layer.time * RATE))
+			seconds = maxf(seconds, layer.delay + float(clips[layer].size()) / RATE)
+		else:
+			seconds = maxf(seconds, layer.delay + maxf(layer.time, layer.attack + 0.005))
 	var samples: PackedFloat32Array = PackedFloat32Array()
-	samples.resize(ceili(seconds * RATE))
+	samples.resize(maxi(1, ceili(seconds * RATE)))
 	for i: int in layers.size():
-		_add_layer(samples, layers[i], i * 9973)
+		if layers[i].wave == SoundSpec.Wave.CLIP:
+			_add_clip(samples, clips[layers[i]], layers[i])
+		else:
+			_add_layer(samples, layers[i], i * 9973)
 	return samples
+
+
+static func _add_clip(samples: PackedFloat32Array, clip: PackedFloat32Array, layer: SoundSpec.Layer) -> void:
+	var start: int = roundi(layer.delay * RATE)
+	var gain: float = layer.gain
+	for i: int in mini(clip.size(), samples.size() - start):
+		samples[start + i] += clip[i] * gain
 
 
 static func _add_layer(samples: PackedFloat32Array, layer: SoundSpec.Layer, noise_from: int) -> void:

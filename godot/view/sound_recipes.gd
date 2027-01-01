@@ -1,6 +1,6 @@
 class_name SoundRecipes
 extends RefCounted
-## 効果音の中身。いつ鳴らすかは soundscape.gd が決める。
+## 効果音の中身。録音(SoundClips)を主に使い、低い響きや、機械の合図の音だけを波とノイズで足す。いつ鳴らすかは soundscape.gd が決める。
 
 ## 鳴る数が上限に達したときに残す順
 const FAINT: int = 0
@@ -8,6 +8,13 @@ const WORLD: int = 1
 const OWN: int = 2
 
 const GUN_NEAR: float = 7.0
+## 銃声は大きく鋭いので、遠くや壁の向こうでも、ほかの音より高い所が残る
+const GUN_BRIGHT: float = 1.6
+## 屋外と、屋根の下の銃声の響き。屋外の響きは録音にも入っている
+const GUN_ECHO: float = 0.1
+const GUN_ECHO_INDOOR: float = 0.5
+## 遠くで録った銃声は、同じ波の高さでも厚く大きく聞こえるので、近くの録音とそろうように下げる
+const GUN_FAR: float = 0.55
 
 ## 相手の動きの音が届く距離(m)。しゃがめば忍び足になり、ダッシュは遠くまで聞こえる
 const REACH_STEP_CROUCH: float = 5.0
@@ -18,108 +25,113 @@ const REACH_JUMP: float = 14.0
 const REACH_SLIDE: float = 24.0
 const REACH_LAND_SOFT: float = 10.0
 const REACH_LAND_HARD: float = 32.0
+const REACH_APPEAR: float = 20.0
 
 const SINE: SoundSpec.Wave = SoundSpec.Wave.SINE
-const SQUARE: SoundSpec.Wave = SoundSpec.Wave.SQUARE
 const SAWTOOTH: SoundSpec.Wave = SoundSpec.Wave.SAWTOOTH
 const TRIANGLE: SoundSpec.Wave = SoundSpec.Wave.TRIANGLE
 const LOWPASS: SoundSpec.Wave = SoundSpec.Wave.LOWPASS
-const HIGHPASS: SoundSpec.Wave = SoundSpec.Wave.HIGHPASS
 const BANDPASS: SoundSpec.Wave = SoundSpec.Wave.BANDPASS
-
-
-## 床の材質と階による響き。thud: 低い響きの高さと強さ、grit: こする音の高さと強さ、ring: 板の鳴り
-class Underfoot extends RefCounted:
-	var thud: float = 1.0
-	var thud_gain: float = 1.0
-	var grit: float = 1.0
-	var grit_gain: float = 1.0
-	var ring: float = 0.0
 
 
 static func make(cue: SoundCue) -> SoundSpec:
 	var s: SoundSpec = SoundSpec.new()
 	s.at = cue.at
+	s.blocked = cue.blocked
 	var mine: bool = cue.at.is_empty()
 	match cue.name:
 		SoundCue.Name.SHOT:
-			_shot(s, cue.heat, mine)
+			_gun(s, cue, 0.75, GUN_NEAR)
+			s.clip(SoundClips.Kind.SHOT_FAR if cue.far else SoundClips.Kind.SHOT, cue.take, GUN_FAR if cue.far else 1.0)
+			if mine:
+				s.clip(SoundClips.Kind.BOLT, 0, 0.14, 0.045) # 手元の機構の音
 		SoundCue.Name.HEAVY_SHOT:
-			_heavy_shot(s, mine)
-		SoundCue.Name.RELOAD:
-			_reload(s)
-		SoundCue.Name.IMPACT_WALL: # 壁は硬く乾いた音、体は鈍い音、頭は高く響く音
-			_place(s, FAINT, 0.8, 0.2, 3.0, 35.0)
-			s.noise(BANDPASS, 3400, 1200, 0.05, 0.5, 0.0, 0.001, 1.5)
-			s.tone(TRIANGLE, 900, 380, 0.05, 0.14, 0.0, 0.001)
-			s.noise(HIGHPASS, 3800, 0, 0.14, 0.05, 0.04, 0.02) # こぼれる破片
+			_gun(s, cue, 1.05, GUN_NEAR * 1.6)
+			s.clip(SoundClips.Kind.HEAVY_FAR if cue.far else SoundClips.Kind.HEAVY, cue.take, GUN_FAR if cue.far else 1.0)
+		SoundCue.Name.RELOAD: # 弾倉を外し、差し込み、引いて戻すまでの1続きの録音
+			_place(s, OWN, 0.35, 0.06)
+			s.clip(SoundClips.Kind.RELOAD, 0, 0.8)
+		SoundCue.Name.IMPACT_WALL: # 壁は硬く乾いた音と破片、体は鈍い音、頭は砕ける音
+			_place(s, FAINT, 0.45, 0.2, 3.0, 35.0)
+			s.clip(SoundClips.Kind.WALL, cue.take, 0.8)
 		SoundCue.Name.IMPACT_BODY:
-			_place(s, WORLD, 0.9, 0.08, 4.0, 40.0)
-			s.noise(LOWPASS, 900, 250, 0.09, 0.7)
-			s.tone(SINE, 170, 70, 0.1, 0.4)
+			_place(s, WORLD, 0.6, 0.08, 4.0, 40.0)
+			s.clip(SoundClips.Kind.FLESH, cue.take, 0.8)
 		SoundCue.Name.IMPACT_HEAD:
-			_place(s, WORLD, 0.9, 0.2, 5.0, 40.0)
-			s.noise(BANDPASS, 2200, 900, 0.06, 0.5, 0.0, 0.001, 1.2)
-			s.tone(TRIANGLE, 1250, 1180, 0.2, 0.2, 0.0, 0.001)
-			s.tone(SINE, 220, 80, 0.08, 0.35)
-		SoundCue.Name.HIT: # 自分の弾が当たった合図。頭なら2つ重ねた高い音にする
-			_place(s, OWN, 1.0, 0.0)
-			s.noise(BANDPASS, 5200 if cue.head else 3600, 0, 0.03, 0.35, 0.0, 0.001, 2.0)
-			s.tone(TRIANGLE, 1900 if cue.head else 1200, 1850 if cue.head else 950, 0.12 if cue.head else 0.06, 0.3)
+			_place(s, WORLD, 0.65, 0.15, 5.0, 40.0)
+			s.clip(SoundClips.Kind.HEAD, cue.take, 0.8)
+		SoundCue.Name.HIT: # 自分の弾が当たった合図。頭なら、砕ける音に短く高い響きを重ねる
+			_place(s, OWN, 0.65, 0.0)
+			s.clip(SoundClips.Kind.HEAD if cue.head else SoundClips.Kind.FLESH, cue.take, 0.45)
+			s.noise(BANDPASS, 5200 if cue.head else 3600, 0, 0.025, 0.35, 0.0, 0.001, 2.0)
 			if cue.head:
-				s.tone(SINE, 2850, 0, 0.16, 0.16, 0.035)
+				s.tone(SINE, 2850, 0, 0.14, 0.14, 0.01, 0.001)
 		SoundCue.Name.KILL:
 			_kill(s)
 		SoundCue.Name.CLONE_KILL:
 			_clone_kill(s)
 		SoundCue.Name.HURT: # 受けたダメージが大きいほど重く響く
 			_place(s, OWN, 0.55 + minf(1.0, cue.amount / 75.0) * 0.4, 0.05)
-			s.noise(LOWPASS, 1300, 260, 0.12, 0.6, 0.0, 0.001)
-			s.tone(SINE, 190, 60, 0.22, 0.6)
-			s.tone(SAWTOOTH, 330, 210, 0.13, 0.08, 0.015)
-		SoundCue.Name.DEATH:
-			_place(s, OWN, 0.5, 0.45)
-			s.noise(LOWPASS, 1500, 120, 0.5, 0.5)
-			s.tone(TRIANGLE, 330, 55, 0.9, 0.35, 0.0, 0.01)
-			s.tone(TRIANGLE, 247, 41, 1.1, 0.3, 0.0, 0.01)
-			s.tone(SINE, 90, 32, 0.35, 0.6, 0.32) # 倒れ込む音
-		SoundCue.Name.RESPAWN:
-			_place(s, OWN, 0.4, 0.5)
-			s.noise(BANDPASS, 400, 3600, 0.45, 0.14, 0.0, 0.3, 2.0)
-			s.tone(TRIANGLE, 392, 0, 0.45, 0.22, 0.05, 0.02)
-			s.tone(TRIANGLE, 523, 0, 0.45, 0.22, 0.15, 0.02)
-			s.tone(TRIANGLE, 784, 0, 0.45, 0.22, 0.25, 0.02)
+			s.clip(SoundClips.Kind.FLESH, cue.take, 0.75)
+			s.tone(SINE, 120, 48, 0.2, 0.5)
+		SoundCue.Name.DEATH: # 撃たれ、膝をつき、倒れ込む
+			_place(s, OWN, 0.6, 0.2)
+			s.clip(SoundClips.Kind.FLESH, cue.take, 0.6)
+			s.clip(SoundClips.Kind.CLOTH, 1, 0.3, 0.12)
+			s.clip(SoundClips.Kind.THUD, 0, 0.5, 0.36)
+			s.clip(SoundClips.Kind.THUD, 1, 0.8, 0.6)
+			s.tone(SINE, 80, 32, 0.35, 0.5, 0.6)
+		SoundCue.Name.RESPAWN: # 装備を整え、銃を構える
+			_place(s, OWN, 0.5, 0.15)
+			s.noise(BANDPASS, 300, 1500, 0.4, 0.14, 0.0, 0.25)
+			s.clip(SoundClips.Kind.CLOTH, 0, 0.35, 0.15)
+			s.clip(SoundClips.Kind.CLICK, 0, 0.4, 0.45)
+			s.clip(SoundClips.Kind.BOLT, 0, 0.5, 0.6)
+		SoundCue.Name.APPEAR: # 相手や分身が現れたときの、空気の動きと衣擦れ。どちらかは聞き分けられない
+			_place(s, FAINT, 0.9, 0.2, 3.0, REACH_APPEAR)
+			s.noise(BANDPASS, 250, 1600, 0.35, 0.4, 0.0, 0.2)
+			s.clip(SoundClips.Kind.CLOTH, cue.take, 0.35, 0.2)
+			s.tone(SINE, 110, 55, 0.2, 0.3, 0.2, 0.01)
+		SoundCue.Name.ROUND_END:
+			_place(s, OWN, 0.45, 0.3)
+			s.clip(SoundClips.Kind.GONG, 0, 0.8)
+			s.clip(SoundClips.Kind.GONG, 0, 0.8, 0.4)
+		SoundCue.Name.ROUND_START:
+			_place(s, OWN, 0.45, 0.3)
+			s.clip(SoundClips.Kind.GONG, 0, 0.8)
 		SoundCue.Name.STEP_WALK:
-			_step(s, cue, REACH_STEP_WALK, 0.8, 750.0)
+			_step(s, cue, REACH_STEP_WALK, 0.8)
 		SoundCue.Name.STEP_SPRINT:
-			_step(s, cue, REACH_STEP_SPRINT, 1.35, 1050.0)
+			_step(s, cue, REACH_STEP_SPRINT, 1.3)
 		SoundCue.Name.STEP_CROUCH:
-			_step(s, cue, REACH_STEP_CROUCH, 0.3, 520.0)
+			_step(s, cue, REACH_STEP_CROUCH, 0.3)
+			s.bright *= 0.6
 		SoundCue.Name.LAND:
 			_land(s, cue)
 		SoundCue.Name.JUMP:
-			var f: Underfoot = _underfoot(s, cue, REACH_JUMP)
-			s.volume = 0.7 if mine else 1.1
-			s.tone(SINE, 110 * f.thud, 170 * f.thud, 0.08, 0.35 * f.thud_gain) # 踏み切り
-			s.noise(BANDPASS, 1100 * f.grit, 700, 0.05, 0.25 * f.grit_gain)
-			s.noise(BANDPASS, 500, 1500, 0.13, 0.28, 0.02, 0.02) # 服の擦れ
+			_underfoot(s, cue, REACH_JUMP)
+			s.volume *= 0.7 if mine else 1.1
+			s.variety = 2
+			s.clip(_floor(cue), cue.take, 0.35) # 踏み切り
+			s.clip(SoundClips.Kind.CLOTH, cue.take, 0.22, 0.03)
 		SoundCue.Name.SLIDE:
 			_slide(s, cue)
 		SoundCue.Name.CROUCH:
 			_underfoot(s, cue, REACH_CROUCH)
-			s.volume = 0.5
+			s.volume *= 0.4
 			s.echo = 0.0
-			s.noise(BANDPASS, 700 if cue.up else 1300, 1300 if cue.up else 600, 0.12, 0.24, 0.0, 0.03)
+			s.clip(SoundClips.Kind.CLOTH, cue.take, 0.4)
 			s.tone(SINE, 90 if cue.up else 120, 120 if cue.up else 70, 0.07, 0.12, 0.03)
-		SoundCue.Name.BLINK:
-			_place(s, OWN if mine else WORLD, 0.5 if mine else 0.9, 0.3, 5.0, 35.0)
-			s.noise(BANDPASS, 600, 4200, 0.2, 0.5, 0.0, 0.03, 1.4)
-			s.tone(SINE, 260, 1250, 0.15, 0.25, 0.0, 0.01)
-			s.tone(SINE, 160, 50, 0.2, 0.4)
-		SoundCue.Name.SCOPE:
-			_place(s, WORLD, 0.4, 0.0)
-			s.noise(BANDPASS, 2400 if cue.out else 1200, 1000 if cue.out else 3000, 0.09, 0.25, 0.0, 0.02, 2.0)
-			s.noise(BANDPASS, 2000 if cue.out else 3400, 0, 0.025, 0.5, 0.02 if cue.out else 0.08, 0.001, 5.0)
+		SoundCue.Name.BLINK: # 体が空気を切る音
+			_place(s, OWN if mine else WORLD, 0.6 if mine else 1.0, 0.2, 5.0, 35.0)
+			s.noise(BANDPASS, 400, 2600, 0.22, 0.6, 0.0, 0.04, 0.7)
+			s.noise(LOWPASS, 500, 150, 0.3, 0.5, 0.03, 0.03)
+			s.clip(SoundClips.Kind.CLOTH, 0, 0.25)
+			s.tone(SINE, 130, 45, 0.2, 0.3)
+		SoundCue.Name.SCOPE: # 銃を構え、覗くか、下ろす
+			_place(s, WORLD, 0.25, 0.0)
+			s.clip(SoundClips.Kind.CLOTH, 2, 0.5)
+			s.clip(SoundClips.Kind.CLICK, 0, 0.35, 0.02 if cue.out else 0.08)
 		SoundCue.Name.SCAN: # 使った側は広がっていく探知音、見られた側は低く濁った2回の警告
 			_place(s, OWN, 0.28, 0.6)
 			s.tone(SINE, 700, 1500, 0.2, 0.3, 0.0, 0.01)
@@ -150,40 +162,10 @@ static func _place(s: SoundSpec, priority: int, volume: float, echo: float, near
 	s.reach = reach
 
 
-## 射撃。続けて撃つほど銃声が高く、余韻が長くなる。
-static func _shot(s: SoundSpec, heat: float, mine: bool) -> void:
-	_place(s, OWN if mine else WORLD, 1.1, 0.22 + heat * 0.12, GUN_NEAR)
-	var up: float = 1.0 + heat * 0.18
-	s.noise(HIGHPASS, 2600 * up, 0, 0.045, 0.32, 0.0, 0.001)
-	s.noise(BANDPASS, 1500 * up, 320, 0.13, 0.55, 0.0, 0.001)
-	s.tone(TRIANGLE, 210 * up, 46, 0.12, 0.5, 0.0, 0.001)
-	s.noise(LOWPASS, 800, 160, 0.28 + heat * 0.14, 0.16, 0.02, 0.02)
-	if mine:
-		s.noise(BANDPASS, 4200, 0, 0.025, 0.12, 0.07, 0.002, 4.0) # 手元の機構の音
-
-
-## スコープの一発。鋭い破裂に、低い衝撃と長い余韻を重ねる。
-static func _heavy_shot(s: SoundSpec, mine: bool) -> void:
-	_place(s, OWN if mine else WORLD, 0.85 if mine else 1.1, 0.55, GUN_NEAR * 1.6)
-	s.noise(HIGHPASS, 1800, 0, 0.07, 0.5, 0.0, 0.001)
-	s.tone(SAWTOOTH, 1500, 80, 0.1, 0.22, 0.0, 0.001)
-	s.noise(BANDPASS, 900, 140, 0.4, 0.7, 0.0, 0.001)
-	s.tone(SINE, 130, 28, 0.6, 0.7)
-	s.noise(LOWPASS, 500, 80, 1.0, 0.25, 0.05, 0.05)
-
-
-static func _reload(s: SoundSpec) -> void:
-	_place(s, OWN, 0.6, 0.08)
-	_click(s, 0.0, 2600, 0.4) # 弾倉を外す
-	s.noise(BANDPASS, 900, 1700, 0.16, 0.08, 0.3, 0.05)
-	_click(s, 0.75, 1700, 0.5) # 差し込む
-	_click(s, 1.15, 3000, 0.35) # 引いて戻す
-	_click(s, 1.25, 2200, 0.45)
-
-
-static func _click(s: SoundSpec, delay: float, from: float, gain: float) -> void:
-	s.noise(BANDPASS, from, 0, 0.04, gain, delay, 0.001, 3.0)
-	s.tone(SQUARE, from / 9.0, from / 14.0, 0.03, gain * 0.25, delay)
+## 銃声に共通の決まり。
+static func _gun(s: SoundSpec, cue: SoundCue, volume: float, near: float) -> void:
+	_place(s, OWN if cue.at.is_empty() else WORLD, volume, GUN_ECHO_INDOOR if cue.indoor else GUN_ECHO, near)
+	s.bright = GUN_BRIGHT
 
 
 static func _kill(s: SoundSpec) -> void:
@@ -204,68 +186,53 @@ static func _clone_kill(s: SoundSpec) -> void:
 	s.tone(TRIANGLE, 587, 147, 0.42, 0.24, 0.09, 0.01)
 
 
-## 足元で鳴る音に共通の決まり。上の階の音は低く響き、下の階の音は軽く、反響を増やす。
-static func _underfoot(s: SoundSpec, cue: SoundCue, reach: float) -> Underfoot:
-	s.blocked = cue.blocked
+## 床の材質ごとの足音の録音。地面はコンクリート、箱や階段は木、橋や上の階は金属の板。
+static func _floor(cue: SoundCue) -> SoundClips.Kind:
+	match cue.floor_kind:
+		Footing.Kind.BLOCK:
+			return SoundClips.Kind.STEP_WOOD
+		Footing.Kind.DECK:
+			return SoundClips.Kind.STEP_METAL
+	return SoundClips.Kind.STEP_STONE
+
+
+## 足元で鳴る音に共通の決まり。上の階の音は床を通って低く響き、下の階の音は小さく、反響が増える。
+static func _underfoot(s: SoundSpec, cue: SoundCue, reach: float) -> void:
 	s.reach = reach
 	s.near = maxf(1.5, minf(4.0, reach / 6.0))
 	s.priority = WORLD if cue.at.is_empty() or reach > REACH_STEP_WALK else FAINT
 	s.echo = 0.08 + (0.22 if cue.indoor else 0.0) + (0.3 if cue.level < 0 else 0.0)
-	var f: Underfoot = Underfoot.new()
-	match cue.floor_kind:
-		Footing.Kind.BLOCK:
-			f.thud = 1.35
-			f.thud_gain = 0.9
-			f.grit = 1.5
-			f.grit_gain = 0.8
-		Footing.Kind.DECK:
-			f.thud = 0.85
-			f.thud_gain = 1.3
-			f.grit = 0.75
-			f.grit_gain = 0.7
-			f.ring = 0.16
 	if cue.level > 0:
-		f.thud *= 0.75
-		f.thud_gain *= 1.8
-		f.grit *= 0.6
-		f.grit_gain *= 0.7
+		s.bright = 0.5
+		s.volume = 1.3
 	elif cue.level < 0:
-		f.thud_gain *= 0.45
-	return f
+		s.volume = 0.8
 
 
-## 足音。weight は踏む強さ。左右の足で、交互に少し高さを変える。
-static func _step(s: SoundSpec, cue: SoundCue, reach: float, weight: float, bright: float) -> void:
-	var f: Underfoot = _underfoot(s, cue, reach)
-	var foot: float = 0.95 if cue.left else 1.05
-	s.volume = 0.9 if cue.at.is_empty() else 1.7
-	s.tone(SINE, 120 * f.thud * foot, 55 * f.thud, 0.07, 0.22 * weight * f.thud_gain)
-	s.noise(BANDPASS, bright * f.grit * foot, bright * f.grit * 0.5, 0.06, 0.24 * weight * f.grit_gain, 0.0, 0.004)
-	s.noise(HIGHPASS, 3200, 0, 0.035, 0.03 * weight * f.grit_gain, 0.025, 0.008) # つま先が離れる音
-	if f.ring > 0.0:
-		s.tone(TRIANGLE, 235 * foot, 205, 0.13, f.ring * weight)
+## 足音。weight は踏む強さ。左右の足で、交互に少し強さを変える。
+static func _step(s: SoundSpec, cue: SoundCue, reach: float, weight: float) -> void:
+	_underfoot(s, cue, reach)
+	s.volume *= (0.9 if cue.at.is_empty() else 1.7) * weight * (0.93 if cue.left else 1.0)
+	s.clip(_floor(cue), cue.take, 0.4)
 
 
 ## 着地。強いほど重く、遠くまで聞こえる。
 static func _land(s: SoundSpec, cue: SoundCue) -> void:
-	var strength: float = cue.strength
-	var f: Underfoot = _underfoot(s, cue, REACH_LAND_SOFT + (REACH_LAND_HARD - REACH_LAND_SOFT) * strength)
-	s.volume = (0.75 if cue.at.is_empty() else 1.1) * (0.4 + strength * 0.9)
-	s.tone(SINE, 130 * f.thud, 40 * f.thud, 0.12 + strength * 0.1, 0.6 * f.thud_gain)
-	s.noise(LOWPASS, 1400 * f.grit, 250, 0.11, 0.45 * f.grit_gain)
-	s.noise(BANDPASS, 900 * f.grit, 0, 0.05, 0.18, 0.045) # もう片方の足
-	if f.ring > 0.0:
-		s.tone(TRIANGLE, 190, 150, 0.22, f.ring)
-	if strength > 0.5: # 高い所から落ちた衝撃
+	_underfoot(s, cue, REACH_LAND_SOFT + (REACH_LAND_HARD - REACH_LAND_SOFT) * cue.strength)
+	s.volume *= (0.75 if cue.at.is_empty() else 1.1) * (0.4 + cue.strength * 0.9)
+	s.variety = 2
+	s.clip(_floor(cue), cue.take, 0.7)
+	s.clip(_floor(cue), cue.take + 1, 0.45, 0.045) # もう片方の足
+	s.clip(SoundClips.Kind.THUD, 0, 0.5)
+	if cue.strength > 0.5: # 高い所から落ちた衝撃
 		s.tone(SINE, 85, 38, 0.3, 0.45, 0.0, 0.005)
 
 
 ## スライディング。途中から聞こえたときは、残りの時間だけを鳴らす。
 static func _slide(s: SoundSpec, cue: SoundCue) -> void:
-	var f: Underfoot = _underfoot(s, cue, REACH_SLIDE)
-	var left: float = maxf(0.1, 1.0 - cue.elapsed / 1.1)
-	s.volume = 0.7 if cue.at.is_empty() else 1.2
-	s.noise(BANDPASS, 420 + (1700 * f.grit - 420) * left, 420, 1.1 * left, 0.42 * left, 0.0, 0.03, 0.7)
-	s.noise(HIGHPASS, 3500, 2200, 0.6 * left, 0.07 * f.grit_gain * left, 0.0, 0.03)
+	_underfoot(s, cue, REACH_SLIDE)
+	s.volume *= 0.7 if cue.at.is_empty() else 1.2
+	s.variety = 1
+	s.clip(SoundClips.Kind.SLIDE, 0, 0.9, 0.0, minf(cue.elapsed, 1.0))
 	if cue.elapsed < 0.1: # 滑り出し
-		s.tone(SINE, 100 * f.thud, 48, 0.14, 0.4 * f.thud_gain)
+		s.clip(_floor(cue), cue.take, 0.4)

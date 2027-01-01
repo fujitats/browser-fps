@@ -35,7 +35,7 @@ static func name_of(sound: SoundCue.Name) -> String:
 ## 位置がない音の座標は NAN。
 static func numbers(cue: SoundCue) -> Array:
 	var at: Array = [NAN, NAN, NAN] if cue.at.is_empty() else Array(cue.at)
-	return at + [int(cue.floor_kind), int(cue.indoor), int(cue.blocked), cue.level, int(cue.left), cue.heat,
+	return at + [int(cue.floor_kind), int(cue.indoor), int(cue.blocked), cue.level, int(cue.left), int(cue.far),
 		cue.strength, cue.elapsed, cue.amount, int(cue.head), int(cue.up), int(cue.out)]
 
 

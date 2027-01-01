@@ -120,3 +120,15 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 Copyright 2016 The Rounded M+ Project Authors.
+
+== 効果音の録音 (CC0 1.0 Universal) ==
+https://creativecommons.org/publicdomain/zero/1.0/
+
+次の録音を切り出し、重ねて使っています。CC0 なので表記の義務はありませんが、お礼として作者を記します。
+- The Free Firearm Sound Library: Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney
+- Gun reload sounds: SpringySpringo
+- Gun Reload Sound Effects: BMacZero (Brian MacIntosh)
+- 50 RPG sound effects: Kenney (www.kenney.nl)
+- Fantozzi's Footsteps: Fantozzi
+- 100 CC0 SFX, 100 CC0 metal and wood SFX: rubberduck
+- 37 hits/punches: Independent.nu

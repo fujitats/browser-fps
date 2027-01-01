@@ -12,8 +12,8 @@ const STOREY: float = 1.5
 const PACE_SECONDS: float = 0.25
 ## これより長く動かなければ、立ち止まったとみなす
 const REST_SECONDS: float = 0.4
-## これより空いたら、連射は途切れたとみなす
-const BURST_SECONDS: float = 0.4
+## これより遠い銃声は、遠くで録った音にする(m)
+const FAR_SHOT: float = 30.0
 
 
 ## 進んだ距離をため、1歩ぶんになったら知らせる。ためた距離は止まっても捨てないので、小刻みに止まっても足音は消せない。
@@ -81,6 +81,7 @@ class Me extends RefCounted:
 	var hp: int
 	var scoping: bool
 	var scan_wait: float
+	var resting: bool
 
 
 ## 相手1人の、前のコマの様子。
@@ -101,11 +102,6 @@ class Other extends RefCounted:
 	var slid: float = 0.0
 
 
-class Burst extends RefCounted:
-	var at: float
-	var count: int = 0
-
-
 ## まだ着弾の音を決めていない射撃。
 class Landing extends RefCounted:
 	var by: int
@@ -119,7 +115,8 @@ var _me: Me = null
 var _my_steps: Steps = Steps.new()
 var _slide: SoundMixer.Voice = null
 var _others: Dictionary[int, Other] = {}
-var _bursts: Dictionary[int, Burst] = {}
+## 相手を一度でも見渡したか。試合に入ったときにいた人は、現れた音を鳴らさない
+var _looked: bool = false
 var _landings: Array[Landing] = []
 
 
@@ -132,14 +129,15 @@ static func landing(fall: float, crouch: float) -> float:
 	return clampf((fall - 2.0) / 16.0, 0.0, 1.0) * (1.0 - 0.4 * crouch)
 
 
-## now は秒。
-func event(e: GameEvent, my_id: int, now: float) -> void:
+func event(e: GameEvent, my_id: int) -> void:
 	var mine: bool = e.by == my_id
 	match e.kind:
 		GameEvent.Kind.SHOT:
 			if not mine:
 				var shot: SoundCue = SoundCue.new(SoundCue.Name.HEAVY_SHOT if e.scoped else SoundCue.Name.SHOT, e.from)
-				shot.heat = _heat(e.by, now)
+				shot.indoor = Footing.at(e.from[0], e.from[1] - Rules.EYE, e.from[2]).indoor
+				_heard(shot, e.from)
+				shot.far = _me != null and _distance(_me.ear, e.from) > FAR_SHOT
 				_sounds.play(shot)
 			var hit: Landing = Landing.new()
 			hit.by = e.by
@@ -168,19 +166,32 @@ func event(e: GameEvent, my_id: int, now: float) -> void:
 func settle() -> void:
 	for hit: Landing in _landings:
 		if not hit.silent:
-			_sounds.play(SoundCue.new(hit.sound, hit.at))
+			_sounds.play(_heard(SoundCue.new(hit.sound, hit.at), hit.at))
 	_landings.clear()
 
 
-## 相手の連射の度合い。
-func _heat(id: int, now: float) -> float:
-	var last: Burst = _bursts.get(id)
-	var burst: Burst = Burst.new()
-	burst.at = now
-	if last != null and now - last.at < BURST_SECONDS:
-		burst.count = last.count + 1
-	_bursts[id] = burst
-	return minf(1.0, burst.count * Rules.SPREAD_PER_SHOT)
+## 自分の射撃。撃った瞬間に、判定を待たずに鳴らす。
+func own_shot(scoped: bool) -> void:
+	var sound: SoundCue.Name = SoundCue.Name.HEAVY_SHOT if scoped else SoundCue.Name.SHOT
+	_sounds.play(_underfoot(sound) if _me != null else SoundCue.new(sound))
+
+
+static func _distance(a: PackedFloat64Array, b: PackedFloat64Array) -> float:
+	return sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2)
+
+
+## 離れた所で鳴る音に、聞く人との間に壁や床があるかを添える。through は、音の出どころのうち見る所。
+func _heard(cue: SoundCue, through: PackedFloat64Array) -> SoundCue:
+	if _me == null:
+		return cue
+	var way: PackedFloat64Array = PackedFloat64Array([through[0] - _me.ear[0], through[1] - _me.ear[1], through[2] - _me.ear[2]])
+	var far: float = _distance(_me.ear, through)
+	if far < 0.5:
+		return cue
+	for i: int in 3:
+		way[i] /= far
+	cue.blocked = BodyPhysics.ray_map(_me.ear, way) < far - 0.1 # 着弾は壁の表面なので、少し手前までを見る
+	return cue
 
 
 ## 自分の動き。体を1回進めるたびに呼ぶ。
@@ -202,7 +213,10 @@ func own(play: Play, dt: float) -> void:
 	me.hp = play.hp
 	me.scoping = play.controls.scoping
 	me.scan_wait = play.scan_wait
+	me.resting = play.resting
 	_me = me
+	if last != null and me.resting != last.resting:
+		_sounds.play_name(SoundCue.Name.ROUND_END if me.resting else SoundCue.Name.ROUND_START)
 	if me.life > 0 and (last == null or me.life != last.life):
 		_end_slide()
 		_sounds.play_name(SoundCue.Name.RESPAWN)
@@ -277,14 +291,7 @@ func from(sound: SoundCue.Name, p: Snapshot.PlayerView) -> SoundCue:
 	cue.indoor = footing.indoor
 	if _me == null:
 		return cue
-	# 足元は低い箱でも隠れるので、壁や床に遮られているかは腰の高さで見る
-	var way: PackedFloat64Array = PackedFloat64Array([p.x - _me.ear[0], p.y + 0.9 - _me.ear[1], p.z - _me.ear[2]])
-	var far: float = sqrt(way[0] ** 2 + way[1] ** 2 + way[2] ** 2)
-	if far == 0.0:
-		far = 1.0
-	for i: int in 3:
-		way[i] /= far
-	cue.blocked = BodyPhysics.ray_map(_me.ear, way) < far
+	_heard(cue, PackedFloat64Array([p.x, p.y + 0.9, p.z])) # 足元は低い箱でも隠れるので、壁や床に遮られているかは腰の高さで見る
 	var rise: float = p.y - _me.y
 	cue.level = int(signf(rise)) if absf(rise) > STOREY else 0
 	return cue
@@ -305,6 +312,7 @@ func others(players: Array[Snapshot.PlayerView], my_id: int, now: float) -> void
 	for id: int in gone:
 		_end_slide_of(_others[id])
 		_others.erase(id)
+	_looked = true
 
 
 func _other(p: Snapshot.PlayerView, now: float) -> void:
@@ -323,6 +331,8 @@ func _other(p: Snapshot.PlayerView, now: float) -> void:
 		_remember(fresh, p, now)
 		fresh.sliding = false # 滑っている途中で見つけたときも、次の更新で鳴らす
 		_others[p.id] = fresh
+		if _looked and (last == null or last.life != p.life):
+			_sounds.play(from(SoundCue.Name.APPEAR, p))
 		return
 	var gap: float = Footing.at(p.x, p.y, p.z).height
 	if not last.air and gap > 0.5:
