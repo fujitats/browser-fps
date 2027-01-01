@@ -246,6 +246,8 @@ godot --headless --path godot -s addons/gut/gut_cmdln.gd
 
 テストの間は、設定の保存先を一時フォルダーに変えます(`tests/use_test_folder.gd`)。手元で遊んで保存した設定は、読みも消しもしません。
 
+接続の部品（`godot/web/` の `net.js` と `peer.js`）は、Node.js で `node --test tools/ci/test-web.mjs` を流して確かめます。
+
 GUT は、読み込めないテストファイルを飛ばして成功で終わります。`SCRIPT ERROR` の行が出ていないかも見てください。GitHub Actions では `tools/ci/test-godot.sh` が失敗にします。
 
 ### 公開

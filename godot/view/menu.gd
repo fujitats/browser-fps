@@ -24,6 +24,9 @@ signal bot_level_changed(value: BotStrength.Level)
 enum Page { NONE, SETTINGS, HELP }
 
 const BOT_LEVELS: Dictionary[BotStrength.Level, String] = {BotStrength.Level.WEAK: "弱", BotStrength.Level.NORMAL: "中", BotStrength.Level.STRONG: "強"}
+## 知らない人とつながる前に知らせること
+const BROWSE_NOTE: String = "見るだけで、相手に IP アドレスが伝わることがあります"
+const LISTED_NOTE: String = "一覧に出すと誰でも入れ、IP アドレスも伝わります"
 const COPY: String = "招待URLをコピー"
 ## 操作の一覧。[すること, キー…, 説明]。「~」で始まるものは、キーではなくつなぎの言葉。説明は、カーソルを合わせると出る
 const MOVES: Array[Array] = [
@@ -330,7 +333,7 @@ func _online() -> Control:
 	_listed.tooltip_text = "外すと、招待した人だけが入れます。"
 	_listed.button_pressed = true
 	_browse = _button("開いている部屋を見る", browse_pressed)
-	var choices: VBoxContainer = _column([_with_bots, _listed])
+	var choices: VBoxContainer = _tight([_with_bots, _listed])
 	choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_code.placeholder_text = "招待コード"
 	_code.max_length = Network.CODE_LENGTH
@@ -339,7 +342,7 @@ func _online() -> Control:
 	_code.text_submitted.connect(func(_text: String) -> void:
 		if not _join.disabled:
 			join_pressed.emit())
-	return _column([_browse, _row([_create, choices]), _row([_join, _code])])
+	return _column([_tight([_browse, _note(BROWSE_NOTE)]), _tight([_row([_create, choices]), _note(LISTED_NOTE)]), _row([_join, _code])])
 
 
 ## 招待コードは大文字で見せる。
@@ -582,6 +585,12 @@ func _text(text: String, look: String = "") -> Label:
 	return label
 
 
+func _note(text: String) -> Label:
+	var label: Label = _text(text, "Small")
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
+
 func _caption(text: String) -> Label:
 	var label: Label = _text(text)
 	_sizes[label] = Vector2(CAPTION_WIDTH, 0.0)
@@ -620,6 +629,13 @@ func _row(items: Array[Control]) -> HBoxContainer:
 	for item: Control in items:
 		row.add_child(item)
 	return row
+
+
+## ひとまとまりに見えるように、間をつめて縦に並べる。
+func _tight(items: Array[Control]) -> VBoxContainer:
+	var column: VBoxContainer = _column(items)
+	column.theme_type_variation = "Tight"
+	return column
 
 
 func _column(items: Array[Control]) -> VBoxContainer:

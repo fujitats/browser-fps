@@ -6,7 +6,7 @@ signal chosen(code: String)
 signal closed
 
 const PANEL_SIZE: Vector2 = Vector2(760.0, 520.0)
-const MAP_NAMES: Dictionary[int, String] = {1: "屋上の町", 2: "塩の段丘", 3: "織り路地"}
+const MAP_NAMES: Dictionary[int, String] = {1: "屋上の町", 2: "塩の段丘", 3: "織り路地", 4: "渦巻きの塔", 5: "千本柱の庭", 6: "割れ谷の渡し"}
 const ENTER_SIZE: Vector2 = Vector2(112.0, 40.0)
 
 

@@ -268,7 +268,7 @@ function Save-Shot($page, [string]$name) {
 
 # ---- ゲームの操作 ----
 # 画面はすべて1枚の絵(canvas)なので、ボタンは場所で押す。1280×720 のときの、ボタンの真ん中。menu.gd の並びを変えたら、-Shots の写しを見て直す
-$buttons = @{ skin = @(266, 162); shark = @(656, 283); skinDone = @(640, 628); solo = @(210, 217); browse = @(210, 361); create = @(117, 419); listed = @(303, 436); join = @(117, 478); firstRoom = @(922, 206); resume = @(210, 119); leave = @(210, 675) }
+$buttons = @{ skin = @(266, 162); shark = @(656, 283); skinDone = @(640, 628); solo = @(210, 217); browse = @(210, 361); create = @(117, 438); listed = @(303, 451); join = @(117, 516); firstRoom = @(922, 206); resume = @(210, 119); leave = @(210, 675) }
 
 # ページに先に入れておく見張り。ゲームは変えずに、通信の口(godot/web/net.js)を通るものを横から読む。画面の中身は直接読めないため
 $watch = @'

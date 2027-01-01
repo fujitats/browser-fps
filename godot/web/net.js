@@ -17,7 +17,7 @@ async function open(connect) {
     push('joined', id);
   };
   try {
-    const opened = await connect(add, push);
+    const opened = await connect(add, push, () => mine === turn);
     if (mine !== turn) opened.close(); // 待っている間にやめた
     else room = opened;
   } catch (e) {
@@ -50,7 +50,7 @@ window.blockArenaNet = {
     listing.tell(JSON.parse(json));
   },
   /** 一覧を見る。部屋ごとに1本つながり、その部屋のようすが message で届く。leave でやめる。 */
-  watch: () => { open((add, push) => watchRooms({ onFound: add, onSearched: () => push('searched') })); },
+  watch: () => { open((add, push, wanted) => watchRooms({ onFound: add, onSearched: () => push('searched'), wanted })); },
   send: (id, json, keep) => { links.get(id)?.send(JSON.parse(json), keep); },
   /** 断る知らせが届いてから切れるように、ms だけ待てる。 */
   close: (id, ms) => { const link = links.get(id); links.delete(id); setTimeout(() => link?.close(), ms); },

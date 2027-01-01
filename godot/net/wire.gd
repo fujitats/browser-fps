@@ -216,7 +216,7 @@ static func card(code: String, name: String, humans: int, map: int, clock: Round
 ## 相手の画面は信用しない。一覧に出せないものは null。
 static func to_card(m: Dictionary) -> RoomCard:
 	if m.get("type") != "room" or not m.get("code") is String or not m.get("name") is String or not m.get("version") is String \
-			or not _within(m.get("humans"), 1, 99) or not _within(m.get("max"), 1, 99) or not _within(m.get("map"), 1, 99) \
+			or not _is(m.get("humans"), Is.ID) or not _is(m.get("max"), Is.ID) or not _is(m.get("map"), Is.ID) or m.humans > m.max \
 			or not m.get("resting") is bool or not _within(m.get("left"), 0.0, 86400.0):
 		return null
 	var made: RoomCard = RoomCard.new()
@@ -225,6 +225,8 @@ static func to_card(m: Dictionary) -> RoomCard:
 		return null
 	made.name = PlayerName.clean(m.name)
 	made.same_version = m.version == VERSION
+	if made.same_version and (m.max != Rules.MAX_HUMANS or not Arena.has(int(m.map))): # 同じ版なら、上限とマップも同じはず
+		return null
 	made.humans = int(m.humans)
 	made.max_humans = int(m.max)
 	made.map = int(m.map)

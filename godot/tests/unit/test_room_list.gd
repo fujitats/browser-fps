@@ -131,9 +131,21 @@ func test_一覧の場所が空いていなければ_出せていないと知ら
 func test_壊れた知らせは一覧に出さない() -> void:
 	assert_not_null(Wire.to_card(_card()))
 	for broken: Dictionary in [{}, {"type": "hello"}, _card({"code": "ABC"}), _card({"code": 5}), _card({"name": null}), _card({"version": 1}),
-			_card({"humans": 0}), _card({"humans": "1"}), _card({"max": INF}), _card({"map": -1}), _card({"left": NAN}), _card({"resting": 1})]:
+			_card({"humans": 0}), _card({"humans": "1"}), _card({"max": INF}), _card({"map": -1}), _card({"left": NAN}), _card({"resting": 1}),
+			_card({"humans": 1.5}), _card({"max": 4.5}), _card({"map": 1.5}), _card({"humans": 5}), _card({"humans": 4, "max": 99}), _card({"max": 3}),
+			_card({"map": Arena.COUNT + 1}), _card({"version": "別の版", "humans": 9, "max": 8})]:
 		assert_null(Wire.to_card(broken), str(broken))
 	assert_eq(Wire.to_card(_card({"name": "あ".repeat(50)})).name.length(), PlayerName.MAX_LENGTH)
+
+
+func test_版が違う部屋は_上限やマップが違っていても_選べない部屋として出す() -> void:
+	var card: RoomCard = Wire.to_card(_card({"version": "別の版", "humans": 5, "max": 8, "map": 99}))
+	assert_eq([card.humans, card.max_humans, card.can_enter()], [5, 8, false])
+
+
+func test_全部のマップに_一覧に出す名前がある() -> void:
+	for map: int in range(1, Arena.COUNT + 1):
+		assert_has(RoomBrowser.MAP_NAMES, map)
 
 
 # ---- 画面 ----
@@ -215,6 +227,16 @@ func test_つながらないときは理由を出し_自動でやり直す() -> 
 	_step(main, 2)
 	assert_eq(main.browser._rows.size(), 1)
 	assert_false(main.browser._message.visible)
+
+
+func test_知らない人とつながることを_押す前に知らせる() -> void:
+	var main: Main = _main()
+	await wait_process_frames(2)
+	for note: String in [Menu.BROWSE_NOTE, Menu.LISTED_NOTE]:
+		assert_string_contains(note, "IP アドレス")
+		var shown: Array = main.menu.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == note and l.is_visible_in_tree())
+		assert_eq(shown.size(), 1, note)
+	assert_string_contains(Menu.LISTED_NOTE, "誰でも入れ")
 
 
 func test_作る部屋は初めは一覧に出し_外すと招待だけになる() -> void:

@@ -183,10 +183,16 @@ export function listRoom(onListed) {
   };
 }
 
-/** 一覧を見る。部屋とつながるたびに onFound(link) を、全部の場所を一度見終えるたびに onSearched() を呼ぶ。 */
-export async function watchRooms({ onFound, onSearched }) {
+/**
+ * 一覧を見る。部屋とつながるたびに onFound(link) を、全部の場所を一度見終えるたびに onSearched() を呼ぶ。
+ * wanted() は、まだ見ているか。用意を待つ間に閉じられていたら、知らない人の部屋へはつながない。
+ */
+export async function watchRooms({ onFound, onSearched, wanted }) {
+  const nothing = { close() {} };
   await loadLibrary();
+  if (!wanted()) return nothing;
   const peer = await openPeer(undefined), visits = new Map();
+  if (!wanted()) { peer.destroy(); return nothing; }
   let timer = 0;
   keepRegistered(peer, () => {});
   peer.on('error', (e) => { if (e.type === 'peer-unavailable') for (const [id, visit] of visits) if (e.message.endsWith(id)) visit.nobody(); });
