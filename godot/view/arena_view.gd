@@ -42,6 +42,7 @@ var _own_fill: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
 var _own_edge: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
 ## 描き方の違う素材の見本。同じ描き方の素材が1つもなくなると、描くためのプログラムが捨てられ、次に使うときに作り直して画面が止まるので、持ち続ける
 var _samples: Array[Material] = _make_samples()
+var _skin_textures: Array[Texture2D] = []
 var _kick: float = 0.0
 ## 体を進めた前と後の目の位置。体は1秒に60回しか進まないので、描くときはこの間をなめらかにつなぐ
 var _eye_from: Vector3 = Vector3.ZERO
@@ -120,7 +121,7 @@ func prepare_maps() -> void:
 ## 試合の途中で初めて出る見た目(復活後の無敵・弾の線・影・敵の輪郭の線)を、先に一度だけ、見えない大きさで描いておく。
 ## 描くためのプログラムは最初に描いたときに作られ、ブラウザーでは1秒ほど止まるため。描き終わってから返る。更新の途中で呼ぶ。
 func warm_up() -> void:
-	SkinArt.load_all()
+	_skin_textures = SkinArt.all_textures()
 	GunArt.load_all()
 	var nodes: Array[MeshInstance3D] = []
 	for material: Material in _samples:

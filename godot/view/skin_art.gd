@@ -4,7 +4,7 @@ extends RefCounted
 ## 1枚を、上から頭・胴・脚の3段に分ける。1段は箱の6つの面で、左上から 後ろ・右・前、左下から 左・上・下(BoxMesh の並びのまま)。
 ## いつもの姿(Skins.PLAIN)だけは絵がなく、Avatar が単色で塗る。
 
-enum Part { HEAD, TORSO, LEGS, EYES }
+enum Part { HEAD, TORSO, LEGS }
 
 const NAMES: Dictionary[String, String] = {
 	"plain": "いつもの姿",
@@ -16,8 +16,6 @@ const PARTS: float = 3.0
 ## 絵の中の、顔の面の左上と大きさ(絵全体を 1 とする)
 const FACE: Rect2 = Rect2(2.0 / 3.0, 0.0, 1.0 / 3.0, 1.0 / 6.0)
 
-static var _textures: Dictionary[int, Texture2D] = {}
-
 
 static func name_of(skin: int) -> String:
 	return NAMES[Skins.KEYS[skin]]
@@ -28,39 +26,40 @@ static func path_of(skin: int) -> String:
 
 
 static func texture(skin: int) -> Texture2D:
-	if not _textures.has(skin):
-		_textures[skin] = load(path_of(skin))
-	return _textures[skin]
+	return load(path_of(skin))
 
 
-## 試合の途中で初めて読んで止まらないよう、先に読んでおく。
-static func load_all() -> void:
+## 全部の絵。持っている間は読み直さないので、試合の途中で初めて読んで止まらないよう、先に読んで持っておく。
+static func all_textures() -> Array[Texture2D]:
+	var all: Array[Texture2D] = []
 	for skin: int in range(Skins.PLAIN + 1, Skins.KEYS.size()):
-		texture(skin)
+		all.append(texture(skin))
+	return all
 
 
 ## 体の部品に貼る素材。無敵の光り方を1人ずつ変えるので、毎回新しく作る。
 static func material(skin: int, part: Part) -> StandardMaterial3D:
 	var made: StandardMaterial3D = Shapes.lit(0xffffff)
 	made.albedo_texture = texture(skin)
-	if part == Part.EYES:
-		var seen: Rect2 = _behind_eyes()
-		var front: Rect2 = Rect2(2.0 / 3.0, 0.0, 1.0 / 3.0, 1.0 / 2.0) # BoxMesh の前の面
-		var fit: Vector2 = seen.size / front.size
-		var at: Vector2 = seen.position - front.position * fit
-		made.uv1_scale = Vector3(fit.x, fit.y, 1.0)
-		made.uv1_offset = Vector3(at.x, at.y, 0.0)
-	else:
-		made.uv1_scale = Vector3(1.0, 1.0 / PARTS, 1.0)
-		made.uv1_offset = Vector3(0.0, part / PARTS, 0.0)
+	made.uv1_scale = Vector3(1.0, 1.0 / PARTS, 1.0)
+	made.uv1_offset = Vector3(0.0, part / PARTS, 0.0)
 	return made
 
 
-## 目の板には、その真後ろに隠れる顔の絵を貼る。顔の絵が、板でとぎれずに1枚に見える。
-static func _behind_eyes() -> Rect2:
-	var share: Vector2 = Vector2(Avatar.EYES.x / Avatar.HEAD.x, Avatar.EYES.y / Avatar.HEAD.y)
-	var middle: Vector2 = Vector2(0.5, 0.5 - Avatar.EYES_AT.y / Avatar.HEAD.y)
-	return Rect2(FACE.position + (middle - share / 2.0) * FACE.size, share * FACE.size)
+## 目の板。形は BoxMesh のままで、真後ろに隠れる顔の絵を貼る。顔の絵が、板でとぎれずに1枚に見える。素材は頭と同じ。
+static func eyes(skin: int) -> MeshInstance3D:
+	var node: MeshInstance3D = Shapes.box(Avatar.EYES, material(skin, Part.HEAD), Avatar.EYES_AT)
+	var arrays: Array = (node.mesh as BoxMesh).get_mesh_arrays()
+	var uvs: PackedVector2Array = PackedVector2Array()
+	for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]: # 前から見るので、左右は逆になる
+		var at: Vector3 = point + Avatar.EYES_AT
+		var share: Vector2 = Vector2(0.5 - at.x / Avatar.HEAD.x, 0.5 - at.y / Avatar.HEAD.y)
+		uvs.append((FACE.position + share * FACE.size) * Vector2(1.0, PARTS))
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	node.mesh = mesh
+	return node
 
 
 ## 選ぶ画面に並べる、顔だけの絵。

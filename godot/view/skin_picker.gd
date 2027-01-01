@@ -13,11 +13,12 @@ const GAP: int = 8
 const SPIN: float = 0.6
 const DRAG: float = 0.012
 
-var _panel: PanelContainer = PanelContainer.new()
-var _name: Label = Label.new()
-var _grid: GridContainer = GridContainer.new()
-var _view: SubViewportContainer = SubViewportContainer.new()
-var _stage: SubViewport = SubViewport.new()
+# 初めて開くまで作らない(_build)
+var _panel: PanelContainer
+var _name: Label
+var _grid: GridContainer
+var _view: SubViewportContainer
+var _stage: SubViewport
 var _model: Avatar = null
 var _cards: Dictionary[int, Button] = {}
 ## 前(顔のある側)が、少し横を向いて見える向きから始める
@@ -48,6 +49,11 @@ func close() -> void:
 
 
 func _build() -> void:
+	_panel = PanelContainer.new()
+	_name = Label.new()
+	_grid = GridContainer.new()
+	_view = SubViewportContainer.new()
+	_stage = SubViewport.new()
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = Shapes.color(0x1a2130)
 	style.border_color = Shapes.color(0x34415c)

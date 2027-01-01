@@ -4,7 +4,7 @@ extends GutTest
 const DT: float = 1.0 / 60.0
 const ME: int = 1
 ## 敵の線の色。本人の赤、分身のオレンジ。どちらも、絵に埋もれてはいけない
-const LINES: Array[int] = [Outline.COLOR, 0xff8c1a]
+const LINES: Array[int] = [Outline.COLOR, Outline.CLONE_COLOR]
 
 ## 北の端まで見通せる所(x)
 const LANE: float = 28.0

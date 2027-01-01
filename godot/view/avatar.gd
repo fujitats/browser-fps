@@ -30,7 +30,7 @@ func _init(p: Snapshot.PlayerView, enemy: bool = false) -> void:
 	_legs.add_child(Shapes.box(LEG, legs, Vector3(0.18, -0.33, 0.0)))
 	_head.position.y = Rules.EYE
 	_head.add_child(Shapes.box(HEAD, _paint(p, SkinArt.Part.HEAD, SKIN_COLOR), Vector3.ZERO))
-	_head.add_child(Shapes.box(EYES, _paint(p, SkinArt.Part.EYES, EYES_COLOR), EYES_AT))
+	_head.add_child(Shapes.box(EYES, Shapes.lit(EYES_COLOR), EYES_AT) if p.skin == Skins.PLAIN else SkinArt.eyes(p.skin))
 	_gun = GunArt.carried(p.skin)
 	_head.add_child(_gun)
 	_upper.add_child(_torso)
