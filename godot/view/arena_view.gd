@@ -39,7 +39,7 @@ var _own_clones: Dictionary[int, Ghost] = {}
 var _own_fill: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
 var _own_edge: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
 ## 描き方の違う素材の見本。同じ描き方の素材が1つもなくなると、描くためのプログラムが捨てられ、次に使うときに作り直して画面が止まるので、持ち続ける
-var _samples: Array[StandardMaterial3D] = _make_samples()
+var _samples: Array[Material] = _make_samples()
 var _kick: float = 0.0
 ## 体を進めた前と後の目の位置。体は1秒に60回しか進まないので、描くときはこの間をなめらかにつなぐ
 var _eye_from: Vector3 = Vector3.ZERO
@@ -115,11 +115,11 @@ func prepare_maps() -> void:
 	Arena.use(playing)
 
 
-## 試合の途中で初めて出る見た目(復活後の無敵・弾の線・影)を、先に一度だけ、見えない大きさで描いておく。
+## 試合の途中で初めて出る見た目(復活後の無敵・弾の線・影・敵の赤い線)を、先に一度だけ、見えない大きさで描いておく。
 ## 描くためのプログラムは最初に描いたときに作られ、ブラウザーでは1秒ほど止まるため。描き終わってから返る。更新の途中で呼ぶ。
 func warm_up() -> void:
 	var nodes: Array[MeshInstance3D] = []
-	for material: StandardMaterial3D in _samples:
+	for material: Material in _samples:
 		nodes.append(Shapes.box(Vector3.ONE * 1e-4, material, Vector3(0.0, 0.0, -1.0)))
 		_camera.add_child(nodes[-1])
 	await get_tree().process_frame # 次の更新が始まるまでに、いまの画面が描き終わる
@@ -127,10 +127,10 @@ func warm_up() -> void:
 		node.queue_free()
 
 
-static func _make_samples() -> Array[StandardMaterial3D]:
+static func _make_samples() -> Array[Material]:
 	var guarded: StandardMaterial3D = Shapes.lit(Shapes.GUARD_COLOR)
 	Avatar.glow(guarded, true, 1.0)
-	return [guarded, _tracer_material(false), Ghost.material(MARK_COLOR)]
+	return [guarded, _tracer_material(false), Ghost.material(MARK_COLOR), Outline.material()]
 
 
 static func _tracer_material(heavy: bool) -> StandardMaterial3D:
@@ -197,7 +197,7 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool 
 			continue
 		gone.erase(p.id)
 		if not _avatars.has(p.id):
-			_avatars[p.id] = Avatar.new(p)
+			_avatars[p.id] = Avatar.new(p, p.owner != my_id)
 			add_child(_avatars[p.id])
 		_avatars[p.id].show_state(p)
 		var nearest: Vector3 = Vector3(p.x, clampf(_camera.position.y, p.y, p.y + Body.top_of(p.crouch)), p.z)

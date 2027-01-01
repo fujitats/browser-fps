@@ -10,7 +10,8 @@ var _materials: Array[StandardMaterial3D] = []
 var _guarded: bool = false
 
 
-func _init(p: Snapshot.PlayerView) -> void:
+## enemy は、見ている人の敵か。敵なら赤い線で縁取る。本人か分身かは、見ている人の分身のほかは区別しない。
+func _init(p: Snapshot.PlayerView, enemy: bool = false) -> void:
 	var dark: StandardMaterial3D = Shapes.lit(0x2b3345)
 	_torso.add_child(Shapes.box(Vector3(0.7, 0.75, 0.45), Shapes.lit(p.color), Vector3(0.0, 1.02, 0.0)))
 	_legs.add_child(Shapes.box(Vector3(0.24, 0.65, 0.3), dark, Vector3(-0.18, -0.33, 0.0)))
@@ -25,6 +26,19 @@ func _init(p: Snapshot.PlayerView) -> void:
 	add_child(_legs)
 	for part: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		_materials.append(part.material_override as StandardMaterial3D)
+	if enemy:
+		_torso.add_child(_outline(_torso, 1))
+		_legs.add_child(_outline(_legs, 2))
+		_head.add_child(_outline(_head, 1)) # 目の線と銃は縁取らない。体の前に重なって、輪郭が読みにくくなる
+
+
+## 体の部品 part の、初めの count 個の箱を縁取る線。部品の動きに付いていく。
+static func _outline(part: Node3D, count: int) -> MeshInstance3D:
+	var boxes: Array[AABB] = []
+	for i: int in count:
+		var box: MeshInstance3D = part.get_child(i) as MeshInstance3D
+		boxes.append(box.transform * box.get_aabb())
+	return Outline.around(boxes)
 
 
 func show_state(p: Snapshot.PlayerView) -> void:
@@ -53,6 +67,9 @@ func _show_guard(on: bool, now: float) -> void:
 ## 素材を、無敵の水色に光らせるか、元に戻す。wave は透け方と明るさの波で、0 から 1。
 static func glow(material: StandardMaterial3D, on: bool, wave: float) -> void:
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if on else BaseMaterial3D.TRANSPARENCY_DISABLED
+	# 透けていても奥行きを残し、赤い線より先に描いて、線が体の中に透けないようにする
+	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS if on else BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+	material.render_priority = -1 if on else 0
 	material.albedo_color.a = 0.35 + 0.3 * wave if on else 1.0
 	material.emission_enabled = on
 	material.emission = Shapes.color(Shapes.GUARD_COLOR)

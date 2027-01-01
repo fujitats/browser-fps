@@ -662,7 +662,10 @@ func test_分身の見た目は_持ち主と同じ() -> void:
 
 
 func _shape(part: Node) -> Array:
-	return [part.get_class(), ((part as MeshInstance3D).mesh as BoxMesh).size if part is MeshInstance3D else Vector3.ZERO]
+	if not part is MeshInstance3D:
+		return [part.get_class()]
+	var drawn: MeshInstance3D = part as MeshInstance3D
+	return [part.get_class(), drawn.transform, drawn.get_aabb(), drawn.visible, drawn.material_override == Outline.material()]
 
 
 ## 見た目では分からないので、倒したときと倒されたときの表示で分かるようにする。本人のときは「の分身」を付けない。

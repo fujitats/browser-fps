@@ -262,16 +262,22 @@ func test_試合の途中で初めて出る見た目は_始める前に一度描
 	view.owner = 1 # 自分の分身。緑の影も出る
 	view.alive = true
 	view.guard = 3.0
-	arena.show_players([view], 1)
+	var foe: Snapshot.PlayerView = view.copy()
+	foe.id = 6
+	foe.owner = 0 # 敵。赤い線も出る
+	arena.show_players([view, foe], 1)
 	arena.add_tracer(PackedFloat64Array([0, 1, 0]), PackedFloat64Array([0, 1, 9]), false, true)
 	arena.add_tracer(PackedFloat64Array([0, 1, 0]), PackedFloat64Array([0, 1, 9]), true, false)
 	arena.prepare_maps()
 	for plain: StandardMaterial3D in [Shapes.lit(0), Shapes.flat(0)]: # 銃と地形がいつも使っている
 		kept.append(_drawing_of(plain))
 	for part: MeshInstance3D in arena.find_children("*", "MeshInstance3D", true, false):
-		assert_has(kept, _drawing_of(part.material_override as StandardMaterial3D))
+		assert_has(kept, _drawing_of(part.material_override))
 
 
 ## 描くためのプログラムを分ける、素材の設定。
-func _drawing_of(material: StandardMaterial3D) -> Array:
+func _drawing_of(drawn: Material) -> Array:
+	if drawn is ShaderMaterial:
+		return [(drawn as ShaderMaterial).shader]
+	var material: StandardMaterial3D = drawn as StandardMaterial3D
 	return [material.shading_mode, material.transparency, material.emission_enabled, material.no_depth_test, material.disable_fog, material.specular_mode, material.cull_mode, material.blend_mode]
