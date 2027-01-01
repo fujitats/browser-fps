@@ -410,11 +410,11 @@ func _on_event(e: GameEvent) -> void:
 	var mine: bool = e.by == play.session.my_id
 	match e.kind:
 		GameEvent.Kind.SHOT:
-			arena.add_tracer(e.from, e.to, mine, e.scoped)
+			arena.add_tracer(e, mine)
 		GameEvent.Kind.HIT when e.target == play.session.my_id:
 			hud.hurt_from.add(e.by, e.from, e.amount)
 		GameEvent.Kind.HIT when mine:
-			hud.flash_hit(e.head, e.amount)
+			hud.flash_hit(e.head, e.amount, e.hits)
 		GameEvent.Kind.KILL:
 			if mine:
 				hud.add_kill(e.target_name)

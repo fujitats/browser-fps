@@ -241,9 +241,10 @@ func reset() -> void:
 		line.queue_free()
 
 
-func flash_hit(head: bool, amount: int) -> void:
+## hits は、同時に出た弾のうち当たった数。2発以上なら、減らした体力の下に出す。
+func flash_hit(head: bool, amount: int, hits: int = 1) -> void:
 	_hit_left = 1.0
-	_hit.text = "×\n%d" % amount
+	_hit.text = "×\n%d" % amount + ("\n%d発" % hits if hits > 1 else "")
 	_tint(_hit, 0xff7a5c if head else 0xffffff)
 
 

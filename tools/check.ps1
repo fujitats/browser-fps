@@ -695,6 +695,10 @@ try {
   Invoke-Fire $b 1000
   Assert-That '押し続けると連射する' (Wait-Js $a "$fires.length >= 5" 3) (Invoke-Js $a "$fires.length")
   $fired = Invoke-Js $a "$fires.length"
+  # 直前の1回の広がりが残っていても、1回ごとに1発ずつ増える。more は、増えた弾の着弾点(to からのずれを x, y, z の順に並べたもの)
+  $pellets = "$fires.map((e) => 1 + (e.more?.length ?? 0) / 3)"
+  Assert-That '押し続けるほど、同時に出る弾が増える' (Invoke-Js $a "$pellets[0] === 1 && $pellets.at(-1) >= 5 && $pellets.slice(2).every((n, i) => n >= $pellets[i + 1])") (Invoke-Js $a "$pellets.join()")
+  Assert-That '増えた弾の着弾点が、両方の画面で同じ' (Wait-Js $b "JSON.stringify($fires.map((e) => [e.to, e.more])) === '$(Invoke-Js $a "JSON.stringify($fires.map((e) => [e.to, e.more]))")'" 3)
   Send-Mouse $b 'mousePressed' 640 360 'right'; Start-Sleep -Milliseconds 300
   Save-Shot $b '7-scope'
   Invoke-Fire $b

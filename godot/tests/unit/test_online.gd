@@ -182,6 +182,41 @@ func test_スコープの一発は_40m先では威力が減り_両方の画面�
 			assert_eq(seat.play.buffer.latest().find(victim).hp, Rules.MAX_HP - 48)
 
 
+func test_連射で増えた弾と威力が_両方の画面で同じ() -> void:
+	var seats: Array[Seat] = _pair()
+	for attack: Array in [[seats[1], seats[0]], [seats[0], seats[1]]]:
+		Tuning.apply({"Rules.MAX_HP": 1000}) # 途中で倒れないようにする
+		(seats[0].session as SoloSession)._world.fit_rules()
+		_face(attack[0], -3.0)
+		_face(attack[1], 3.0)
+		_run(seats, 30)
+		for seat: Seat in seats:
+			seat.events.clear()
+		attack[0].play.controls.firing = true
+		_run(seats, 100)
+		attack[0].play.controls.firing = false
+		_run(seats, 10)
+		var host: Array[GameEvent] = seats[0].events
+		var guest: Array[GameEvent] = seats[1].events
+		var counts: Array = seats[0].kinds(GameEvent.Kind.SHOT).map(func(e: GameEvent) -> int: return e.more.size() + 1)
+		assert_eq(counts.slice(0, 9), [1, 2, 3, 4, 5, 6, 7, 8, 9])
+		assert_eq(guest.size(), host.size())
+		var lost: int = 0
+		for i: int in host.size():
+			assert_eq([guest[i].kind, guest[i].by, guest[i].more.size(), guest[i].hits, guest[i].amount, guest[i].head],
+				[host[i].kind, host[i].by, host[i].more.size(), host[i].hits, host[i].amount, host[i].head])
+			for n: int in host[i].more.size():
+				for axis: int in 3:
+					assert_almost_eq(guest[i].more[n][axis], host[i].more[n][axis], 0.0051)
+			lost += host[i].amount
+		var victim: int = attack[1].session.my_id
+		for seat: Seat in seats:
+			assert_eq(seat.play.buffer.latest().find(victim).hp, Rules.MAX_HP - lost)
+		assert_eq(attack[0].play.weapon.ammo, (seats[0].session as SoloSession)._world.players[attack[0].session.my_id].weapon.ammo, "残りの弾も合う")
+		_run(seats, 100)
+	Tuning.apply({})
+
+
 func _scoped_shot(seats: Array[Seat], shooter: Seat) -> void:
 	shooter.play.controls.scoping = true
 	shooter.play.controls.firing = true
