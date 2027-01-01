@@ -78,11 +78,11 @@ func test_壁に隠れる描き方のままにする() -> void:
 	assert_false(Outline.CODE.contains("POSITION ="))
 
 
-## 線は体より外へ広がる。奥行きで体が見えているかを確かめないと、壁の角から線だけがはみ出して、隠れた敵の位置が分かる。
-## テストは画面を描かないので、確かめる仕組みと、そこへ渡す箱の大きさがあることを見張る。
-func test_体が見えているときだけ描く() -> void:
-	assert_true(Outline.CODE.contains("hint_depth_texture"))
-	assert_true(Outline.CODE.contains("discard"))
+## 線を体より外へ広げると、壁の角から線だけがはみ出して、隠れた敵の位置が分かる。点を動かすのは、画面の上の位置が変わらない、目の方へだけにする。
+## テストは画面を描かないので、その決まりと、渡す箱の大きさを見張る。
+func test_線は体より外へ広げない() -> void:
+	assert_eq(Outline.CODE.count("VERTEX ="), 1)
+	assert_true(Outline.CODE.contains("VERTEX = at * (1.0 - "))
 	var box: AABB = AABB(Vector3(-1, 2, -3), Vector3(2, 4, 8))
 	var line: MeshInstance3D = autofree(Outline.around([box] as Array[AABB]))
 	var arrays: Array = line.mesh.surface_get_arrays(0)
