@@ -297,7 +297,8 @@ func test_オンラインで_全員に同じスキンが見える() -> void:
 		for p: Snapshot.PlayerView in play.buffer.sample(0.4):
 			assert_eq(p.skin, truth[p.id], "間を補った写しでも同じ")
 	for network: FakeNetwork in networks:
-		network._links.clear()
+		network._links.clear() # 互いに持ち合っているので、放すと消える
+	rooms.clear()
 
 
 func test_おかしなスキンの知らせ() -> void:
