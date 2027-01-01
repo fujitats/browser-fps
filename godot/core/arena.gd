@@ -9,6 +9,8 @@ const HALF: float = 31.0
 ## 最初のマップの番号と、マップの数
 const FIRST: int = 1
 const COUNT: int = 3
+## 画面に出すマップの名前。番号ごと
+const NAMES: Dictionary[int, String] = {1: "屋上の町", 2: "塩の段丘", 3: "織り路地"}
 
 ## 近くの箱を引く升目(1m ごと)に、余分に含める幅。体の半径と、1回の更新で動く距離の合計より大きくする
 const NEAR_MARGIN: float = 1.5
@@ -52,16 +54,36 @@ static func _static_init() -> void:
 static func use(p_number: int) -> void:
 	if p_number == number:
 		return
-	assert(has(p_number))
-	if not _layouts.has(p_number):
-		_layouts[p_number] = _make(p_number)
-	var layout: Layout = _layouts[p_number]
+	var layout: Layout = _layout(p_number)
 	number = p_number
 	boxes = layout.boxes
 	spawns = layout.spawns
 	waypoints = layout.waypoints
 	_near = layout.near
 	_on_ray = layout.on_ray
+
+
+static func _layout(p_number: int) -> Layout:
+	assert(has(p_number))
+	if not _layouts.has(p_number):
+		_layouts[p_number] = _make(p_number)
+	return _layouts[p_number]
+
+
+## いまのマップを変えずに、番号のマップの箱を見る。
+static func boxes_of(p_number: int) -> Array[MapBox]:
+	return _layout(p_number).boxes
+
+
+## 登録されているマップの番号。
+static func numbers() -> Array[int]:
+	var all: Array[int] = []
+	all.assign(range(FIRST, FIRST + COUNT))
+	return all
+
+
+static func name_of(p_number: int) -> String:
+	return NAMES.get(p_number, "マップ %d" % p_number)
 
 
 static func has(p_number: int) -> bool:

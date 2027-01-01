@@ -27,8 +27,10 @@ var hp: int = Rules.MAX_HP
 var alive: bool = false
 ## 復活後の無敵か。決めるのは判定する側で、ここは届いた状態の写し
 var guarded: bool = false
-## ラウンドの結果を見せている間か。体は止まり、何もできない
+## ラウンドの合間か。体は止まり、投票のほかは何もできない
 var resting: bool = false
+## 合間のうち、次のマップの投票を受け付けている間か
+var voting: bool = false
 ## サーチの待ち時間、表示の残り、見つけた位置
 var scan_wait: float = 0.0
 var scan_left: float = 0.0
@@ -103,6 +105,11 @@ func scan() -> void:
 		session.scan(_pose())
 
 
+func vote(number: int) -> void:
+	if voting and Arena.has(number):
+		session.vote(number)
+
+
 func _can_act() -> bool:
 	return alive and not resting
 
@@ -157,6 +164,7 @@ func _on_snapshot(snapshot: Snapshot) -> void:
 		map_changed.emit(map)
 	buffer.push(snapshot, _now)
 	resting = snapshot.clock.resting
+	voting = snapshot.clock.voting
 	var me: Snapshot.PlayerView = snapshot.find(session.my_id)
 	if me == null:
 		return

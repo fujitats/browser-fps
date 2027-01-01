@@ -25,6 +25,8 @@ class PlayerView extends RefCounted:
 	## 試合全体の合計
 	var total_kills: int = 0
 	var total_deaths: int = 0
+	## 投票で選んだマップの番号。投票の間と、決まった直後だけ入る。0 なら投票していない
+	var vote: int = 0
 	var life: int
 	var respawn_in: float
 	## 復活後の無敵の残り秒。0 なら無敵ではない
@@ -52,6 +54,7 @@ class PlayerView extends RefCounted:
 		p.deaths = deaths
 		p.total_kills = total_kills
 		p.total_deaths = total_deaths
+		p.vote = vote
 		p.life = life
 		p.respawn_in = respawn_in
 		p.guard = guard
@@ -65,6 +68,13 @@ var map: int = Arena.FIRST
 var players: Array[PlayerView] = []
 ## ラウンドの番号と残り時間
 var clock: RoundClock = RoundClock.new()
+
+
+## 全員の票。投票していない人の分は 0。
+func votes() -> Array[int]:
+	var all: Array[int] = []
+	all.assign(players.map(func(p: PlayerView) -> int: return p.vote))
+	return all
 
 
 func find(id: int) -> PlayerView:

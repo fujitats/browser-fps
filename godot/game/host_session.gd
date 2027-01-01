@@ -113,6 +113,8 @@ func _on_received(link: int, raw: Dictionary) -> void:
 				_world.respawn(guest.id, m.life)
 			"scan":
 				_world.scan_from(guest.id, m.pose)
+			"vote":
+				_world.vote(guest.id, m.map)
 
 
 func _welcome(link: int, guest: Guest, m: Wire.GuestMessage) -> void:

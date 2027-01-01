@@ -54,6 +54,12 @@ var _clock: Label = make_text(18)
 ## デバッグの画面で、既定から変えた数値で遊んでいる印。部屋の全員に出す
 var _tuned: Label = make_text(12, WARM_COLOR)
 var _result: RoundResult = RoundResult.new()
+## 次のマップの投票
+var ballot: RoundVote = RoundVote.new()
+## 投票で決まったマップの知らせ。次のラウンドの初めに出す
+var _news: PanelContainer = PanelContainer.new()
+var _news_name: Label = make_text(24)
+var _news_reason: Label = make_text(14)
 ## 結果を見せている間は隠すもの
 var _playing: Control = Control.new()
 var _scores: GridContainer = GridContainer.new()
@@ -105,7 +111,19 @@ func _init() -> void:
 	_place(_clock, Vector4(0, 0, 1, 0), Vector4(0, 8, 0, 8))
 	_place(_tuned, Vector4(0, 0, 1, 0), Vector4(0, 34, 0, 34))
 	_tuned.text = "デバッグの値で遊んでいます"
+	_place(_news, Vector4(0.5, 0, 0.5, 0), Vector4(0, 56, 0, 56))
+	_news.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_news.visible = false
+	_news.add_theme_stylebox_override("panel", RoundVote.news_style())
+	var lines: VBoxContainer = VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 0)
+	_news.add_child(lines)
+	for line: Label in [_news_name, _news_reason]:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lines.add_child(line)
 	add_child(_result)
+	ballot.visible = false
+	add_child(ballot)
 	_unheld.reparent(self, false) # ラウンドの結果を見せている間も、上に重ねて出す
 	_health_bar.show_percentage = false
 	_health_bar.add_theme_stylebox_override("background", _bar_style(Color(0.0, 0.0, 0.0, 0.5)))
@@ -268,7 +286,7 @@ func show_notice(text: String) -> void:
 
 ## マウスが固定されておらず、視点を動かせないことを知らせる。
 func show_unheld(shown: bool) -> void:
-	_unheld.visible = shown
+	_unheld.visible = shown and not ballot.visible # 投票は、固定していなくてもクリックでできる
 
 
 ## 自分が倒した相手。新しいものを下に足し、3人まで積む。
@@ -340,10 +358,18 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 func _show_round(latest: Snapshot, my_id: int) -> void:
 	var clock: RoundClock = latest.clock
 	_playing.visible = not clock.resting
-	_result.visible = clock.resting
+	_result.visible = clock.resting and not clock.voting
+	ballot.visible = clock.voting
+	_news.visible = clock.news_left > 0.0
+	if clock.voting:
+		ballot.show_vote(latest, my_id)
+		return
 	if clock.resting:
 		_result.show_result(latest, my_id)
 		return
+	if _news.visible:
+		_news_name.text = "マップ: %s" % Arena.name_of(latest.map)
+		_news_reason.text = RoundVote.reason(latest)
 	var left: int = ceili(clock.left)
 	var text: String = "ラウンド %d　残り %d:%02d" % [clock.number, floori(left / 60.0), left % 60]
 	if text != _clock.text:

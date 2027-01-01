@@ -3,6 +3,8 @@ extends GutTest
 
 const DT: float = 1.0 / 60.0
 const RESULT_FRAMES: int = 480
+## 結果(8秒)と投票(10秒)を合わせた、ラウンドの合間
+const REST_FRAMES: int = 1080
 const LONG_NAME: String = "ながいなまえのプレイヤー"
 
 var _rooms: Dictionary = {}
@@ -32,7 +34,7 @@ func _kill(world: GameWorld, by: Fighter, target: Fighter) -> void:
 
 # ---- 切り替わり ----
 
-func test_5分でラウンドが終わり_8秒の結果の後に次が始まる() -> void:
+func test_5分でラウンドが終わり_8秒の結果と10秒の投票の後に次が始まる() -> void:
 	assert_eq(RoundClock.PLAY_SECONDS, 300.0)
 	var world: GameWorld = GameWorld.new(SeededRandom.new(1))
 	world.add("a")
@@ -42,9 +44,13 @@ func test_5分でラウンドが終わり_8秒の結果の後に次が始まる(
 		_updates(world, 1)
 		assert_eq([world.clock.number, world.clock.resting, world.clock.left], [number, true, 8.0], "ちょうど5分")
 		_updates(world, RESULT_FRAMES - 1)
-		assert_true(world.clock.resting)
+		assert_eq([world.clock.resting, world.clock.voting], [true, false])
 		_updates(world, 1)
-		assert_eq([world.clock.number, world.clock.resting, world.clock.left], [number + 1, false, 300.0])
+		assert_eq([world.clock.number, world.clock.resting, world.clock.voting, world.clock.left], [number, true, true, 10.0], "続けて投票")
+		_updates(world, 599)
+		assert_true(world.clock.voting, "締め切りの1回手前")
+		_updates(world, 1)
+		assert_eq([world.clock.number, world.clock.resting, world.clock.voting, world.clock.left], [number + 1, false, false, 300.0])
 
 
 func test_次のラウンドでは_全員を出し直し_分身を消し_ラウンドの記録だけを0に戻す() -> void:
@@ -68,7 +74,7 @@ func test_次のラウンドでは_全員を出し直し_分身を消し_ラウ�
 	before = [[a.total_kills, a.total_deaths], [b.total_kills, b.total_deaths], [c.total_kills, c.total_deaths]]
 	var lives: Array = [a.life, b.life, c.life]
 	assert_gt(a.kills, 1, "結果を見せている間は、ラウンドの記録を残す")
-	_updates(world, RESULT_FRAMES)
+	_updates(world, REST_FRAMES)
 	assert_eq(world.clock.number, 2)
 	assert_eq(world.players.values(), [a, b, c], "分身はいない")
 	var spots: Dictionary = {}
@@ -97,7 +103,7 @@ func test_結果を見せている間は_全員が止まり_何も決まらな�
 	var pose: Pose = Pose.of(a, 0.0, 0.0, a.life)
 	pose.x += 1.0
 	var stood: float = a.x
-	_updates(world, RESULT_FRAMES - 1)
+	_updates(world, REST_FRAMES - 1)
 	assert_false(world.shoot_from(a.id, pose, world.time, false))
 	assert_null(world.scan_from(a.id, pose))
 	world.move(a.id, pose)
@@ -129,7 +135,7 @@ func test_ボット戦が_ラウンドをまたいで続く() -> void:
 		play.tick(DT, _time)
 	assert_eq(Vector3(body.x, body.y, body.z), at, "結果の間は動けない")
 	assert_false(play.controls.firing, "押したままでも、次のラウンドの初めに撃たない")
-	for i: int in 700:
+	for i: int in 1300:
 		_time += DT
 		play.tick(DT, _time)
 	assert_false(play.resting)
@@ -138,7 +144,7 @@ func test_ボット戦が_ラウンドをまたいで続く() -> void:
 
 
 ## 誰も倒れないので、life は出し直した回数だけ増える。
-func test_ラウンドが変わるたびに_次のマップで_1回だけ出し直す() -> void:
+func test_ラウンドが変わるたびに_投票で決まったマップで_1回だけ出し直す() -> void:
 	var host: HostSession = HostSession.new("親", 0, FakeNetwork.new(_rooms), SeededRandom.new(6))
 	host.set_round_seconds(1.0)
 	var online: Array[Play] = [_join(host)]
@@ -157,6 +163,8 @@ func _check_rounds(plays: Array[Play]) -> void:
 			assert_eq([play.buffer.latest().clock.number, play.map, play.life], [want[0], want[1], want[0]], "ラウンド・マップ・life")
 			assert_has(Arena.spawns, Vector2i(roundi(play.body.x), roundi(play.body.z)), "いまのマップの出現地点に出る")
 		_step(plays, 60 + RESULT_FRAMES)
+		plays[-1].vote(Arena.after(want[1]))
+		_step(plays, 600)
 
 
 # ---- 順位 ----
@@ -235,7 +243,7 @@ func test_オンラインでも_全員の画面で残り時間と順位と切り
 	_step(plays, 10)
 	_same_match(plays, "結果の間に入る")
 	assert_eq(plays[3].buffer.latest().find(2).kills, 1, "そのラウンドの結果が見える")
-	_step(plays, RESULT_FRAMES)
+	_step(plays, REST_FRAMES)
 	_same_match(plays, "2回目のラウンド")
 	for play: Play in plays:
 		assert_eq(play.buffer.latest().clock.number, 2)
@@ -280,7 +288,7 @@ func test_右上はラウンドの順位で並べ_合計の撃破と被撃破も
 	assert_true(hud._result.visible)
 	assert_false(hud._scores.is_visible_in_tree(), "結果と重なるので隠す")
 	assert_eq(hud._result._title.text, "ラウンド 1 の結果")
-	assert_eq(hud._result._next.text, "次のラウンドまで 8秒")
+	assert_eq(hud._result._next.text, "次のマップの投票まで 8秒")
 	assert_eq(_texts(hud._result._round_table), ["順位", "名前", "撃破", "被撃破", "1", "人2", "3", "0", "2", "人1", "1", "2"])
 	assert_eq(_texts(hud._result._total_table), ["順位", "名前", "撃破", "被撃破", "1", "人1", "30", "4", "2", "人2", "5", "16"])
 
@@ -330,7 +338,7 @@ func test_小さい窓でも_表示が収まり重ならない() -> void:
 				assert_gte(hud._clock.get_theme_font_size("font_size"), 12, "%s で残り時間が読める大きさ" % window)
 
 
-func test_ラウンドごとに_3つのマップを順に回し_参加者も同じ() -> void:
+func test_ラウンドごとに_投票で決まったマップになり_参加者も同じ() -> void:
 	var host: HostSession = HostSession.new("親", 2, FakeNetwork.new(_rooms), SeededRandom.new(5))
 	var plays: Array[Play] = [_join(host)]
 	host.set_round_seconds(1.0)
@@ -343,4 +351,6 @@ func test_ラウンドごとに_3つのマップを順に回し_参加者も同�
 			plays.append(_join(GuestSession.new("途中", FakeNetwork.CODE, FakeNetwork.new(_rooms))))
 		_step(plays, 6)
 		_same_match(plays, "ラウンド %d" % want[0])
-		_step(plays, 60 + RESULT_FRAMES - 26)
+		_step(plays, 60 + RESULT_FRAMES - 26 + 20)
+		plays[1].vote(Arena.after(want[1]))
+		_step(plays, 600 - 20)

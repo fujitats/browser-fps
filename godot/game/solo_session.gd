@@ -105,6 +105,10 @@ func change_map(number: int) -> void:
 		_deliver(true) # 前のマップでの操作が続かないよう、すぐに全員へ知らせる
 
 
+func vote(number: int) -> void:
+	_world.vote(my_id, number)
+
+
 func next_map() -> void:
 	change_map(Arena.after(_world.map))
 

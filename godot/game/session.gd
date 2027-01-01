@@ -87,6 +87,11 @@ func change_map(_number: int) -> void:
 	pass
 
 
+## 次のマップに投票する。投票の間だけ効き、締め切りまで何度でも選び直せる。受け取られたかは、届いた試合のようすで分かる。
+func vote(_number: int) -> void:
+	pass
+
+
 ## 次のマップに切り替える。最後の次は最初に戻る。
 func next_map() -> void:
 	pass

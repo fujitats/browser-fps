@@ -169,6 +169,7 @@ func test_ラウンドの長さは_過ぎた時間を残して変わる() -> voi
 	assert_true(session._world.clock.resting, "もう過ぎていれば、すぐ終わる")
 	assert_eq(session._world.clock.left, 3.0)
 	session._world.clock.advance(3.0)
+	session._world.clock.advance(RoundClock.VOTE_SECONDS) # 結果の後に、次のマップの投票がある
 	assert_eq(session._world.clock.left, 50.0, "次のラウンドも新しい長さ")
 
 

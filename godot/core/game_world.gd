@@ -457,9 +457,13 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int) -> void
 
 func update(dt: float) -> void:
 	time += dt
+	var voting: bool = clock.voting
 	if clock.advance(dt):
 		_start_round()
-	if not clock.resting: # 結果を見せている間は、全員がその場で止まる
+	elif clock.voting and not voting:
+		for p: Fighter in players.values():
+			p.vote = 0
+	if not clock.resting: # ラウンドの合間は、全員がその場で止まる
 		_act(dt)
 	var frame: PastFrame = PastFrame.new()
 	frame.time = time
@@ -470,12 +474,21 @@ func update(dt: float) -> void:
 		_history.pop_front()
 
 
-## 次のラウンドを始める。ラウンドの記録を0にして、全員を次のマップに出し直す。全体の記録は残す。
+## 次のマップに投票する。締め切りまでは、何度でも選び直せる。ボットは投票しない。
+func vote(id: int, number: int) -> void:
+	var p: Fighter = players.get(id)
+	if clock.voting and p != null and not p.bot and Arena.has(number):
+		p.vote = number
+
+
+## 次のラウンドを始める。ラウンドの記録を0にして、全員を投票で決まったマップに出し直す。全体の記録は残す。
 func _start_round() -> void:
 	for p: Fighter in players.values():
 		p.kills = 0
 		p.deaths = 0
-	change_map(Arena.after(map))
+	var votes: Array[int] = []
+	votes.assign(players.values().map(func(p: Fighter) -> int: return p.vote))
+	change_map(MapVote.pick(votes, random))
 
 
 func _act(dt: float) -> void:
@@ -521,6 +534,7 @@ func snapshot() -> Snapshot:
 		v.deaths = p.deaths
 		v.total_kills = p.total_kills
 		v.total_deaths = p.total_deaths
+		v.vote = p.vote if clock.voting or clock.news_left > 0.0 else 0
 		v.life = p.life
 		v.guard = guard_left(p)
 		v.owner = p.owner
