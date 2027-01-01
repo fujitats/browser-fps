@@ -8,6 +8,8 @@ class PlayerView extends RefCounted:
 	var name: String
 	var bot: bool
 	var color: int
+	## 見た目(Skins)の番号
+	var skin: int = Skins.PLAIN
 	var x: float
 	var y: float
 	var z: float
@@ -36,6 +38,7 @@ class PlayerView extends RefCounted:
 		p.name = name
 		p.bot = bot
 		p.color = color
+		p.skin = skin
 		p.x = x
 		p.y = y
 		p.z = z

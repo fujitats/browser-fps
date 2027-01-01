@@ -15,6 +15,7 @@ func _init(name: String, bots: int = Rules.SOLO_BOTS, random: RandomSource = nul
 	Nav.prepare_all() # 試合中に、分身が出たりマップが替わったりしても止まらないよう、先に読んでおく
 	_world = GameWorld.new(random)
 	my_id = _world.add(PlayerName.clean(name)).id
+	_world.bot_skins = Skins.shuffled()
 	_world.set_bot_count(bots)
 	_ruled_bots = _bots_in_rules()
 
@@ -72,6 +73,10 @@ func unguard(life: int) -> void:
 
 func respawn(life: int) -> void:
 	_world.respawn(my_id, life)
+
+
+func wear(skin: int) -> void:
+	_world.wear(my_id, skin)
 
 
 func set_bot_level(level: BotStrength.Level) -> void:

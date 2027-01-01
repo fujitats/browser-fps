@@ -2,24 +2,37 @@ class_name Avatar
 extends Node3D
 ## ほかの人(ボット)の見た目。当たり判定と同じだけ体を下げて描く。名前は出さない。
 
+## 体の箱の大きさ(m)。どのスキンでも同じ
+const HEAD: Vector3 = Vector3(0.45, 0.4, 0.45)
+const EYES: Vector3 = Vector3(0.36, 0.1, 0.05)
+const EYES_AT: Vector3 = Vector3(0.0, 0.03, -0.24)
+const TORSO: Vector3 = Vector3(0.7, 0.75, 0.45)
+const LEG: Vector3 = Vector3(0.24, 0.65, 0.3)
+## いつもの姿の色。胴は人ごとに違う
+const SKIN_COLOR: int = 0xf0c7a0
+const EYES_COLOR: int = 0x1b2030
+const LEG_COLOR: int = 0x2b3345
+
 var _upper: Node3D = Node3D.new() # 胴から上。しゃがむと丸ごと下がる
 var _torso: Node3D = Node3D.new() # 滑るときに反るのは胴だけ。頭は当たり判定と同じ、足元の真上に置く
 var _legs: Node3D = Node3D.new() # 付け根を軸に、しゃがむと前へ折れる
 var _head: Node3D = Node3D.new()
+var _gun: MeshInstance3D
 var _materials: Array[StandardMaterial3D] = []
 var _guarded: bool = false
 
 
 ## enemy は、見ている人の敵か。敵なら赤い線で縁取る。本人か分身かは、見ている人の分身のほかは区別しない。
 func _init(p: Snapshot.PlayerView, enemy: bool = false) -> void:
-	var dark: StandardMaterial3D = Shapes.lit(0x2b3345)
-	_torso.add_child(Shapes.box(Vector3(0.7, 0.75, 0.45), Shapes.lit(p.color), Vector3(0.0, 1.02, 0.0)))
-	_legs.add_child(Shapes.box(Vector3(0.24, 0.65, 0.3), dark, Vector3(-0.18, -0.33, 0.0)))
-	_legs.add_child(Shapes.box(Vector3(0.24, 0.65, 0.3), dark, Vector3(0.18, -0.33, 0.0)))
+	var legs: StandardMaterial3D = _paint(p, SkinArt.Part.LEGS, LEG_COLOR)
+	_torso.add_child(Shapes.box(TORSO, _paint(p, SkinArt.Part.TORSO, p.color), Vector3(0.0, 1.02, 0.0)))
+	_legs.add_child(Shapes.box(LEG, legs, Vector3(-0.18, -0.33, 0.0)))
+	_legs.add_child(Shapes.box(LEG, legs, Vector3(0.18, -0.33, 0.0)))
 	_head.position.y = Rules.EYE
-	_head.add_child(Shapes.box(Vector3(0.45, 0.4, 0.45), Shapes.lit(0xf0c7a0), Vector3.ZERO))
-	_head.add_child(Shapes.box(Vector3(0.36, 0.1, 0.05), Shapes.lit(0x1b2030), Vector3(0.0, 0.03, -0.24)))
-	_head.add_child(Shapes.box(Vector3(0.12, 0.14, 0.7), Shapes.lit(0x222831), Vector3(0.3, -0.3, -0.35)))
+	_head.add_child(Shapes.box(HEAD, _paint(p, SkinArt.Part.HEAD, SKIN_COLOR), Vector3.ZERO))
+	_head.add_child(Shapes.box(EYES, _paint(p, SkinArt.Part.EYES, EYES_COLOR), EYES_AT))
+	_gun = GunArt.carried(p.skin)
+	_head.add_child(_gun)
 	_upper.add_child(_torso)
 	_upper.add_child(_head)
 	add_child(_upper)
@@ -30,6 +43,11 @@ func _init(p: Snapshot.PlayerView, enemy: bool = false) -> void:
 		_torso.add_child(_outline(_torso, 1))
 		_legs.add_child(_outline(_legs, 2))
 		_head.add_child(_outline(_head, 1)) # 目の線と銃は縁取らない。体の前に重なって、輪郭が読みにくくなる
+
+
+## 体の部品の素材。いつもの姿は単色(rgb)で、ほかのスキンは絵を貼る。
+static func _paint(p: Snapshot.PlayerView, part: SkinArt.Part, rgb: int) -> StandardMaterial3D:
+	return Shapes.lit(rgb) if p.skin == Skins.PLAIN else SkinArt.material(p.skin, part)
 
 
 ## 体の部品 part の、初めの count 個の箱を縁取る線。部品の動きに付いていく。

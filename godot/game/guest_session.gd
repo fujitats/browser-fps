@@ -8,6 +8,7 @@ const WELCOME_TIMEOUT: float = 10.0
 
 var _network: Network
 var _name: String
+var _skin: int = Skins.PLAIN
 ## 部屋の親とのつながり。0 なら、まだつながっていない
 var _link: int = 0
 ## 部屋の親から最後に試合のようすが届いてからの秒。ほかの知らせだけでは戻さないので、同期が止まれば気づける
@@ -49,6 +50,10 @@ func tick(dt: float) -> void:
 		_show_status("通信が不安定です…" if _silent > UNSTABLE_AFTER else "")
 
 
+func wear(skin: int) -> void:
+	_skin = skin
+
+
 func send_pose(pose: Pose) -> void:
 	_network.send(_link, Wire.with_pose("state", pose))
 
@@ -80,7 +85,7 @@ func leave() -> void:
 
 func _on_joined(link: int) -> void:
 	_link = link
-	_network.send(link, Wire.hello(_name))
+	_network.send(link, Wire.hello(_name, _skin))
 
 
 func _on_closed(_closed_link: int) -> void:
