@@ -3,7 +3,7 @@ extends GoldenTest
 
 
 func test_版が_通信の形とマップの形と部屋の上限に合っている() -> void:
-	assert_eq(Wire.VERSION, "%s+z+round+rules+pellets+skin%d+maps%s+max%d" % [GoldenRecorder.version(), Skins.KEYS.size(), _other_maps(), Rules.MAX_HUMANS], "マップの形を変えたら、Wire.VERSION も新しい値に直してください")
+	assert_eq(Wire.VERSION, "%s+z+round+points+heal+rules+pellets+skin%d+maps%s+max%d" % [GoldenRecorder.version(), Skins.KEYS.size(), _other_maps(), Rules.MAX_HUMANS], "マップの形を変えたら、Wire.VERSION も新しい値に直してください")
 
 
 ## 2つ目からのマップの形を短くまとめたもの。形が違う版どうしは、同じ部屋に入れない。
@@ -69,6 +69,12 @@ func test_分身の欄() -> void:
 	kill.targetClone = true
 	assert_true(Wire.to_event(kill).target_clone)
 	assert_eq(Wire.from_event(Wire.to_event(kill)), kill)
+	assert_eq(Wire.to_event(kill).healed, 0)
+	kill.healed = 50.0
+	_same_tree(Wire.from_event(Wire.to_event(kill)), kill, "体力が戻った知らせ")
+	for bad: Variant in ["50", -1.0, 1.5, null]:
+		kill.healed = bad
+		assert_eq(Wire.to_event(kill).healed, 0, str(bad))
 
 
 func test_読めない知らせは捨てる() -> void:

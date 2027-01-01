@@ -493,8 +493,18 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 	kill.by_name = shooter.name
 	kill.target_name = victim.name
 	kill.target_clone = victim.owner != 0
+	kill.healed = _heal(shooter, victim)
 	_events.append(kill)
 	_reset_skills(shooter) # 分身が倒したときは分身だけ。持ち主の待ち時間はそのまま
+
+
+## 相手を自分で倒した人とボットの体力を戻し、戻った量を返す。倒れている間、自分の分身を倒したとき、分身が倒したときは戻らない。
+func _heal(shooter: Fighter, victim: Fighter) -> int:
+	if victim.owner == shooter.id or shooter.owner != 0 or not shooter.alive:
+		return 0
+	var before: int = shooter.hp
+	shooter.hp = mini(before + Rules.KILL_HEAL, Rules.MAX_HP)
+	return shooter.hp - before
 
 
 func update(dt: float) -> void:
