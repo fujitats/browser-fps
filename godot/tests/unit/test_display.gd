@@ -44,14 +44,14 @@ func _settle() -> float:
 	return _main.arena._camera.fov
 
 
-func _press_fps(main: Main, text: String, at: int) -> void:
+func _press_fps(main: Main, text: String) -> void:
 	var found: Array[Button] = []
 	for button: Button in main.menu._fps_buttons:
 		if button.text == text:
 			found.append(button)
-	assert_eq(found.size(), 2, "タイトルと一時停止の両方にある")
-	found[at].button_pressed = not found[at].button_pressed
-	found[at].pressed.emit()
+	assert_eq(found.size(), 1)
+	found[0].button_pressed = not found[0].button_pressed
+	found[0].pressed.emit()
 
 
 func _chosen(main: Main) -> Array[String]:
@@ -77,21 +77,20 @@ func _seen() -> Vector2:
 
 func test_初めは16対9で上下75度に当たる視野と_自動() -> void:
 	assert_eq(_main.arena.fov, 107.5)
-	assert_eq(_main.menu._fov_numbers[0].text, "107.5°")
+	assert_eq(_main.menu._fov_number.text, "107.5°")
 	var before: Vector2i = get_window().size
 	await _window(Vector2i(1280, 720))
 	_settle()
 	assert_almost_eq(_seen().y, 75.0, 0.02, "今までの見え方と同じ")
 	await _window(before)
-	assert_eq(_chosen(_main), ["自動", "自動"] as Array[String])
+	assert_eq(_chosen(_main), ["自動"] as Array[String])
 	assert_eq(Engine.max_fps, 0, "自動では上限を付けない")
 	assert_eq(DisplayServer.VSYNC_ENABLED, ProjectSettings.get_setting("display/window/vsync/vsync_mode"), "ディスプレイの周期に合わせる")
 
 
-func test_視野角は両方の画面に映り_次に開いても残る() -> void:
-	_main.menu._fov_bars[0].value = 120.0
-	assert_eq(_main.menu._fov_bars[1].value, 120.0)
-	assert_eq(_main.menu._fov_numbers[1].text, "120°")
+func test_視野角は画面に映り_次に開いても残る() -> void:
+	_main.menu._fov_bar.value = 120.0
+	assert_eq(_main.menu._fov_number.text, "120°")
 	assert_almost_eq(_settle(), 120.0, 0.01, "タイトルの背景も変わる")
 	assert_eq(_open().arena.fov, 120.0)
 
@@ -109,7 +108,7 @@ func test_画面の縦横比が変わっても_横の角度は同じ() -> void:
 	for shape: Vector2i in [Vector2i(1280, 720), Vector2i(1680, 720), Vector2i(960, 720), Vector2i(560, 720)]:
 		await _window(shape)
 		for fov: float in [Settings.MIN_FOV, Settings.DEFAULT_FOV, Settings.MAX_FOV]:
-			_main.menu._fov_bars[0].value = fov
+			_main.menu._fov_bar.value = fov
 			_settle()
 			assert_almost_eq(_seen().x, fov, 0.05, "%s で横%s度" % [shape, fov])
 	await _window(before)
@@ -126,16 +125,16 @@ func test_前に保存した上下の角度は_横の角度に読み替える() 
 		assert_eq(Settings.read().fov, float(pair[1]), "保存し直しても、二度は読み替えない")
 
 
-func test_最大FPSは両方の画面に映り_次に開いても残る() -> void:
-	_press_fps(_main, "144", 1)
+func test_最大FPSは画面に映り_次に開いても残る() -> void:
+	_press_fps(_main, "144")
 	assert_eq(Engine.max_fps, 144)
-	assert_eq(_chosen(_main), ["144", "144"] as Array[String])
-	_press_fps(_main, "144", 0)
-	assert_eq(_chosen(_main), ["144", "144"] as Array[String], "もう一度押しても外れない")
+	assert_eq(_chosen(_main), ["144"] as Array[String])
+	_press_fps(_main, "144")
+	assert_eq(_chosen(_main), ["144"] as Array[String], "もう一度押しても外れない")
 	Engine.max_fps = 0
-	assert_eq(_chosen(_open()), ["144", "144"] as Array[String])
+	assert_eq(_chosen(_open()), ["144"] as Array[String])
 	assert_eq(Engine.max_fps, 144)
-	_press_fps(_main, "自動", 0)
+	_press_fps(_main, "自動")
 	assert_eq(Engine.max_fps, 0)
 
 
@@ -155,7 +154,7 @@ func test_スコープとブリンクは_設定した視野に対する倍率で
 	var play: Play = _play()
 	var ratio: float = ArenaView.scope_sensitivity()
 	for fov: float in [107.5, 80.0, 90.0, 110.0, 120.0]:
-		_main.menu._fov_bars[1].value = fov
+		_main.menu._fov_bar.value = fov
 		play.controls.scoping = false
 		play.body.blink_left = 0.0
 		assert_almost_eq(_settle(), fov, 0.01)
