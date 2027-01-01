@@ -1,14 +1,14 @@
 class_name Arena
 extends RefCounted
 ## いま使っているマップ。当たり判定・道・表示はここからマップを読むので、どのマップかを知らずに動く。
-## マップは番号(1 から COUNT)で選び、use() で切り替える。形は map_rooftops.gd・map_terraces.gd・map_weave.gd にある。
+## マップは番号(1 から COUNT)で選び、use() で切り替える。形は map_….gd にある。
 ## どのマップも 62m 四方で、中心のまわりに180度回しても同じ形(どちらの側でも有利不利がない)。
 
 ## 中心から端まで。もとのマップの 22 から広げてあり、面積は (31 / 22)² = 1.99 倍
 const HALF: float = 31.0
 ## 最初のマップの番号と、マップの数
 const FIRST: int = 1
-const COUNT: int = 3
+const COUNT: int = 6
 
 ## 近くの箱を引く升目(1m ごと)に、余分に含める幅。体の半径と、1回の更新で動く距離の合計より大きくする
 const NEAR_MARGIN: float = 1.5
@@ -88,6 +88,18 @@ static func _make(p_number: int) -> Layout:
 			layout.boxes = WeaveMap.boxes()
 			layout.spawns = WeaveMap.SPAWNS
 			layout.waypoints = WeaveMap.waypoints()
+		4:
+			layout.boxes = SpiralMap.boxes()
+			layout.spawns = SpiralMap.SPAWNS
+			layout.waypoints = SpiralMap.waypoints()
+		5:
+			layout.boxes = PillarsMap.boxes()
+			layout.spawns = PillarsMap.SPAWNS
+			layout.waypoints = PillarsMap.waypoints()
+		6:
+			layout.boxes = RavineMap.boxes()
+			layout.spawns = RavineMap.SPAWNS
+			layout.waypoints = RavineMap.waypoints()
 	layout.near = _build_cells(layout.boxes, SIZE, 1.0, NEAR_MARGIN)
 	# 境目を通る線を取りこぼさないよう、わずかに広げて入れる
 	layout.on_ray = _build_cells(layout.boxes, RAY_SIZE, RAY_CELL, 1e-3)
