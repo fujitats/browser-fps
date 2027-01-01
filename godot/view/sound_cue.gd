@@ -5,7 +5,7 @@ extends RefCounted
 enum Name {
 	SHOT, HEAVY_SHOT, RELOAD, IMPACT_WALL, IMPACT_BODY, IMPACT_HEAD, HIT, KILL, HURT, DEATH, RESPAWN,
 	STEP_WALK, STEP_SPRINT, STEP_CROUCH, LAND, JUMP, SLIDE, CROUCH, BLINK, SCOPE, SCAN, SCANNED, BLINK_READY, SCAN_READY,
-	CLONE_KILL,
+	CLONE_KILL, APPEAR, ROUND_END, ROUND_START,
 }
 
 var name: Name
@@ -20,8 +20,10 @@ var blocked: bool = false
 var level: int = 0
 ## 左右どちらの足か
 var left: bool = false
-## 連射の度合い(0〜1)
-var heat: float = 0.0
+## 遠くの銃声か。遠くで録った音に替える
+var far: bool = false
+## 何番目の録音を使うか。毎回変えて、同じ音の繰り返しに聞こえないようにする
+var take: int = 0
 ## 着地の強さ(0〜1)
 var strength: float = 0.5
 ## 滑り始めてからの秒

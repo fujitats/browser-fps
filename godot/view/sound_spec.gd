@@ -1,11 +1,12 @@
 class_name SoundSpec
 extends RefCounted
-## 1つの効果音の作り方。いくつかの層(波とノイズ)の重ね合わせと、鳴らし方。
+## 1つの効果音の作り方。いくつかの層(録音・波・ノイズ)の重ね合わせと、鳴らし方。
 
-enum Wave { SINE, SQUARE, SAWTOOTH, TRIANGLE, LOWPASS, HIGHPASS, BANDPASS }
+enum Wave { SINE, SQUARE, SAWTOOTH, TRIANGLE, LOWPASS, HIGHPASS, BANDPASS, CLIP }
 
 
-## 1つの層。高さは from から to へ、音の大きさは gain から無音へ変わる。LOWPASS 以降はノイズで、高さはフィルターのもの。
+## 1つの層。高さは from から to へ、音の大きさは gain から無音へ変わる。LOWPASS から BANDPASS はノイズで、高さはフィルターのもの。
+## CLIP は録音で、from が種類(SoundClips.Kind)、to が何番目か、time が録音の何秒目から鳴らすか。
 class Layer extends RefCounted:
 	var wave: Wave
 	var from: float
@@ -33,6 +34,10 @@ var reach: float = INF
 var blocked: bool = false
 ## 残響に送る割合
 var echo: float = 0.15
+## 鳴らし分ける録音の数の上限。組み合わせて使う音では減らし、作っておく波形を増やしすぎない
+var variety: int = 6
+## 遠さや壁でこもる度合いの倍率。大きいほど高い音が残る
+var bright: float = 1.0
 
 
 ## 層の中身を1行の文字にしたもの。同じ文字なら同じ音。
@@ -41,6 +46,32 @@ func contents() -> String:
 	for layer: Layer in layers:
 		numbers.append(layer.numbers())
 	return str(numbers)
+
+
+## 録音の何番目かを除いた中身。同じ種類の録音は響き方がほぼ同じなので、残響はこの文字ごとに1つだけ作る。
+func family() -> String:
+	var numbers: Array[Array] = []
+	for layer: Layer in layers:
+		var row: Array = layer.numbers()
+		if layer.wave == Wave.CLIP:
+			row[2] = 0
+		numbers.append(row)
+	return str(numbers)
+
+
+## 鳴らし分けられる録音の数。録音を使わない音は 1。
+func takes() -> int:
+	var most: int = 1
+	for layer: Layer in layers:
+		if layer.wave == Wave.CLIP:
+			most = maxi(most, SoundClips.count(int(layer.from) as SoundClips.Kind))
+	return mini(most, variety)
+
+
+## 録音の層。index は何番目の録音か。数を超えたら初めに戻る。skip 秒だけ飛ばして鳴らす。
+func clip(kind: SoundClips.Kind, index: int, gain: float, delay: float = 0.0, skip: float = 0.0) -> void:
+	_add(Wave.CLIP, kind, 0.0, skip, gain, delay, 0.0, 0.0)
+	layers[-1].to = index % SoundClips.count(kind)
 
 
 ## 波の層。to が 0 なら高さは変わらない。

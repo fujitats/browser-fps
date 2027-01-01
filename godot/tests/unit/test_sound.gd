@@ -46,7 +46,7 @@ func test_同時に鳴る数は24までで_自分の音を優先する() -> void
 		assert_not_null(mixer.play(_spec(SoundCue.Name.DEATH)))
 	assert_null(mixer.play(_spec(SoundCue.Name.SHOT, AT)), "もっと大事な音で埋まっている")
 	assert_eq(mixer.voices.size(), 24)
-	for i: int in 90:
+	for i: int in 120:
 		mixer._process(1.0 / 60.0)
 	assert_eq(mixer.voices.size(), 0, "鳴り終わると片付く")
 	for i: int in 90:
@@ -72,17 +72,32 @@ func test_どの音も_割れずに鳴り_同じ中身なら使い回す() -> vo
 	for sound: SoundCue.Name in SoundCue.Name.values():
 		var take: SoundSynth.Take = mixer.take(_spec(sound))
 		assert_between(take.dry_scale, 0.005, 3.0, SoundRecorder.name_of(sound))
-		assert_between(take.seconds, 0.05, 1.5, SoundRecorder.name_of(sound))
+		assert_between(take.seconds, 0.05, 1.8, SoundRecorder.name_of(sound))
 		assert_eq(mixer.echo(_spec(sound)) != null, _spec(sound).echo > 0.0)
 		assert_same(mixer.take(_spec(sound)), take)
 	assert_almost_eq(SoundMixer._curve(0.2), 0.2, 1e-9, "静かな音は抑えない")
 	assert_almost_eq(linear_to_db(SoundMixer._curve(20.0)) - linear_to_db(SoundMixer._curve(10.0)), linear_to_db(2.0) / SoundMixer.LIMIT_RATIO, 0.01, "大きな音の伸びは8分の1")
 	for i: int in 24:
 		mixer.play(_spec(SoundCue.Name.HEAVY_SHOT))
-	assert_lt(mixer._squeeze, 0.3, "たくさん重なると、鳴り始めから全体を抑える")
-	for i: int in 200:
+	assert_lt(mixer._squeeze, 0.35, "たくさん重なると、鳴り始めから全体を抑える")
+	for i: int in 260:
 		mixer._process(1.0 / 60.0)
 	assert_gt(mixer._squeeze, 0.99, "静かになると戻る")
+
+
+func test_どの音量でも_銃声が重なっても割れない() -> void:
+	var mixer: SoundMixer = _mixer()
+	for volume: float in [0.5, 0.8, 1.0]:
+		mixer.set_volume(volume, volume)
+		for count: int in 4:
+			mixer.play(_spec(SoundCue.Name.SHOT))
+			var power: float = 0.0
+			for voice: SoundMixer.Voice in mixer.voices:
+				power += voice.level() ** 2
+			var out: float = sqrt(power) * db_to_linear(AudioServer.get_bus_volume_db(0) + AudioServer.get_bus_volume_db(AudioServer.get_bus_index(SoundMixer.BUS)))
+			assert_between(out, 0.1, SoundMixer.CEILING + 1e-3, "音量 %s、%d 発" % [volume, count + 1])
+		for voice: SoundMixer.Voice in mixer.voices.duplicate():
+			voice.release()
 
 
 func test_残響は少しずつ作り_できてから鳴る() -> void:
@@ -92,7 +107,7 @@ func test_残響は少しずつ作り_できてから鳴る() -> void:
 	while not mixer.is_idle():
 		mixer._process(0.0)
 		steps += 1
-	assert_between(steps, 3, 12)
+	assert_between(steps, 3, 20)
 	assert_not_null(mixer.play(_spec(SoundCue.Name.SHOT))._wet)
 	mixer._takes.clear()
 	assert_gt(mixer.take(_spec(SoundCue.Name.SHOT)).seconds, 0.3, "残響を作った後も、元の波形は残っている")
@@ -107,6 +122,168 @@ func test_遠い音や壁の向こうの音は_こもる() -> void:
 	var clear: SoundSynth.Take = SoundSynth.bake(samples, 0.0)
 	var muffled: SoundSynth.Take = SoundSynth.bake(samples, 500.0)
 	assert_lt(_crossings(muffled.dry), _crossings(clear.dry) * 0.6)
+	# 遠さ・壁・向きから、こもり具合の段が決まる
+	var mixer: SoundMixer = _mixer()
+	assert_eq(_cutoff(mixer, [0.0, 0.0, -3.0]), 0.0, "目の前はこもらない")
+	assert_between(_cutoff(mixer, [0.0, 0.0, -40.0]), 2000.0, 8000.0, "遠い")
+	assert_between(_cutoff(mixer, [0.0, 0.0, -3.0], true), 500.0, 2000.0, "壁の向こう")
+
+
+func _cutoff(mixer: SoundMixer, at: Array[float], blocked: bool = false) -> float:
+	var spec: SoundSpec = _spec(SoundCue.Name.STEP_SPRINT, at)
+	spec.blocked = blocked
+	return mixer.cutoff(spec)
+
+
+func test_後ろの音は_前より小さく_こもる() -> void:
+	var mixer: SoundMixer = _mixer()
+	mixer.listen(PackedFloat64Array([0.0, 1.6, 0.0]), 0.0) # 前は z の小さいほう
+	assert_eq(mixer.behind(PackedFloat64Array([0.0, 0.0, -5.0])), 0.0)
+	assert_almost_eq(mixer.behind(PackedFloat64Array([5.0, 0.0, 0.0])), 0.0, 1e-9, "真横")
+	assert_almost_eq(mixer.behind(PackedFloat64Array([0.0, 0.0, 5.0])), 1.0, 1e-9)
+	assert_ne(_cutoff(mixer, [0.0, 0.0, 9.0]), _cutoff(mixer, [0.0, 0.0, -9.0]))
+	seed(1)
+	var front: SoundMixer.Voice = mixer.play(_spec(SoundCue.Name.SHOT, [0.0, 1.6, -9.0]))
+	seed(1)
+	var back: SoundMixer.Voice = mixer.play(_spec(SoundCue.Name.SHOT, [0.0, 1.6, 9.0]))
+	assert_almost_eq(back.gain, front.gain * (1.0 - SoundMixer.BEHIND_QUIET), 1e-6)
+	mixer.listen(PackedFloat64Array([0.0, 1.6, 0.0]), PI)
+	assert_almost_eq(mixer.behind(PackedFloat64Array([0.0, 0.0, 5.0])), 0.0, 1e-9, "振り向くと前になる")
+
+
+func test_銃声は_遠いほど小さく_遅れて届く() -> void:
+	var mixer: SoundMixer = _mixer()
+	var last: float = INF
+	for far: float in [5.0, 15.0, 30.0, 60.0]:
+		seed(1)
+		var voice: SoundMixer.Voice = mixer.play(_spec(SoundCue.Name.SHOT, [0.0, 0.0, -far]))
+		assert_lt(voice.gain, last, "%d m" % far)
+		last = voice.gain
+		var frames: int = 0
+		while not (voice._dry as AudioStreamPlayer3D).playing and frames < 60:
+			voice.update(1.0 / 60.0)
+			frames += 1
+		assert_almost_eq(frames / 60.0, far / SoundMixer.SOUND_SPEED, 0.02, "%d m の遅れ" % far)
+	var own: SoundMixer.Voice = mixer.play(_spec(SoundCue.Name.SHOT))
+	assert_true((own._dry as AudioStreamPlayer).playing, "自分の銃声は遅れない")
+
+
+func test_届く前に止めた音は_鳴らずに片付く() -> void:
+	var mixer: SoundMixer = _mixer()
+	var slide: SoundMixer.Voice = mixer.play(_spec(SoundCue.Name.SLIDE, [0.0, 0.0, -20.0]))
+	slide.stop()
+	for i: int in 10:
+		mixer._process(1.0 / 60.0)
+	assert_true(slide.done)
+	assert_eq(mixer.voices.size(), 0)
+
+
+func test_素材は_どれも読めて_音が入っている() -> void:
+	for kind: SoundClips.Kind in SoundClips.Kind.values():
+		for i: int in SoundClips.count(kind):
+			var x: PackedFloat32Array = SoundClips.samples(kind, i)
+			var file: String = SoundClips.path(kind, i)
+			assert_between(float(x.size()) / SoundSynth.RATE, 0.05, 1.5, file)
+			assert_between(SoundSynth.peak(x, 0, x.size()), 0.5, 1.1, file)
+			assert_gt(SoundSynth.peak(x, 0, mini(x.size(), SoundSynth.RATE / 20)), 0.05, "すぐに鳴り始める: " + file)
+	for file: String in ResourceLoader.list_directory(SoundClips.FOLDER):
+		assert_true(SoundClips.Kind.values().any(func(kind: SoundClips.Kind) -> bool: return range(SoundClips.count(kind)).any(
+			func(i: int) -> bool: return SoundClips.path(kind, i).get_file() == file)), "使っていない素材: " + file)
+
+
+func test_同じ音を続けても_同じ録音は続かない() -> void:
+	var sounds: Sounds = Sounds.new()
+	add_child_autofree(sounds)
+	for sound: SoundCue.Name in [SoundCue.Name.SHOT, SoundCue.Name.HEAVY_SHOT, SoundCue.Name.STEP_WALK, SoundCue.Name.IMPACT_WALL]:
+		var last: String = ""
+		for i: int in 12:
+			var voice: SoundMixer.Voice = sounds.play_name(sound)
+			var contents: String = voice.spec.contents()
+			voice.release()
+			assert_ne(contents, last, SoundRecorder.name_of(sound))
+			last = contents
+
+
+func test_足音は_床の材質で変わる() -> void:
+	var made: Dictionary[String, bool] = {}
+	for kind: Footing.Kind in Footing.Kind.values():
+		var cue: SoundCue = SoundCue.new(SoundCue.Name.STEP_WALK)
+		cue.floor_kind = kind
+		made[SoundRecipes.make(cue).contents()] = true
+	assert_eq(made.size(), Footing.Kind.size())
+
+
+func test_前もって作っていないこもり具合は_近いもので代え_次までに作る() -> void:
+	var mixer: SoundMixer = _mixer()
+	var near: SoundSynth.Take = mixer.take(_spec(SoundCue.Name.SHOT, [0.0, 0.0, -3.0]))
+	var far: SoundSpec = _spec(SoundCue.Name.SHOT, [0.0, 0.0, -60.0])
+	assert_same(mixer.take(far), near, "待たせない")
+	while not mixer.is_idle():
+		mixer._process(0.0)
+	assert_ne(mixer.take(far), near)
+	assert_lt(_crossings(mixer.take(far).dry), _crossings(near.dry))
+
+
+func test_銃声は_壁の向こうと遠くと屋内で変わる() -> void:
+	var sounds: CueKeeper = autofree(CueKeeper.new())
+	var ears: Soundscape = Soundscape.new(sounds)
+	var play: Play = Play.new(SoloSession.new("", 0))
+	play.body = PlayerBody.at(-11.5, 0.0, 0.0) # マップ1の建物の1階。試す
+	play.alive = true
+	ears.own(play, 1.0 / 60.0)
+	ears.own_shot(false)
+	assert_true(sounds.cues.back().indoor, "自分も屋根の下なら響く")
+	var heard: Callable = func(from: Array) -> SoundCue:
+		var e: GameEvent = _shot(2)
+		e.from = PackedFloat64Array(from)
+		ears.event(e, 1)
+		return sounds.cues.back()
+	var inside: SoundCue = heard.call([-10.5, 1.6, 0.0])
+	assert_false(inside.blocked)
+	assert_true(inside.indoor)
+	assert_false(inside.far)
+	var outside: SoundCue = heard.call([-11.5, 1.6, 29.0])
+	assert_true(outside.blocked)
+	assert_false(outside.indoor)
+	assert_true(heard.call([29.0, 1.6, 0.0]).far)
+
+
+## 頼まれた音の中身を、そのまま取っておく。
+class CueKeeper extends Sounds:
+	var cues: Array[SoundCue] = []
+
+	func play(cue: SoundCue) -> SoundMixer.Voice:
+		cues.append(cue)
+		return null
+
+
+func test_ラウンドの切り替わりと_現れた相手の音() -> void:
+	var play: Play = Play.new(SoloSession.new("", 0))
+	play.alive = true
+	_ears.own(play, 1.0 / 60.0)
+	assert_eq(_recorder.names, "")
+	play.resting = true
+	_ears.own(play, 1.0 / 60.0)
+	_ears.own(play, 1.0 / 60.0)
+	assert_eq(_recorder.names, "roundEnd")
+	play.resting = false
+	_ears.own(play, 1.0 / 60.0)
+	assert_eq(_recorder.names, "roundStart")
+	var first: Snapshot.PlayerView = Snapshot.PlayerView.new()
+	first.id = 2
+	first.life = 1
+	first.alive = true
+	_ears.others([first], 1, 1.0)
+	assert_eq(_recorder.names, "", "試合に入ったときからいた人")
+	var clone: Snapshot.PlayerView = first.copy()
+	clone.id = 3
+	clone.owner = 2
+	_ears.others([first, clone], 1, 1.1)
+	assert_eq(_recorder.names, "appear", "分身が現れた")
+	first = first.copy()
+	first.life = 2
+	_ears.others([first, clone], 1, 1.2)
+	assert_eq(_recorder.names, "appear", "倒された人の復活も、同じ音")
 
 
 ## 高さの目安。波が真ん中を横切る回数。
@@ -136,7 +313,7 @@ func _hit(by: int, target: int, head: bool) -> GameEvent:
 
 func _heard(events: Array[GameEvent]) -> String:
 	for e: GameEvent in events:
-		_ears.event(e, 1, _time)
+		_ears.event(e, 1)
 	_ears.settle()
 	return _recorder.names
 

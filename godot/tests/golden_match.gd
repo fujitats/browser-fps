@@ -194,7 +194,7 @@ static func _match(seed: int, bots: int, seconds: int, perch: Array = []) -> Dic
 		world.update(DT)
 		for e: GameEvent in world.take_events():
 			if e.only == 0 or e.only == me.id:
-				ears.event(e, me.id, i / 59.9) # 連射の間がちょうど0.4秒になると、最後の桁の違いで答えが分かれるので、時計を少しだけ速める
+				ears.event(e, me.id)
 			if e.kind == GameEvent.Kind.SCAN and e.only == me.id:
 				play.scan_wait = e.wait
 			clone_scored = clone_scored or (e.kind == GameEvent.Kind.KILL and not e.target_clone and e.by_name == Clone.NAME % HUMAN)

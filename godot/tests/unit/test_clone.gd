@@ -168,7 +168,7 @@ func test_ボットの分身が倒した分は持ち主のボットの得点で_
 	_kill(_me, clone)
 	var events: Array[GameEvent] = _world.take_events()
 	for e: GameEvent in events:
-		ears.event(e, _me.id, 0.0)
+		ears.event(e, _me.id)
 	assert_eq(recorder.names, "hit cloneKill", "分身を倒した音")
 	assert_eq([events[-1].target_name, events[-1].target_clone], ["ボット1の分身", true])
 	assert_eq([_me.kills, bot.deaths], [1, 1])
@@ -898,9 +898,10 @@ func test_分身を倒した音は_ほかの音と違う() -> void:
 	_world.take_events()
 	_kill(_foe, mine)
 	for e: GameEvent in _world.take_events():
-		ears.event(e, _foe.id, 0.0)
+		ears.event(e, _foe.id)
 	assert_eq(recorder.names, "hit cloneKill")
 	var made: Dictionary[String, bool] = {}
 	for sound: SoundCue.Name in SoundCue.Name.values():
-		made[SoundRecipes.make(SoundCue.new(sound)).contents()] = true
+		var spec: SoundSpec = SoundRecipes.make(SoundCue.new(sound))
+		made["%s %s" % [spec.contents(), spec.volume]] = true # 足音は、同じ録音を強さだけ変えて使う
 	assert_eq(made.size(), SoundCue.Name.size(), "中身が同じ音はない")
