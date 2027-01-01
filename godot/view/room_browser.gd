@@ -7,7 +7,7 @@ signal closed
 
 const PANEL_SIZE: Vector2 = Vector2(760.0, 520.0)
 const MAP_NAMES: Dictionary[int, String] = {1: "屋上の町", 2: "塩の段丘", 3: "織り路地"}
-const QUIET: int = 0x9fb0cc
+const ENTER_SIZE: Vector2 = Vector2(112.0, 40.0)
 
 
 ## 一覧の1行。
@@ -19,25 +19,17 @@ class Row extends PanelContainer:
 	var enter: Button = Button.new()
 
 	func _init() -> void:
-		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = Shapes.color(0x253048)
-		style.set_corner_radius_all(6)
-		style.set_content_margin_all(10)
-		add_theme_stylebox_override("panel", style)
+		theme_type_variation = "Card"
 		var line: HBoxContainer = HBoxContainer.new()
-		line.add_theme_constant_override("separation", 14)
 		add_child(line)
 		var texts: VBoxContainer = VBoxContainer.new()
 		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		title.clip_text = true # 長い名前で、ボタンを外へ押し出さない
 		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		detail.clip_text = true
-		detail.add_theme_font_size_override("font_size", 13)
-		detail.add_theme_color_override("font_color", Shapes.color(QUIET))
+		detail.theme_type_variation = "Small"
 		texts.add_child(title)
 		texts.add_child(detail)
-		enter.focus_mode = Control.FOCUS_NONE
-		enter.custom_minimum_size = Vector2(112.0, 40.0)
 		enter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		for item: Control in [texts, count, enter]:
 			line.add_child(item)
@@ -61,48 +53,35 @@ var _rows_box: VBoxContainer = VBoxContainer.new()
 var _message: Label = Label.new()
 var _close: Button = Button.new()
 var _rows: Dictionary[int, Row] = {}
+var _scale: float = 0.0
 
 
 func _init() -> void:
-	color = Color(0.04, 0.055, 0.086, 0.86)
+	color = Color(0.0, 0.0, 0.0, 0.5)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Shapes.color(0x1a2130)
-	style.border_color = Shapes.color(0x34415c)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(10)
-	style.set_content_margin_all(16)
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.theme_type_variation = "Pane"
 	add_child(_panel)
 	var heading: Label = Label.new()
 	heading.text = "開いている部屋"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 22)
-	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.theme_type_variation = "Title"
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_rows_box.add_theme_constant_override("separation", 8)
 	var inside: VBoxContainer = VBoxContainer.new()
 	inside.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inside.add_child(_rows_box)
 	inside.add_child(_message)
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true # キーボードで選んだ部屋が、いつも見えるようにする
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(inside)
 	var hint: Label = Label.new()
 	hint.text = "一覧は自動で新しくなります。"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 12)
-	hint.add_theme_color_override("font_color", Shapes.color(QUIET))
+	hint.theme_type_variation = "Small"
 	_close.text = "閉じる"
-	_close.focus_mode = Control.FOCUS_NONE
-	_close.custom_minimum_size.x = 200.0
-	_close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_close.pressed.connect(close)
 	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
 	for item: Control in [heading, scroll, hint, _close]:
 		column.add_child(item)
 	_panel.add_child(column)
@@ -111,12 +90,19 @@ func _init() -> void:
 
 
 func _fit() -> void:
-	_panel.size = PANEL_SIZE.min(size * 0.97)
+	var fitted: float = Menu.scale_for(size)
+	if fitted != _scale:
+		_scale = fitted
+		theme = MenuLook.theme(fitted)
+		for row: Row in _rows.values():
+			row.enter.custom_minimum_size = ENTER_SIZE * fitted
+	_panel.size = (PANEL_SIZE * fitted).min(size * 0.97)
 	_panel.position = (size - _panel.size) / 2.0
 
 
 func open() -> void:
 	visible = true
+	_close.grab_focus() # 矢印キーでも選べるようにする
 
 
 func close() -> void:
@@ -135,6 +121,7 @@ func show_list(list: RoomList) -> void:
 		if not _rows.has(link):
 			var row: Row = Row.new()
 			row.enter.pressed.connect(func() -> void: chosen.emit(row.code))
+			row.enter.custom_minimum_size = ENTER_SIZE * _scale
 			_rows[link] = row
 			_rows_box.add_child(row)
 		_rows[link].show_card(list.cards[link])

@@ -52,6 +52,7 @@ func _ready() -> void:
 	# 画素の細かい画面でも文字が小さくならないようにする
 	_fit_scale()
 	get_window().size_changed.connect(_fit_scale)
+	var first_time: bool = not FileAccess.file_exists(Settings.path)
 	_settings = Settings.read()
 	add_child(arena)
 	var layer: CanvasLayer = CanvasLayer.new()
@@ -72,7 +73,10 @@ func _ready() -> void:
 	menu.copy_pressed.connect(func() -> void: Browser.copy(Browser.invite_url(play.session.code), menu.show_copied))
 	menu.resume_pressed.connect(resume)
 	menu.leave_pressed.connect(leave)
-	menu.skin_pressed.connect(func() -> void: skins.open(_settings.skin))
+	menu.skin_pressed.connect(func() -> void:
+		menu.covered = true
+		skins.open(_settings.skin))
+	skins.closed.connect(func() -> void: menu.covered = false)
 	menu.show_skin(_settings.skin)
 	skins.chosen.connect(_on_skin_chosen)
 	menu.reticle_pressed.connect(_toggle_reticle)
@@ -87,6 +91,8 @@ func _ready() -> void:
 	_show_fov()
 	_show_max_fps()
 	_show_bot_level()
+	if first_time:
+		menu.open_page(Menu.Page.HELP) # 初めての人には、操作方法を開いて見せる
 	_prepare_tuning()
 	var chosen: int = _chosen_map()
 	if Arena.has(chosen):
@@ -201,10 +207,12 @@ func _join(code: String) -> void:
 func _open_browser() -> void:
 	_rooms = RoomList.new(make_network.call())
 	browser.show_list(_rooms)
+	menu.covered = true
 	browser.open()
 
 
 func _close_rooms() -> void:
+	menu.covered = false
 	_rooms.close()
 	_rooms = null
 
@@ -440,6 +448,8 @@ func _process(delta: float) -> void:
 	if play.alive: # 視野の角度が決まった後に、輪の大きさを決める
 		spread = arena.angle_to_pixels(Spread.angle(play.weapon.heat, play.body), hud.size.x)
 	hud.show_play(play, spread, delta)
+	var latest: Snapshot = play.buffer.latest()
+	menu.show_match(latest.find(play.session.my_id).hp, latest.clock)
 
 
 static func _now() -> float:
