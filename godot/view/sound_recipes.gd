@@ -13,6 +13,8 @@ const GUN_BRIGHT: float = 1.6
 ## 屋外と、屋根の下の銃声の響き。屋外の響きは録音にも入っている
 const GUN_ECHO: float = 0.1
 const GUN_ECHO_INDOOR: float = 0.5
+## 遠くで録った銃声は、同じ波の高さでも厚く大きく聞こえるので、近くの録音とそろうように下げる
+const GUN_FAR: float = 0.55
 
 ## 相手の動きの音が届く距離(m)。しゃがめば忍び足になり、ダッシュは遠くまで聞こえる
 const REACH_STEP_CROUCH: float = 5.0
@@ -40,12 +42,12 @@ static func make(cue: SoundCue) -> SoundSpec:
 	match cue.name:
 		SoundCue.Name.SHOT:
 			_gun(s, cue, 0.75, GUN_NEAR)
-			s.clip(SoundClips.Kind.SHOT_FAR if cue.far else SoundClips.Kind.SHOT, cue.take, 1.0)
+			s.clip(SoundClips.Kind.SHOT_FAR if cue.far else SoundClips.Kind.SHOT, cue.take, GUN_FAR if cue.far else 1.0)
 			if mine:
 				s.clip(SoundClips.Kind.BOLT, 0, 0.14, 0.045) # 手元の機構の音
 		SoundCue.Name.HEAVY_SHOT:
 			_gun(s, cue, 1.05, GUN_NEAR * 1.6)
-			s.clip(SoundClips.Kind.HEAVY_FAR if cue.far else SoundClips.Kind.HEAVY, cue.take, 1.0)
+			s.clip(SoundClips.Kind.HEAVY_FAR if cue.far else SoundClips.Kind.HEAVY, cue.take, GUN_FAR if cue.far else 1.0)
 		SoundCue.Name.RELOAD: # 弾倉を外し、差し込み、引いて戻すまでの1続きの録音
 			_place(s, OWN, 0.35, 0.06)
 			s.clip(SoundClips.Kind.RELOAD, 0, 0.8)

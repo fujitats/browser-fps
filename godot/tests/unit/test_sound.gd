@@ -168,6 +168,29 @@ func test_銃声は_遠いほど小さく_遅れて届く() -> void:
 	assert_true((own._dry as AudioStreamPlayer).playing, "自分の銃声は遅れない")
 
 
+func test_遠くの録音に替わっても_銃声は大きくならない() -> void:
+	for sound: SoundCue.Name in [SoundCue.Name.SHOT, SoundCue.Name.HEAVY_SHOT]:
+		var near: float = 0.0
+		var far: float = INF
+		for take: int in 4:
+			var cue: SoundCue = SoundCue.new(sound, PackedFloat64Array(AT))
+			cue.take = take
+			near = maxf(near, _loudness(SoundRecipes.make(cue)))
+			cue.far = true
+			far = minf(far, _loudness(SoundRecipes.make(cue)))
+			assert_lt(_loudness(SoundRecipes.make(cue)), near * 1.1, SoundRecorder.name_of(sound))
+		assert_gt(far, near * 0.4, "急に消えもしない")
+
+
+## 耳に届く大きさの目安。初めの 0.2 秒の、平均の大きさ。
+func _loudness(spec: SoundSpec) -> float:
+	var x: PackedFloat32Array = SoundSynth.render(spec.layers).slice(0, SoundSynth.RATE / 5)
+	var power: float = 0.0
+	for v: float in x:
+		power += v * v
+	return sqrt(power / x.size()) * spec.volume
+
+
 func test_届く前に止めた音は_鳴らずに片付く() -> void:
 	var mixer: SoundMixer = _mixer()
 	var slide: SoundMixer.Voice = mixer.play(_spec(SoundCue.Name.SLIDE, [0.0, 0.0, -20.0]))
