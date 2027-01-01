@@ -19,6 +19,7 @@ var _legs: Node3D = Node3D.new() # 付け根を軸に、しゃがむと前へ折
 var _head: Node3D = Node3D.new()
 var _gun: MeshInstance3D
 var _materials: Array[StandardMaterial3D] = []
+var _lines: Array[MeshInstance3D] = [] # 敵の本人の輪郭の線。無敵の間は薄くする
 var _guarded: bool = false
 
 
@@ -41,9 +42,12 @@ func _init(p: Snapshot.PlayerView, enemy: bool = false) -> void:
 		_materials.append(part.material_override as StandardMaterial3D)
 	if enemy:
 		var clone: bool = p.owner != 0
-		_torso.add_child(_outline(_torso, 1, clone))
-		_legs.add_child(_outline(_legs, 2, clone))
-		_head.add_child(_outline(_head, 1, clone)) # 目の線と銃は縁取らない。体の前に重なって、輪郭が読みにくくなる
+		var lines: Array[MeshInstance3D] = [_outline(_torso, 1, clone), _outline(_legs, 2, clone), _outline(_head, 1, clone)] # 目の線と銃は縁取らない。体の前に重なって、輪郭が読みにくくなる
+		_torso.add_child(lines[0])
+		_legs.add_child(lines[1])
+		_head.add_child(lines[2])
+		if not clone:
+			_lines = lines
 
 
 ## 体の部品の素材。いつもの姿は単色(rgb)で、ほかのスキンは絵を貼る。
@@ -73,12 +77,19 @@ func show_state(p: Snapshot.PlayerView) -> void:
 	_show_guard(p.guard > 0.0, Time.get_ticks_msec() / 1000.0)
 
 
-## 復活後の無敵。体を水色に光らせ、1秒に1回ほどの速さで透け方を変える。now は秒。
+## 無敵の間の、体と輪郭の線の濃さ。wave は 0 から 1。
+static func guard_opacity(wave: float) -> float:
+	return 0.35 + 0.3 * wave
+
+
+## 復活後の無敵。体を水色に光らせ、1秒に1回ほどの速さで透け方を変える。輪郭の線も同じだけ透けさせる。now は秒。
 func _show_guard(on: bool, now: float) -> void:
 	if not on and not _guarded:
 		return
 	_guarded = on
 	var wave: float = 0.5 + 0.5 * sin(now * TAU)
+	for line: MeshInstance3D in _lines:
+		line.material_override = Outline.guarded_material(guard_opacity(wave)) if on else Outline.material()
 	for material: StandardMaterial3D in _materials:
 		glow(material, on, wave)
 
@@ -89,7 +100,7 @@ static func glow(material: StandardMaterial3D, on: bool, wave: float) -> void:
 	# 透けていても奥行きを残し、輪郭の線より先に描いて、線が体の中に透けないようにする
 	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS if on else BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 	material.render_priority = -1 if on else 0
-	material.albedo_color.a = 0.35 + 0.3 * wave if on else 1.0
+	material.albedo_color.a = guard_opacity(wave) if on else 1.0
 	material.emission_enabled = on
 	material.emission = Shapes.color(Shapes.GUARD_COLOR)
 	material.emission_energy_multiplier = 0.45 + 0.4 * wave
