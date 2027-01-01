@@ -1,0 +1,118 @@
+extends GutTest
+## 敵の赤い線。敵には付き、自分と自分の分身には付かない。本人と分身では同じ。
+
+const ME: int = 1
+const FOE: int = 2
+
+var _arena: ArenaView
+
+
+func before_each() -> void:
+	_arena = add_child_autofree(ArenaView.new())
+
+
+func after_each() -> void:
+	_arena.clear()
+
+
+func _view(id: int, owner: int = 0) -> Snapshot.PlayerView:
+	var p: Snapshot.PlayerView = Snapshot.PlayerView.new()
+	p.id = id
+	p.owner = owner
+	p.color = 0x4c8fe2
+	p.alive = true
+	return p
+
+
+func _lines_of(id: int) -> Array[Node]:
+	return _arena._avatars[id].find_children("*", "MeshInstance3D", true, false).filter(
+		func(part: MeshInstance3D) -> bool: return part.material_override == Outline.material())
+
+
+func test_敵とその分身だけに付き_自分と自分の分身には付かない() -> void:
+	# 2 は相手、3 はボット。4 は相手の分身、5 はボットの分身、6 は自分の分身
+	_arena.show_players([_view(ME), _view(FOE), _view(3), _view(4, FOE), _view(5, 3), _view(6, ME)], ME)
+	assert_false(_arena._avatars.has(ME), "自分の体は描かない")
+	for id: int in [FOE, 3, 4, 5]:
+		assert_eq(_lines_of(id).size(), 3, "%d の胴・脚・頭" % id)
+	assert_eq(_lines_of(6).size(), 0)
+	assert_eq(_arena._own_clones.keys(), [6], "自分の分身は緑の影のまま")
+	_arena.clear()
+	_arena.show_players([_view(ME), _view(FOE), _view(4, FOE), _view(6, ME)], FOE)
+	assert_eq([_lines_of(ME).size(), _lines_of(6).size(), _lines_of(4).size()], [3, 3, 0], "相手の画面では逆になる")
+
+
+## どの姿勢でも、無敵でも、線の形・位置・素材が本人と同じ。
+func test_本人と分身で同じ線になる() -> void:
+	for state: Array in [[0.0, false, 0.0], [1.0, false, 0.0], [1.0, true, 0.0], [0.0, false, 3.0]]:
+		var both: Array[Snapshot.PlayerView] = [_view(FOE), _view(4, FOE)]
+		for p: Snapshot.PlayerView in both:
+			p.crouch = state[0]
+			p.sliding = state[1]
+			p.guard = state[2]
+			p.pitch = 0.4
+		_arena.show_players(both, ME)
+		var original: Array[Node] = _lines_of(FOE)
+		var clone: Array[Node] = _lines_of(4)
+		for i: int in original.size():
+			var a: MeshInstance3D = original[i] as MeshInstance3D
+			var b: MeshInstance3D = clone[i] as MeshInstance3D
+			assert_eq(b.global_transform, a.global_transform)
+			assert_eq(b.mesh.surface_get_arrays(0), a.mesh.surface_get_arrays(0))
+			assert_same(b.material_override, a.material_override)
+
+
+func test_倒れた敵には出ない() -> void:
+	var foe: Snapshot.PlayerView = _view(FOE)
+	_arena.show_players([foe], ME)
+	assert_true((_lines_of(FOE)[0] as MeshInstance3D).is_visible_in_tree())
+	foe.alive = false
+	_arena.show_players([foe], ME)
+	assert_false((_lines_of(FOE)[0] as MeshInstance3D).is_visible_in_tree())
+
+
+## 奥行きの判定を外すと、壁の向こうの敵が見えてしまう。サーチの影と取り違えないように見張る。
+func test_壁に隠れる描き方のままにする() -> void:
+	assert_false(Outline.CODE.contains("depth_test_disabled"))
+	assert_false(Outline.CODE.contains("DEPTH ="))
+	assert_false(Outline.CODE.contains("POSITION ="))
+
+
+## 線を体より外へ広げると、壁の角から線だけがはみ出して、隠れた敵の位置が分かる。点を動かすのは、画面の上の位置が変わらない、目の方へだけにする。
+## テストは画面を描かないので、その決まりと、渡す箱の大きさを見張る。
+func test_線は体より外へ広げない() -> void:
+	assert_eq(Outline.CODE.count("VERTEX ="), 1)
+	assert_true(Outline.CODE.contains("VERTEX = at * (1.0 - "))
+	var box: AABB = AABB(Vector3(-1, 2, -3), Vector3(2, 4, 8))
+	var line: MeshInstance3D = autofree(Outline.around([box] as Array[AABB]))
+	var arrays: Array = line.mesh.surface_get_arrays(0)
+	for i: int in 8:
+		var half: Vector2 = arrays[Mesh.ARRAY_TEX_UV][i]
+		var size: Vector3 = Vector3(half.x, half.y, arrays[Mesh.ARRAY_TEX_UV2][i].x)
+		assert_eq(size, box.size / 2.0)
+		assert_almost_eq(arrays[Mesh.ARRAY_VERTEX][i] - (arrays[Mesh.ARRAY_NORMAL][i] as Vector3).sign() * size, box.get_center(), Vector3.ONE * 0.001)
+
+
+## 無敵で透けた体は、奥行きを残して線より先に描く。そうしないと、体の裏にある線が透けて見える。
+func test_無敵で透けた体の中に_線が透けない() -> void:
+	var foe: Snapshot.PlayerView = _view(FOE)
+	for guard: float in [3.0, 0.0]:
+		foe.guard = guard
+		_arena.show_players([foe], ME)
+		for material: StandardMaterial3D in _arena._avatars[FOE]._materials:
+			assert_eq(material.render_priority < Outline.material().render_priority, guard > 0.0)
+			assert_eq(material.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_ALWAYS, guard > 0.0)
+
+
+## 線は体の箱と同じ大きさから広げる。体の大きさを直しても、線がずれない。銃と目の線は縁取らない。
+func test_線は_頭と胴と脚を囲む() -> void:
+	_arena.show_players([_view(FOE)], ME)
+	var avatar: Avatar = _arena._avatars[FOE]
+	for row: Array in [[avatar._torso, 1], [avatar._legs, 2], [avatar._head, 1]]:
+		var parts: Array[Node] = (row[0] as Node3D).get_children()
+		var line: MeshInstance3D = parts[-1] as MeshInstance3D
+		assert_eq(line.material_override, Outline.material())
+		var around: AABB = (parts[0] as MeshInstance3D).transform * (parts[0] as MeshInstance3D).get_aabb()
+		for box: MeshInstance3D in parts.slice(1, row[1]):
+			around = around.merge(box.transform * box.get_aabb())
+		assert_true(line.get_aabb().is_equal_approx(around))
