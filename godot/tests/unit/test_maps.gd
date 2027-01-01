@@ -1,5 +1,5 @@
 extends GutTest
-## 3つのマップが遊べる形か、ボットが動けるか、試合中に切り替えられるか。部屋の全員がそろうかは test_online.gd で確かめる。
+## どのマップも遊べる形か、ボットが動けるか、試合中に切り替えられるか。部屋の全員がそろうかは test_online.gd で確かめる。
 
 const DT: float = 1.0 / 60.0
 
@@ -12,16 +12,16 @@ func _numbers() -> Array:
 	return range(Arena.FIRST, Arena.FIRST + Arena.COUNT)
 
 
-func test_マップは3つあり_番号で選べて_順に回る() -> void:
-	assert_eq(Arena.COUNT, 3)
+func test_マップは6つあり_番号で選べて_順に回る() -> void:
+	assert_eq(Arena.COUNT, 6)
 	var sizes: Dictionary[int, bool] = {}
 	for number: int in _numbers():
 		Arena.use(number)
 		assert_eq(Arena.number, number)
 		sizes[Arena.boxes.size()] = true
-	assert_eq(sizes.size(), 3, "どれも違う形")
-	assert_eq(_numbers().map(Arena.after), [2, 3, 1], "最後の次は最初に戻る")
-	assert_false(Arena.has(0) or Arena.has(4))
+	assert_eq(sizes.size(), Arena.COUNT, "どれも違う形")
+	assert_eq(_numbers().map(Arena.after), [2, 3, 4, 5, 6, 1], "最後の次は最初に戻る")
+	assert_false(Arena.has(0) or Arena.has(7))
 
 
 ## 満員でも同じ場所に重ならず、どこからでもほかの場所へ歩いて行ける。
@@ -46,6 +46,8 @@ func test_ボットが巡回する地点は_すべてたどり着けて_戻れ�
 		Arena.use(number)
 		for i: int in range(0, Arena.waypoints.size(), 3):
 			_reaches(Vector3(Arena.spawns[0].x, 0.0, Arena.spawns[0].y), Vector3(Arena.waypoints[i], Arena.waypoints[i + 1], Arena.waypoints[i + 2]), "マップ%d" % number)
+			if number >= 4: # 塩の段丘には、坂道の段に少しかかる地点がある
+				assert_true(BodyPhysics.fits(Arena.waypoints[i], Arena.waypoints[i + 1], Arena.waypoints[i + 2], 0.0), "マップ%d の巡回地点 %s は、壁や柱の中ではない" % [number, Arena.waypoints.slice(i, i + 3)])
 		Nav.prepare()
 		for spot: Nav.Spot in Nav._roads.spots:
 			if Nav._roads.within_reach[spot.index] and not Nav._roads.mutual[spot.index]:
@@ -89,6 +91,123 @@ func test_見通しの長さが_マップごとに大きく違う() -> void:
 	gut.p("見通しの平均(m): %s" % [far])
 	assert_gt(far[1], far[0] * 1.2, "段丘は、屋上の町より遠くまで見える")
 	assert_lt(far[2], far[0] * 0.8, "織り路地は、屋上の町より近くで遮られる")
+	assert_gt(far[3], far[0] * 1.2, "渦巻きの塔は、高い階と吹き抜けから遠くまで見える")
+
+
+## 渦巻きの塔は、どのマップより高い所まで歩いて上がれる。千本柱の庭は、ほとんどが平らな地面。割れ谷の渡しは、谷底と台地が半分ずつ。
+func test_歩いて行ける高さが_マップごとに大きく違う() -> void:
+	var highest: Array[float] = []
+	var flat: Array[float] = []
+	for number: int in _numbers():
+		Arena.use(number)
+		Nav.prepare()
+		var tops: Array = Nav._roads.spots.filter(func(s: Nav.Spot) -> bool: return Nav._roads.mutual[s.index]).map(func(s: Nav.Spot) -> float: return s.y)
+		highest.append(tops.max())
+		flat.append(float(tops.count(0.0)) / tops.size())
+		if number == 6:
+			assert_gt(float(tops.count(RavineMap.PLATEAU)) / tops.size(), 0.4, "台地の上の広さ")
+			assert_between(flat[-1], 0.4, 0.5, "谷底の広さ")
+	gut.p("最も高い所(m): %s、地面の割合: %s" % [highest, flat])
+	assert_eq(highest.max(), highest[3])
+	assert_gte(highest[3], SpiralMap.LEVEL3)
+	assert_eq(flat.max(), flat[4])
+	assert_gt(flat[4], 0.8)
+
+
+## 割れ谷の渡しでは、台地の上は遠くまで見え、谷底はすぐに遮られる。
+func test_割れ谷は_台地の上だけ見通しがよい() -> void:
+	Arena.use(6)
+	Nav.prepare()
+	var far: Dictionary[float, PackedFloat64Array] = {0.0: PackedFloat64Array(), RavineMap.PLATEAU: PackedFloat64Array()}
+	for spot: Nav.Spot in Nav._roads.spots:
+		if spot.index % 7 == 0 and far.has(spot.y):
+			for i: int in 8:
+				far[spot.y].append(BodyPhysics.ray_map(PackedFloat64Array([spot.x, spot.y + Rules.EYE, spot.z]), BodyPhysics.look_dir(i * PI / 4.0 + 0.2, 0.0)))
+	var mean: Callable = func(all: PackedFloat64Array) -> float: return Array(all).reduce(func(a: float, b: float) -> float: return a + b) / all.size()
+	gut.p("見通しの平均(m): 谷底 %.1f、台地 %.1f" % [mean.call(far[0.0]), mean.call(far[RavineMap.PLATEAU])])
+	assert_gt(mean.call(far[RavineMap.PLATEAU]), mean.call(far[0.0]) * 2.0)
+
+
+## 千本柱の庭では、どの柱の間も通れる。上に乗れないことは、下の test_柱や壁の上には… で確かめる。
+func test_千本柱は_間を通れる() -> void:
+	Arena.use(5)
+	var pillars: Array = Arena.boxes.slice(4).filter(func(b: MapBox) -> bool: return b.y1 == PillarsMap.PILLAR_TOP and b.y0 == 0.0)
+	assert_gt(pillars.size(), 60)
+	for b: MapBox in pillars:
+		for other: MapBox in Arena.boxes:
+			if other != b and other.y0 < Rules.HEIGHT:
+				var gap: float = maxf(maxf(other.x0 - b.x1, b.x0 - other.x1), maxf(other.z0 - b.z1, b.z0 - other.z1))
+				assert_gt(gap, Rules.RADIUS * 2.0 + 0.2, "(%.1f, %.1f) の柱の隣" % [b.x0, b.z0])
+
+
+## 上に乗らせない柱・壁と、その高さ。これより低い箱・手すり・床は、すべて足場になるとみなす。
+const CLOSED: Dictionary[int, float] = {3: 6.0, 4: SpiralMap.SPIRE_TOP, 5: PillarsMap.PILLAR_TOP}
+
+
+## 箱や手すりの上からでも、跳んで、いろいろな時点で上へブリンクして、柱や壁の上に立てない。
+func test_柱や壁の上には_どの足場から跳んでブリンクしても立てない() -> void:
+	var rise: float = Nav.jump_height() + Rules.BLINK_SPEED * Rules.BLINK_TIME + Rules.BLINK_CARRY * Rules.BLINK_CARRY / (2.0 * Rules.GRAVITY)
+	assert_gt(MapParts.OUT_OF_REACH, rise + 0.2, "跳んでブリンクして上がれる高さより、余裕をもって高い")
+	for number: int in CLOSED:
+		var tried: Climb = _try_climbing(number, CLOSED[number])
+		gut.p("マップ%d: %d 通り試し、最も高く上がった分 %.2f m" % [number, tried.count, tried.rise])
+		assert_gt(tried.count, 30, "マップ%d で試した数" % number)
+		assert_gt(tried.rise, 4.7, "マップ%d で、跳んでブリンクできている" % number)
+		assert_eq(tried.reached, "", "マップ%d の柱や壁の上に立てる" % number)
+	# 試し方が正しいことの確かめ。割れ谷の台地の岩(2.6m)には、この跳び方で乗れる
+	assert_ne(_try_climbing(6, RavineMap.PLATEAU + 2.5).reached, "", "乗れる高さなら、乗れたと分かる")
+
+
+class Climb extends RefCounted:
+	var count: int = 0
+	var rise: float = 0.0
+	var reached: String = ""
+
+
+## 上面が closed 以上の箱それぞれへ、近くの低い足場の、いちばん近い所から跳ぶ。180度回すと同じ形なので、北側の箱だけを試す。
+func _try_climbing(number: int, closed: float) -> Climb:
+	Arena.use(number)
+	var made: Climb = Climb.new()
+	var inside: Array[MapBox] = Arena.boxes.slice(4) # はじめの4つは、上に乗れない外周の壁
+	for goal: MapBox in inside:
+		if goal.y1 < closed - 1e-3 or goal.z0 + goal.z1 > 1e-3:
+			continue
+		for foot: MapBox in inside:
+			var gap: float = maxf(maxf(foot.x0 - goal.x1, goal.x0 - foot.x1), maxf(foot.z0 - goal.z1, goal.z0 - foot.z1))
+			if foot.y1 >= closed - 1e-3 or goal.y1 - foot.y1 > 6.5 or gap > 5.0:
+				continue
+			for from: Vector2 in _starts(foot, goal):
+				for frame: int in [9, 15, 18, 21, 24, 30]:
+					_climb_once(made, Vector3(from.x, foot.y1, from.y), goal, frame, closed)
+	return made
+
+
+## foot の上で立てる所のうち、goal に近い所。
+func _starts(foot: MapBox, goal: MapBox) -> Array[Vector2]:
+	const AWAY: float = Rules.RADIUS + 0.01
+	var x: float = clampf((goal.x0 + goal.x1) / 2.0, foot.x0, foot.x1)
+	var z: float = clampf((goal.z0 + goal.z1) / 2.0, foot.z0, foot.z1)
+	var spots: Array[Vector2] = [Vector2(x, z), Vector2(goal.x0 - AWAY, z), Vector2(goal.x1 + AWAY, z), Vector2(x, goal.z0 - AWAY), Vector2(x, goal.z1 + AWAY)]
+	return spots.filter(func(at: Vector2) -> bool: return foot.under(at.x, at.y) and BodyPhysics.fits(at.x, foot.y1, at.y, 0.0))
+
+
+## goal へ走りながら跳び、frame 番目の更新で真上へブリンクし、そのまま goal の上へ進む。
+func _climb_once(made: Climb, from: Vector3, goal: MapBox, frame: int, closed: float) -> void:
+	var body: PlayerBody = PlayerBody.at(from.x, from.y, from.z)
+	var input: MoveInput = MoveInput.new()
+	input.forward = 1.0
+	input.sprint = true
+	input.pitch = PI / 2.0
+	made.count += 1
+	for i: int in 75:
+		input.jump = i == 0 or i == frame
+		input.yaw = atan2(body.x - (goal.x0 + goal.x1) / 2.0, body.z - (goal.z0 + goal.z1) / 2.0)
+		body.step(input, DT)
+		made.rise = maxf(made.rise, body.y - from.y)
+		if i > frame and body.on_ground:
+			if body.y > closed - 0.05 and made.reached == "":
+				made.reached = "%s から %d 番目の更新でブリンクして、高さ %.2f m に立った" % [from, frame, body.y]
+			return
 
 
 ## 段丘の段は、跳べばどこからでも上がれ、跳ばずには上がれない。織り路地の壁と布の上には、いちばん高い床からブリンクしても届かない。
@@ -111,7 +230,7 @@ func test_段と壁の高さは_跳べる高さに合っている() -> void:
 func test_ボットは_どのマップでも_動き回って撃ち合い_はまらない() -> void:
 	for number: int in _numbers():
 		Arena.use(number)
-		var world: GameWorld = GameWorld.new(SeededRandom.new(40 + number))
+		var world: GameWorld = GameWorld.new(SeededRandom.new(45 + number))
 		for i: int in Rules.SOLO_BOTS + 1:
 			world.add("ボット%d" % i, true)
 		var from: Dictionary[int, Vector3] = {}
@@ -140,9 +259,30 @@ func test_ボットは_どのマップでも_動き回って撃ち合い_はま�
 		gut.p("%s: 射撃 %d、命中 %d、撃破 %d、最も高い所 %.1f m、動かなかった最長 %.1f 秒(%s)" % [label, counts.get(GameEvent.Kind.SHOT, 0), counts.get(GameEvent.Kind.HIT, 0), counts.get(GameEvent.Kind.KILL, 0), highest, longest / 60.0, where])
 		assert_gt(counts.get(GameEvent.Kind.SHOT, 0), 60, label + ": 撃ち合う")
 		assert_gt(counts.get(GameEvent.Kind.KILL, 0), 5, label + ": 倒し合う")
-		assert_gt(highest, 2.0, label + ": 高い所にも上がる")
+		assert_gt(highest, 1.0 if number == 5 else 2.0, label + ": 高い所にも上がる") # 千本柱の庭は、ほとんどが平らな地面
 		assert_gt(walked, 300.0, label + ": 動き回る")
 		assert_lt(longest / 60.0, 4.0, label + ": 同じ場所から動けないボットがいない")
+
+
+## 撃ち合いに邪魔されない1体だけなら、巡回するうちに、階段や橋を使っていちばん上まで自分で上がり、また降りてくる。
+func test_新しいマップでも_ボットは自分でいちばん上まで上がり_降りてくる() -> void:
+	var tops: Dictionary[int, float] = {4: SpiralMap.LEVEL3, 5: PillarsMap.WALK, 6: RavineMap.PLATEAU}
+	for number: int in tops:
+		var world: GameWorld = GameWorld.new(SeededRandom.new(number))
+		world.change_map(number)
+		var bot: Fighter = world.add("ボット", true)
+		var climbs: int = 0
+		var high: bool = false
+		for frame: int in 180 * 60:
+			world.update(DT)
+			if bot.on_ground and bot.y >= tops[number] - 0.05 and not high:
+				high = true
+				climbs += 1
+			elif bot.on_ground and bot.y == 0.0:
+				high = false
+			if climbs == 2:
+				break
+		assert_eq(climbs, 2, "マップ%d で、上がって、降りて、また上がる" % number)
 
 
 # ---- 切り替え ----
@@ -164,7 +304,7 @@ func test_切り替えると_全員が新しいマップの出現地点に出直
 	var lives: Dictionary[int, int] = {}
 	for p: Fighter in world.players.values():
 		lives[p.id] = p.life
-	for number: int in [2, 3, 1]:
+	for number: int in [2, 3, 4, 5, 6, 1]:
 		assert_true(world.change_map(number))
 		assert_eq([Arena.number, world.snapshot().map], [number, number])
 		assert_eq(world.players.size(), Rules.MAX_HUMANS + Rules.ROOM_BOTS, "分身だけが消える")
@@ -187,18 +327,18 @@ func test_切り替えると_全員が新しいマップの出現地点に出直
 func test_ない番号には切り替わらない() -> void:
 	var world: GameWorld = GameWorld.new(SeededRandom.new(1))
 	var me: Fighter = world.add("自分")
-	for number: int in [0, 4, -1]:
+	for number: int in [0, 7, -1]:
 		assert_false(world.change_map(number))
 	assert_eq([Arena.number, world.map, me.life], [1, 1, 1])
 
 
 func test_1人用で_選んだマップから始まり_次へ回る() -> void:
-	var session: SoloSession = SoloSession.new("自分", 3, SeededRandom.new(1), 2)
+	var session: SoloSession = SoloSession.new("自分", 3, SeededRandom.new(1), 5)
 	var play: Play = Play.new(session)
 	var seen: Array[int] = []
 	play.map_changed.connect(func(number: int) -> void: seen.append(number))
 	play.tick(DT, DT)
-	for want: int in [3, 1]:
+	for want: int in [6, 1]:
 		play.scan_left = 2.0
 		session.next_map()
 		assert_eq([Arena.number, play.map], [want, want], "呼んだらすぐに、画面にも届く")
@@ -208,7 +348,7 @@ func test_1人用で_選んだマップから始まり_次へ回る() -> void:
 			assert_has(Arena.spawns, Vector2i(roundi(shown.x), roundi(shown.z)))
 		assert_eq(play.scan_left, 0.0)
 		play.tick(DT, DT * 2.0)
-	assert_eq(seen, [2, 3, 1])
+	assert_eq(seen, [5, 6, 1])
 
 
 func test_書き出してあるボットの道は_いまの地形と動き方で作ったものと同じ() -> void:
@@ -227,7 +367,7 @@ func test_試合を始めたときに_すべてのマップの道を読み終え
 	var session: SoloSession = SoloSession.new("あなた", 1)
 	assert_eq(Nav._read.keys(), _numbers())
 	var read: Dictionary[int, Nav.Roads] = Nav._read.duplicate()
-	for number: int in [3, 2, 1]:
+	for number: int in [6, 5, 4, 3, 2, 1]:
 		session.change_map(number)
 		Nav.prepare()
 		assert_same(Nav._roads, read[number])
@@ -245,7 +385,7 @@ func test_画面は_いまのマップだけを見せる() -> void:
 		assert_eq(arena._maps.keys().filter(func(n: int) -> bool: return arena._maps[n].visible), [number])
 		assert_eq(arena._tracers.size(), 0)
 		skies[arena._environment.background_color] = true
-	assert_eq(skies.size(), 3, "空の色も違う")
+	assert_eq(skies.size(), Arena.COUNT, "空の色も違う")
 
 
 ## 描くためのプログラムは、同じ描き方の素材が1つでもある間は残る。見本にない描き方があると、試合中に初めて出たときに画面が止まる。
