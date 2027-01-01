@@ -337,6 +337,10 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	_show_round(latest, me.id)
 
 
+static func time_text(seconds: int) -> String:
+	return "%d:%02d" % [floori(seconds / 60.0), seconds % 60]
+
+
 func _show_round(latest: Snapshot, my_id: int) -> void:
 	var clock: RoundClock = latest.clock
 	_playing.visible = not clock.resting
@@ -345,7 +349,7 @@ func _show_round(latest: Snapshot, my_id: int) -> void:
 		_result.show_result(latest, my_id)
 		return
 	var left: int = ceili(clock.left)
-	var text: String = "ラウンド %d　残り %d:%02d" % [clock.number, floori(left / 60.0), left % 60]
+	var text: String = "ラウンド %d　残り %s" % [clock.number, time_text(left)]
 	if text != _clock.text:
 		_clock.text = text
 		_fit_clock()

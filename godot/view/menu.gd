@@ -25,6 +25,7 @@ const COPY: String = "招待URLをコピー"
 ## 操作の一覧。[すること, キー…, 説明]。「~」で始まるものは、キーではなくつなぎの言葉。説明は、カーソルを合わせると出る
 const MOVES: Array[Array] = [
 	["移動", "W", "A", "S", "D", ""],
+	["視点を動かす", "マウス", ""],
 	["ダッシュ", "Shift", "~を押しながら前進", ""],
 	["ジャンプ", "Space", ""],
 	["ブリンク", "~空中で", "Space", "移動キーの向きへ一気に進みます。上を向くと高く上がります。"],
@@ -39,6 +40,7 @@ const FIGHTS: Array[Array] = [
 	["サーチ", "E", "壁の向こうも含む相手全員の、押した瞬間の位置が3秒見えます。"],
 	["すぐに復活", "~倒された後に", "Space", "復活した直後は無敵です。撃つと終わります。"],
 ]
+const OTHERS: Array[Array] = [["一時停止と設定", "Esc", ""]]
 const CLOSE_WARNING: String = "Ctrl でもしゃがめますが、Ctrl + W はブラウザーのタブを閉じます。"
 
 ## 1280×720 の窓での大きさ。大きな窓では、文字や余白と一緒に MAX_SCALE 倍まで広げる
@@ -74,6 +76,11 @@ var _create: Button
 var _join: Button
 var _with_bots: CheckBox = CheckBox.new()
 var _code: LineEdit = LineEdit.new()
+## 一時停止の間も続く試合のようす。柱の下に隠れる表示の代わりに、いつも見える所へ出す
+var _health_bar: ProgressBar = ProgressBar.new()
+var _health: Label
+var _round: Label = _text("")
+var _left: Label = _text("")
 var _invite: VBoxContainer = VBoxContainer.new()
 var _invite_code: Label = _text("", "Code")
 var _invite_url: LineEdit = LineEdit.new()
@@ -237,7 +244,7 @@ func _fill_rail() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title = _column([_row([_caption("名前"), _name]), _start, _bot_level("ボットの強さ"), _gap(), _section("友だちと遊ぶ"), _online(), _status])
 	_fill_invite()
-	_pause = _column([_resume, _text("開いている間も、試合は続きます。", "Small"), _invite])
+	_pause = _column([_resume, _text("開いている間も、試合は続きます。", "Small"), _match_state(), _invite])
 	var rest: Control = Control.new() # 下の2段を、柱の下に寄せる
 	rest.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_page_buttons = {Page.SETTINGS: _page_button("設定", Page.SETTINGS), Page.HELP: _page_button("操作方法", Page.HELP)}
@@ -255,9 +262,19 @@ func _fill_pane() -> void:
 		_volume("全体の音量", Settings.Volume.MASTER), _volume("効果音", Settings.Volume.EFFECTS), _pause_bots])
 	var warning: Label = _text(CLOSE_WARNING, "Small")
 	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_pages[Page.HELP] = _column([_section("動く"), _keys(MOVES), _gap(), _section("戦う"), _keys(FIGHTS), _gap(), warning])
+	_pages[Page.HELP] = _column([_section("動く"), _keys(MOVES), _gap(), _section("戦う"), _keys(FIGHTS), _gap(), _section("そのほか"), _keys(OTHERS), warning])
 	for page: Page in _pages:
 		_pane.add_child(_pages[page])
+
+
+func _match_state() -> Control:
+	_health_bar.show_percentage = false
+	_health_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_health_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_sizes[_health_bar] = Vector2(0.0, 8.0)
+	_health = _number()
+	_round.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return _column([_row([_caption("体力"), _health_bar, _health]), _row([_round, _left])])
 
 
 func _online() -> Control:
@@ -294,6 +311,17 @@ func _fill_invite() -> void:
 	for item: Control in [_gap(), _section("友だちに招待URLかコードを送る"), _invite_code, _copy, _invite_url]:
 		_invite.add_child(item)
 	_invite.visible = false
+
+
+## 一時停止の画面に出す、今の体力と残り時間。
+func show_match(health: int, clock: RoundClock) -> void:
+	_health_bar.max_value = Rules.MAX_HP
+	_health_bar.value = health
+	_health.text = str(health)
+	var left: int = ceili(clock.left)
+	_round.text = "次のラウンドまで" if clock.resting else "ラウンド %d" % clock.number
+	_left.text = "%d秒" % left if clock.resting else "残り " + Hud.time_text(left)
+	_left.add_theme_color_override("font_color", Shapes.color(Hud.WARM_COLOR if left <= Hud.HURRY_SECONDS else MenuLook.TEXT))
 
 
 func show_reticle(cross: bool) -> void:

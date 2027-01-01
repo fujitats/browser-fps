@@ -268,6 +268,42 @@ func test_コピーできなければ_自分でコピーできるようにURLを
 	assert_eq(_menu._invite_url.get_selected_text(), "https://example.com/?room=ABC234")
 
 
+func test_一時停止の間も_体力と残り時間が_何を開いていても見える() -> void:
+	var main: Main = (load("res://main.tscn") as PackedScene).instantiate()
+	add_child_autofree(main)
+	main.set_process(false)
+	main.set_physics_process(false) # 時間はテストが進める
+	var session: SoloSession = SoloSession.new("テスト", 1, SeededRandom.new(1))
+	main._joining = session
+	session.entered.connect(main._on_entered)
+	session.open()
+	for i: int in 10:
+		main._physics_process(1.0 / 60.0)
+	main.pause()
+	var latest: Snapshot = main.play.buffer.latest()
+	latest.find(main.play.session.my_id).hp = 25
+	latest.clock.left = 9.2
+	main._process(0.0)
+	assert_eq([main.menu._health.text, main.menu._health_bar.value, main.menu._round.text, main.menu._left.text], ["25", 25.0, "ラウンド 1", "残り 0:10"])
+	for page: Menu.Page in [Menu.Page.NONE, Menu.Page.SETTINGS, Menu.Page.HELP]:
+		main.menu.open_page(page)
+		await wait_process_frames(2)
+		for shown: Control in [main.menu._health, main.menu._health_bar, main.menu._left]:
+			assert_true(shown.is_visible_in_tree())
+			assert_false(main.menu._pane.visible and shown.get_global_rect().intersects(main.menu._pane.get_global_rect()), "右の柱に隠れない")
+	latest.clock.resting = true
+	latest.clock.left = 5.5
+	main._process(0.0)
+	assert_eq([main.menu._round.text, main.menu._left.text], ["次のラウンドまで", "6秒"])
+
+
+func test_操作方法に_視点の動かし方と_一時停止のしかたがある() -> void:
+	_menu.open_page(Menu.Page.HELP)
+	var texts: Array = _shown().filter(func(item: Control) -> bool: return item is Label).map(func(item: Control) -> String: return (item as Label).text)
+	for text: String in ["視点を動かす", "マウス", "一時停止と設定", "Esc"]:
+		assert_has(texts, text)
+
+
 func test_初めて開いた人にだけ_操作方法を開いて見せる() -> void:
 	var saved: Settings = Settings.read()
 	for known: bool in [false, true]:

@@ -402,6 +402,8 @@ func _process(delta: float) -> void:
 	if play.alive: # 視野の角度が決まった後に、輪の大きさを決める
 		spread = arena.angle_to_pixels(Spread.angle(play.weapon.heat, play.body), hud.size.x)
 	hud.show_play(play, spread, delta)
+	var latest: Snapshot = play.buffer.latest()
+	menu.show_match(latest.find(play.session.my_id).hp, latest.clock)
 
 
 static func _now() -> float:

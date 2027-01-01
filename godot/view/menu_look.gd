@@ -101,6 +101,8 @@ static func _sliders(made: Theme, k: float) -> void:
 	for part: Array in [["slider", WELL], ["grabber_area", SOFT], ["grabber_area_highlight", LIT]]:
 		made.set_stylebox(part[0], "HSlider", _flat(part[1], k, Vector2(0, 3)))
 	made.set_stylebox("focus", "HSlider", _ring(k))
+	made.set_stylebox("background", "ProgressBar", _flat(WELL, k, Vector2.ZERO))
+	made.set_stylebox("fill", "ProgressBar", _flat(LIT, k, Vector2.ZERO))
 	var size: Vector2 = Vector2(14, 22)
 	made.set_icon("grabber", "HSlider", _tile(size, k, LIT, LIT_SIDE))
 	made.set_icon("grabber_highlight", "HSlider", _tile(size, k, LIT, OUTLINE))
