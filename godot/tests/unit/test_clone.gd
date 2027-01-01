@@ -38,8 +38,8 @@ func _kill(by: Fighter, target: Fighter) -> void:
 	_world._damage(by, target, false, Rules.MAX_HP)
 
 
-## 倒されて、分身が出たところまで。出た直後の無敵は残っている。何体か出たときは、1体目を返す。
-func _new_clone_of(owner: Fighter, by: Fighter) -> Fighter:
+## 倒されて、分身が出たところまで。何体か出たときは、1体目を返す。
+func _clone_of(owner: Fighter, by: Fighter) -> Fighter:
 	_kill(by, owner)
 	_run(1)
 	return _world.clones_of(owner.id)[0]
@@ -52,13 +52,6 @@ func _apart(a: Body, b: Body) -> float:
 ## 立っている人や分身どうしの体が重なっているか。
 func _overlap(a: Body, b: Body) -> bool:
 	return maxf(absf(a.x - b.x), absf(a.z - b.z)) < Rules.RADIUS * 2.0 and absf(a.y - b.y) < Rules.HEIGHT
-
-
-## 倒されて分身が出て、その無敵が終わったところまで。
-func _clone_of(owner: Fighter, by: Fighter) -> Fighter:
-	var clone: Fighter = _new_clone_of(owner, by)
-	_world.drop_guard(clone.id, clone.life)
-	return clone
 
 
 func _shots(by: Fighter) -> int:
@@ -77,65 +70,56 @@ func test_1位の人が倒されると_離れた所に_持ち主と同じ色の�
 	assert_true(_me.alive, "本人は今までどおり3秒で復活する")
 
 
-## 復活した人と並べて、無敵の残りと、弾が当たっても減らないことが同じか。
-func test_分身は出た直後_復活した人と同じ無敵() -> void:
-	var clone: Fighter = _new_clone_of(_me, _foe)
-	_world.respawn(_me.id, _me.life)
-	assert_eq(_world.guard_left(clone), Rules.GUARD_TIME)
-	assert_eq(_world.guard_left(clone), _world.guard_left(_me))
-	for target: Fighter in [clone, _me]:
-		_put(clone, 15.0)
-		_put(_me, 15.0)
-		_put(target, -5.0)
-		_world._history.clear() # 置き直す前の位置の記録を使わせない
-		_world.take_events()
-		_foe.weapon.refill()
-		assert_true(_world.fire(_foe, PI / 2.0, 0.0, _world.time, false))
-		var events: Array[GameEvent] = _world.take_events()
-		assert_almost_eq(events[0].to[0], -5.0, 1.0, "弾は体に届いている")
-		assert_eq(events.size(), 1, "当たった知らせは出ない")
-		assert_eq(target.hp, Rules.MAX_HP)
-	for v: Snapshot.PlayerView in _world.snapshot().players:
-		assert_eq(v.guard, 0.0 if v.id == _foe.id else Rules.GUARD_TIME, "画面に渡す残り秒")
-
-
-func test_分身の無敵は_5秒で終わる() -> void:
-	var clone: Fighter = _new_clone_of(_me, _foe)
-	_world.remove(_foe.id) # 撃つ相手がいないので、撃って終わることはない
-	_run(299)
-	_world._damage(_me, clone, false, 25)
-	assert_eq(clone.hp, Rules.MAX_HP)
-	_run(1)
-	_world._damage(_me, clone, false, 25)
-	assert_eq(clone.hp, Rules.MAX_HP - 25)
-
-
-## 無敵の間も相手を狙い、撃つか、まとめ撃ちを構えた時に無敵が終わる。復活したボットと同じ。
-func test_分身の無敵は_復活したボットと同じく_攻撃を始めると終わる() -> void:
-	for skills: bool in [false, true]:
-		for is_clone: bool in [true, false]:
-			before_each()
-			_world.bots_use_skills = skills
-			var bot: Fighter
-			if is_clone:
-				bot = _new_clone_of(_me, _foe)
-			else:
-				bot = _world.add("ボット1", true, BotStrength.medium())
-				_world.remove(_me.id)
-				_kill(_foe, bot)
-				_world.respawn(bot.id, bot.life)
-			var label: String = "%s、スキル %s" % [bot.name, skills]
+## 同じ場所で同じ弾を受けて、分身は減り、復活した本人は減らない。人の分身もボットの分身も同じ。
+func test_分身は出た瞬間から倒せ_本人は復活した直後だけ無敵() -> void:
+	for bot: bool in [false, true]:
+		before_each()
+		var owner: Fighter = _world.add("ボット1", true) if bot else _me
+		var clone: Fighter = _clone_of(owner, _foe)
+		for other: Fighter in _world.clones_of(owner.id).slice(1):
+			_world.players.erase(other.id)
+		_world.respawn(owner.id, owner.life)
+		assert_eq([_world.guard_left(clone), _world.guard_left(owner)], [0.0, Rules.GUARD_TIME])
+		for v: Snapshot.PlayerView in _world.snapshot().players:
+			assert_eq(v.guard, Rules.GUARD_TIME if v.id == owner.id else 0.0, "画面に渡す残り秒")
+		for target: Fighter in [clone, owner]:
+			for p: Fighter in _world.players.values():
+				_put(p, 15.0)
+			_put(_foe, 5.0)
+			_put(target, -5.0)
+			_world._history.clear() # 置き直す前の位置の記録を使わせない
 			_world.take_events()
-			var frames: int = 0
-			while bot.guard_until > 0.0 and frames < 299:
-				assert_eq(_shots(bot), 0, "無敵のままは撃たない: " + label)
-				_put(bot, -5.0) # 動いて物陰に入ると撃てないので、毎回同じ所に置き直す
-				_run(1)
-				frames += 1
-			assert_lt(frames, 299, "5秒より前に終わる: " + label)
-			assert_true(_shots(bot) > 0 or bot.brain._aim_left > 0.0, label)
-			_kill(_foe, bot)
-			assert_false(bot.alive, label)
+			_foe.weapon.refill()
+			assert_true(_world.fire(_foe, PI / 2.0, 0.0, _world.time, false))
+			assert_almost_eq(_world.take_events()[0].to[0], -5.0, 1.0, "弾は体に届いている")
+			assert_eq(target.hp < Rules.MAX_HP, target == clone)
+		_kill(_foe, owner)
+		assert_true(owner.alive, "無敵の本人は倒れない")
+		_kill(_foe, clone)
+		assert_false(clone.alive, "分身は倒れる")
+
+
+## 無敵の間も相手を狙い、撃つか、まとめ撃ちを構えた時に無敵が終わる。
+func test_ボットの無敵は_攻撃を始めると終わる() -> void:
+	for skills: bool in [false, true]:
+		before_each()
+		_world.bots_use_skills = skills
+		var bot: Fighter = _world.add("ボット1", true, BotStrength.medium())
+		_world.remove(_me.id)
+		_kill(_foe, bot)
+		_world.respawn(bot.id, bot.life)
+		var label: String = "スキル %s" % skills
+		_world.take_events()
+		var frames: int = 0
+		while bot.guard_until > 0.0 and frames < 299:
+			assert_eq(_shots(bot), 0, "無敵のままは撃たない: " + label)
+			_put(bot, -5.0) # 動いて物陰に入ると撃てないので、毎回同じ所に置き直す
+			_run(1)
+			frames += 1
+		assert_between(frames, 1, 298, "5秒より前に終わる: " + label)
+		assert_true(_shots(bot) > 0 or bot.brain._aim_left > 0.0, label)
+		_kill(_foe, bot)
+		assert_false(bot.alive, label)
 
 
 ## ボットの強さの設定は「弱」にしておき、分身だけが「中」になることも見る。
@@ -143,10 +127,8 @@ func test_ボットが倒されても_人と同じ分身が出る() -> void:
 	_world.bot_level = BotStrength.Level.WEAK
 	var bot: Fighter = _world.add("ボット1", true)
 	_put(bot, 2.0)
-	var clone: Fighter = _new_clone_of(bot, _me)
+	var clone: Fighter = _clone_of(bot, _me)
 	assert_eq(_world.clones_of(bot.id).size(), 3, "3位なので3体")
-	assert_eq(_world.guard_left(clone), Rules.GUARD_TIME, "出た直後は、人の分身と同じ無敵")
-	_world._damage(_me, clone, false, 25)
 	assert_gt(_apart(clone, bot), CloneSpots.AWAY - 0.2)
 	assert_eq([clone.name, clone.color, clone.bot, clone.hp, clone.alive], ["ボット1の分身", bot.color, true, Rules.MAX_HP, true])
 	assert_eq(_world.strength_of(clone), BotStrength.medium())
@@ -161,7 +143,6 @@ func test_ボットの分身が倒した分は持ち主のボットの得点で_
 	assert_eq(_me.kills, 1)
 	_kill(clone, _foe)
 	assert_eq([bot.kills, clone.kills, _foe.deaths], [1, 0, 1], "持ち主が倒れている間でも付く")
-	_world.drop_guard(clone.id, clone.life)
 	_world.take_events()
 	var recorder: SoundRecorder = autofree(SoundRecorder.new())
 	var ears: Soundscape = Soundscape.new(recorder)
@@ -178,7 +159,6 @@ func test_ボットの分身が倒されても_分身の分身は出ない() -> 
 	var bot: Fighter = _world.add("ボット1", true)
 	_clone_of(bot, _me)
 	for clone: Fighter in _world.clones_of(bot.id):
-		_world.drop_guard(clone.id, clone.life)
 		_kill(_me, clone)
 	_run(1)
 	assert_eq(_world.players.values(), [_me, _foe, bot])
@@ -528,7 +508,6 @@ func test_同じ持ち主の分身どうしは_撃ち合わない() -> void:
 	assert_eq(_shots(pair[0]), 0, "目の前にいても撃たない")
 	var enemy: Fighter = _world.add("敵")
 	_put(enemy, 8.0)
-	_world.drop_guard(pair[1].id, pair[1].life)
 	assert_true(_world.fire(pair[0], -PI / 2.0, 0.0, _world.time, false))
 	assert_eq(pair[1].hp, Rules.MAX_HP)
 	assert_lt(enemy.hp, Rules.MAX_HP, "間の分身をすり抜けて、奥の敵に当たる")
@@ -799,7 +778,6 @@ func test_復活後に近くにいる自分の分身は_見えていて_弾も�
 	_kill(_foe, _me)
 	step.call(DT)
 	var clone: Fighter = _world.clones_of(_me.id)[0]
-	_world.drop_guard(clone.id, clone.life)
 	main.play.respawn()
 	for i: int in 30: # 復活は状態が届いたときに決まる。その後で立つ場所を決める
 		if not main.play.alive:
@@ -874,7 +852,6 @@ func test_分身が出る前の画面を見て撃った弾は_分身に当たら
 		_put(clone, 0.0)
 		_world._history.clear() # 置き直す前の位置の記録を使わせない
 		assert_eq(clone.born_at, _world.time)
-		_world.drop_guard(clone.id, clone.life)
 		var seen: float = clone.born_at if after else before
 		_run(5)
 		_world.time += row[1]

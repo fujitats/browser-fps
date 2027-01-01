@@ -189,6 +189,15 @@ func _scoped_shot(seats: Array[Seat], shooter: Seat) -> void:
 	shooter.play.controls.scoping = false
 
 
+## seat の画面に出る、敵の本人 id の輪郭の線の濃さ。
+func _outline_opacity(seat: Seat, id: int) -> float:
+	var arena: ArenaView = add_child_autofree(ArenaView.new())
+	arena.show_players(seat.play.buffer.latest().players, seat.session.my_id)
+	var opacity: float = (arena._avatars[id]._lines[0].material_override as ShaderMaterial).get_shader_parameter("opacity")
+	arena.clear()
+	return opacity
+
+
 ## どちらが倒されても、復活した人の新しい場所と体力が、両方の画面で同じになる。
 func test_待たずに復活すると_両方の画面で同じ() -> void:
 	var seats: Array[Seat] = _pair()
@@ -208,6 +217,8 @@ func test_待たずに復活すると_両方の画面で同じ() -> void:
 			var shown: Snapshot.PlayerView = seat.play.buffer.latest().find(id)
 			assert_eq([shown.alive, shown.life, shown.hp], [true, life + 1, Rules.MAX_HP])
 			assert_gt(shown.guard, 4.0)
+			if seat != victim:
+				assert_between(_outline_opacity(seat, id), 0.35, 0.65, "ほかの人の画面では、輪郭の線も薄い")
 			assert_almost_eq(shown.x, victim.play.body.x, 0.01)
 			assert_almost_eq(shown.z, victim.play.body.z, 0.01)
 
@@ -389,16 +400,12 @@ func test_分身が_両方の画面で同じに見え_得点もそろう() -> vo
 		var a: Snapshot.PlayerView = seats[0].play.buffer.latest().find(id)
 		var b: Snapshot.PlayerView = seats[1].play.buffer.latest().find(id)
 		assert_almost_eq(Vector3(a.x, a.y, a.z), Vector3(b.x, b.y, b.z), Vector3.ONE * 0.2)
+		for seat: Seat in seats:
+			assert_eq(seat.play.buffer.latest().find(id).guard, 0.0, "出た直後から、どちらの画面でも無敵ではない")
 		world._damage(world.players[enemy.session.my_id], world.players[id], false, 25)
 		_run(seats, 3)
 		for seat: Seat in seats:
-			var shown: Snapshot.PlayerView = seat.play.buffer.latest().find(id)
-			assert_gt(shown.guard, 4.0, "出た直後は、どちらの画面でも無敵")
-			assert_eq(shown.hp, Rules.MAX_HP)
-		world.drop_guard(id, world.players[id].life)
-		_run(seats, 3)
-		for seat: Seat in seats:
-			assert_eq(seat.play.buffer.latest().find(id).guard, 0.0, "終わりも、どちらの画面でも同じ")
+			assert_eq(seat.play.buffer.latest().find(id).hp, Rules.MAX_HP - 25, "出た直後から、弾が効く")
 		world._damage(world.players[id], world.players[enemy.session.my_id], false, Rules.MAX_HP)
 		_run(seats, 3)
 		for seat: Seat in seats:
@@ -436,8 +443,7 @@ func test_ボットの分身が_両方の画面で同じに見え_得点もそ�
 		assert_eq([shown.owner, shown.name, shown.bot, shown.alive], [bot.id, "ボット1の分身", true, true])
 	assert_almost_eq(Vector3(a.x, a.y, a.z), Vector3(b.x, b.y, b.z), Vector3.ONE * 0.2)
 	for shown: Snapshot.PlayerView in [a, b]:
-		assert_gt(shown.guard, 4.0, "出た直後は、どちらの画面でも無敵")
-	world.drop_guard(clone.id, clone.life)
+		assert_eq(shown.guard, 0.0, "出た直後から、どちらの画面でも無敵ではない")
 	world._damage(clone, world.players[host.session.my_id], false, Rules.MAX_HP)
 	world._damage(guest, clone, false, Rules.MAX_HP)
 	_run(seats, 3)
@@ -487,7 +493,7 @@ func test_順位と同じ数の分身が_全員の画面で同じ場所に見え
 			assert_eq(shown.map(func(p: Snapshot.PlayerView) -> int: return p.id), want.map(func(p: Fighter) -> int: return p.id))
 			for i: int in shown.size():
 				assert_almost_eq(Vector3(shown[i].x, shown[i].y, shown[i].z), Vector3(want[i].x, want[i].y, want[i].z), Vector3.ONE * 0.3)
-				assert_gt(shown[i].guard, 4.0)
+				assert_eq(shown[i].guard, 0.0)
 		world.respawn(fallen.id, fallen.life)
 
 
@@ -836,9 +842,9 @@ func test_部屋を作ると_招待の画面が出る() -> void:
 	main._physics_process(DT)
 	assert_true(main.paused, "まず招待URLを見せる")
 	assert_true(main.menu._invite.visible)
-	assert_eq(main.menu._invite_code.text, "招待コード ABC234")
-	assert_true(main.menu._invite_note.is_visible_in_tree(), "招待のしかたを、招待する人に知らせる")
-	assert_eq(main.menu._invite_note.text, "相手には招待URLを送ってください。")
+	assert_eq(main.menu._invite_code.text, "ABC234")
+	assert_true(main.menu._copy.is_visible_in_tree(), "招待のしかたを、招待する人に知らせる")
+	assert_false(main.menu._invite_url.visible, "URL は、コピーできないときだけ出す")
 	assert_eq(main.hud._room.text, "招待コード ABC234")
 	main._physics_process(DT)
 	assert_eq(main.play.buffer.latest().players.size(), 1 + Rules.ROOM_BOTS)
