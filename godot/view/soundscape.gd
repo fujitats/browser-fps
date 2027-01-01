@@ -111,6 +111,8 @@ class Landing extends RefCounted:
 
 
 var _sounds: Sounds
+## いちばん新しい自分の射撃で、当たった合図をもう鳴らしたか
+var _hit_rung: bool = false
 var _me: Me = null
 var _my_steps: Steps = Steps.new()
 var _slide: SoundMixer.Voice = null
@@ -133,7 +135,9 @@ func event(e: GameEvent, my_id: int) -> void:
 	var mine: bool = e.by == my_id
 	match e.kind:
 		GameEvent.Kind.SHOT:
-			if not mine:
+			if mine:
+				_hit_rung = false
+			else:
 				var shot: SoundCue = SoundCue.new(SoundCue.Name.HEAVY_SHOT if e.scoped else SoundCue.Name.SHOT, e.from)
 				shot.indoor = Footing.at(e.from[0], e.from[1] - Rules.EYE, e.from[2]).indoor
 				_heard(shot, e.from)
@@ -150,7 +154,8 @@ func event(e: GameEvent, my_id: int) -> void:
 					_landings[i].silent = _landings[i].silent or e.target == my_id # 自分が受けた分は HURT が鳴る
 					_landings[i].sound = SoundCue.Name.IMPACT_HEAD if e.head else SoundCue.Name.IMPACT_BODY
 					break
-			if mine:
+			if mine and not _hit_rung: # 合図は、何人に当たっても1回の射撃に1つ。頭か胴かは、初めの相手で決める
+				_hit_rung = true
 				var cue: SoundCue = SoundCue.new(SoundCue.Name.HIT)
 				cue.head = e.head
 				_sounds.play(cue)

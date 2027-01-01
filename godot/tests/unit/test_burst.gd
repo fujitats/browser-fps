@@ -115,8 +115,8 @@ func test_目の前なら_散っても全部当たり_威力は今までの1発�
 
 
 func test_頭と胴の差と_距離の減りは_弾ごとに効く() -> void:
-	assert_eq(Rules.shared_damage(25 * 5 + 50 * 4, 9), 36)
-	assert_eq(Rules.shared_damage(25, 9), 3, "9発のうち胴に1発")
+	assert_eq(Rules.share_damage([25 * 5 + 50 * 4], 9), [36] as Array[int])
+	assert_eq(Rules.share_damage([25], 9), [3] as Array[int], "9発のうち胴に1発")
 	_place(12.0)
 	var mixed: int = 0
 	var missed: int = 0
@@ -156,7 +156,51 @@ func test_何人かに当たると_それぞれに当たった弾の分だけ減
 	var hits: Array[GameEvent] = events.filter(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.HIT)
 	assert_eq(hits.size(), 2, "知らせは1人に1つ")
 	assert_lte(hits[0].hits + hits[1].hits, 9)
-	assert_lte(hits[0].amount + hits[1].amount, Rules.BODY_DAMAGE + 1, "2人に分かれても、丸めの分しか増えない")
+	assert_lte(hits[0].amount + hits[1].amount, Rules.BODY_DAMAGE)
+
+
+func test_何人に分けても_合計は射撃全体で丸めた数になる() -> void:
+	assert_eq(Rules.share_damage([25, 25], 2), [13, 12] as Array[int])
+	assert_eq(Rules.share_damage([25, 50, 25], 4), [6, 13, 6] as Array[int], "余りの大きい相手から足す")
+	assert_eq(Rules.share_damage([], 5), [] as Array[int])
+	var random: SeededRandom = SeededRandom.new(8)
+	for i: int in 500:
+		var pellets: int = 1 + floori(random.next() * 9.0)
+		var sums: Array[int] = [0, 0, 0]
+		var all: int = 0
+		for n: int in pellets:
+			var damage: int = 10 + floori(random.next() * 41.0)
+			sums[floori(random.next() * 3.0)] += damage
+			all += damage
+		var shares: Array[int] = Rules.share_damage(sums, pellets)
+		assert_eq(shares[0] + shares[1] + shares[2], roundi(float(all) / pellets), str(sums))
+		for n: int in 3:
+			assert_lt(absf(shares[n] - float(sums[n]) / pellets), 1.0, "どの相手の分も、丸めの分しかずれない")
+
+
+## 2m 先に並んだ2人の境目の胴を、2発出るところで撃つ。1発ずつ当たっても、合計は1発分の25。
+func test_2人の胴に1発ずつ当たっても_合計は1発分() -> void:
+	var other: Fighter = _world.add("隣")
+	_place(2.0)
+	_target.z = -18.4
+	other.x = _target.x
+	other.y = 0.0
+	other.z = -17.6
+	var split: int = 0
+	for i: int in 30:
+		_shooter.weapon.refill()
+		_shooter.weapon.heat = Rules.SPREAD_PER_SHOT
+		_target.hp = Rules.MAX_HP
+		other.hp = Rules.MAX_HP
+		_world.take_events()
+		_world.fire(_shooter, -PI / 2.0, atan2(-0.7, 2.0), _world.time, false)
+		var hits: Array[GameEvent] = _world.take_events().filter(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.HIT)
+		if hits.size() < 2:
+			continue
+		split += 1
+		assert_eq([hits[0].hits, hits[1].hits, hits[0].amount + hits[1].amount], [1, 1, 25])
+		assert_eq(_target.hp + other.hp, Rules.MAX_HP * 2 - 25)
+	assert_gt(split, 5, "2人に分かれた射撃を見ている")
 
 
 ## 撃ち続けて広がった直後でも、覗いて撃てば今までどおりの1発。
@@ -236,6 +280,32 @@ func test_当たった表示は_2発以上なら弾の数も出す() -> void:
 	assert_eq(hud._hit.text, "×\n25")
 	hud.flash_hit(false, 17, 6)
 	assert_eq(hud._hit.text, "×\n17\n6発")
+
+
+func test_撃った人の画面には_1回の射撃の合計を出す() -> void:
+	var main: Main = (load("res://main.tscn") as PackedScene).instantiate()
+	add_child_autofree(main)
+	main.start()
+	await wait_process_frames(4) # 音と画面の用意ができるまで
+	main.set_physics_process(false)
+	main.set_process(false)
+	_play = Play.new(SoloSession.new("自分", 0, SeededRandom.new(1)))
+	main.play = _play
+	var me: int = _play.session.my_id
+	var shot: GameEvent = GameEvent.new(GameEvent.Kind.SHOT)
+	shot.by = me
+	shot.from = PackedFloat64Array([0.0, 1.6, 0.0])
+	shot.to = PackedFloat64Array([0.0, 1.0, -2.0])
+	for round: int in 2: # 次の射撃では、数え直す
+		main._on_event(shot)
+		for row: Array in [[me + 1, 13], [me + 2, 12]]:
+			var hit: GameEvent = GameEvent.new(GameEvent.Kind.HIT)
+			hit.by = me
+			hit.target = row[0]
+			hit.amount = row[1]
+			hit.from = shot.from
+			main._on_event(hit)
+		assert_eq(main.hud._hit.text, "×\n25\n2発")
 
 
 # ---- 知らせの形 ----

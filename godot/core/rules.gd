@@ -84,7 +84,22 @@ static func bullet_damage(head: bool, distance: float, scoped: bool) -> int:
 	return roundi(full * (1.0 - smoothstep(0.0, end, distance) * (1.0 - FALLOFF_MIN)))
 
 
-## 同時に出た pellets 発のうち、1人に当たった分を合わせた威力。sum は、当たった弾それぞれの bullet_damage の合計。
-## 体力は整数なので、丸めるのは合わせた後の1回だけ。同じ所に全部当たれば、弾が1発だけのときとちょうど同じになる。
-static func shared_damage(sum: int, pellets: int) -> int:
-	return roundi(float(sum) / pellets)
+## 同時に出た pellets 発の威力を、当たった相手ごとに分ける。sums は、相手ごとの、当たった弾それぞれの bullet_damage の合計。
+## 体力は整数なので、丸めるのは射撃全体を合わせた後の1回だけ。余りの大きい相手から 1 ずつ足して、その合計に合わせる。
+## 何人に分かれても、全部当たったときの合計は、弾が1発だけのときを超えない。
+static func share_damage(sums: Array[int], pellets: int) -> Array[int]:
+	var total: int = 0
+	var shares: Array[int] = []
+	var order: Array[int] = []
+	for i: int in sums.size():
+		total += sums[i]
+		shares.append(floori(float(sums[i]) / pellets))
+		order.append(i)
+	order.sort_custom(func(a: int, b: int) -> bool: # 余りが同じなら、先に並んでいるほう
+		return sums[a] % pellets > sums[b] % pellets or (sums[a] % pellets == sums[b] % pellets and a < b))
+	var left: int = roundi(float(total) / pellets)
+	for share: int in shares:
+		left -= share
+	for i: int in left:
+		shares[order[i]] += 1
+	return shares
