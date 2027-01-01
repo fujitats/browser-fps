@@ -5,6 +5,7 @@ extends Control
 signal start_pressed
 signal create_pressed
 signal join_pressed
+signal browse_pressed
 signal copy_pressed
 signal resume_pressed
 signal leave_pressed
@@ -23,6 +24,9 @@ signal bot_level_changed(value: BotStrength.Level)
 enum Page { NONE, SETTINGS, HELP }
 
 const BOT_LEVELS: Dictionary[BotStrength.Level, String] = {BotStrength.Level.WEAK: "弱", BotStrength.Level.NORMAL: "中", BotStrength.Level.STRONG: "強"}
+## 知らない人とつながる前に知らせること
+const BROWSE_NOTE: String = "見るだけで、相手に IP アドレスが伝わることがあります"
+const LISTED_NOTE: String = "一覧に出すと誰でも入れ、IP アドレスも伝わります"
 const COPY: String = "招待URLをコピー"
 ## 操作の一覧。[すること, キー…, 説明]。「~」で始まるものは、キーではなくつなぎの言葉。説明は、カーソルを合わせると出る
 const MOVES: Array[Array] = [
@@ -85,7 +89,9 @@ var _start: Button
 var _resume: Button
 var _create: Button
 var _join: Button
+var _browse: Button
 var _with_bots: CheckBox = CheckBox.new()
+var _listed: CheckBox = CheckBox.new()
 var _code: LineEdit = LineEdit.new()
 ## 一時停止の間も続く試合のようす。柱の下に隠れる表示の代わりに、いつも見える所へ出す
 var _health_bar: ProgressBar = ProgressBar.new()
@@ -95,6 +101,8 @@ var _left: Label = _text("")
 var _invite: VBoxContainer = VBoxContainer.new()
 var _invite_code: Label = _text("", "Code")
 var _invite_url: LineEdit = LineEdit.new()
+## 部屋を作った人に出す、一覧に出ているかの知らせ
+var _listing: Label = _text("", "Small")
 var _copy: Button
 var _status: Label = _text("", "Status")
 var _reticle_buttons: Dictionary[Button, bool] = {}
@@ -124,6 +132,11 @@ var player_name: String:
 var with_bots: bool:
 	get:
 		return _with_bots.button_pressed
+
+## 作る部屋を、開いている部屋の一覧に出すか
+var listed: bool:
+	get:
+		return _listed.button_pressed
 
 ## ほかの画面が上に開いている間は true にする。後ろのボタンを、キーボードで押せないようにする
 var covered: bool = false:
@@ -159,9 +172,14 @@ func _init() -> void:
 	show_title()
 
 
+## 窓の大きさに合わせた、文字や余白の倍率。
+static func scale_for(window: Vector2) -> float:
+	return clampf(minf(window.x / BASE.x, window.y / BASE.y), 1.0, MAX_SCALE)
+
+
 ## 窓の大きさに合わせて、文字・余白・柱の幅を決め直す。2本の柱が横に並ばない窓では、縦に積む。
 func _fit() -> void:
-	var fitted: float = clampf(minf(size.x / BASE.x, size.y / BASE.y), 1.0, MAX_SCALE)
+	var fitted: float = scale_for(size)
 	if fitted != _scale:
 		_scale = fitted
 		theme = MenuLook.theme(fitted)
@@ -208,7 +226,7 @@ func open_page(page: Page) -> void:
 
 ## 始める準備をしている間は、もう一度押せないようにする。
 func set_busy(busy: bool, message: String = "") -> void:
-	for button: Button in [_start, _create, _join, _skin]:
+	for button: Button in [_start, _create, _join, _browse, _skin]:
 		button.disabled = busy
 	show_status(message)
 
@@ -218,12 +236,20 @@ func show_status(message: String) -> void:
 	_status.visible = not message.is_empty()
 
 
-## 一時停止の画面に、相手に送るものを出す。code が空なら、1人遊びなので出さない。
-func show_invite(room_code: String, url: String) -> void:
+## 一時停止の画面に、相手に送るものを出す。code が空なら、1人遊びなので出さない。hosting は、自分が部屋を作ったか。
+func show_invite(room_code: String, url: String, hosting: bool = false) -> void:
+	_listing.visible = hosting
 	_invite.visible = not room_code.is_empty()
 	_invite_code.text = room_code
 	_invite_url.text = url
 	_invite_url.visible = false
+
+
+## 作った部屋が一覧に出ているかを知らせる。wanted は、出すと決めて作ったか。
+func show_listing(wanted: bool, shown: bool) -> void:
+	_listing.text = "一覧には出していません。招待した人だけが入れます。" if not wanted \
+			else "開いている部屋の一覧に出ています。誰でも入れます。" if shown \
+			else "今は一覧に出せていません。出せるようになったら、自動で出ます。招待した人は入れます。"
 
 
 ## コピーできなければ、自分でコピーできるように URL を出して選んでおく。
@@ -262,7 +288,7 @@ func _fill_rail() -> void:
 	_name.max_length = PlayerName.MAX_LENGTH
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_title = _column([_row([_caption("名前"), _name]), _row([_caption("スキン"), _skin]), _start, _bot_level("ボットの強さ"), _gap(), _section("友だちと遊ぶ"), _online(), _status])
+	_title = _column([_row([_caption("名前"), _name]), _row([_caption("スキン"), _skin]), _start, _bot_level("ボットの強さ"), _gap(), _section("オンライン対戦"), _online(), _status])
 	_fill_invite()
 	_pause = _column([_resume, _text("開いている間も、試合は続きます。", "Small"), _match_state(), _invite])
 	var rest: Control = Control.new() # 下の2段を、柱の下に寄せる
@@ -303,7 +329,12 @@ func _online() -> Control:
 	_create = _button("部屋を作る", create_pressed)
 	_join = _button("部屋に入る", join_pressed)
 	_with_bots.text = "ボットも入れる"
-	_with_bots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_listed.text = "一覧に出す"
+	_listed.tooltip_text = "外すと、招待した人だけが入れます。"
+	_listed.button_pressed = true
+	_browse = _button("開いている部屋を見る", browse_pressed)
+	var choices: VBoxContainer = _tight([_with_bots, _listed])
+	choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_code.placeholder_text = "招待コード"
 	_code.max_length = Network.CODE_LENGTH
 	_code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -311,7 +342,7 @@ func _online() -> Control:
 	_code.text_submitted.connect(func(_text: String) -> void:
 		if not _join.disabled:
 			join_pressed.emit())
-	return _column([_row([_create, _with_bots]), _row([_join, _code])])
+	return _column([_tight([_browse, _note(BROWSE_NOTE)]), _tight([_row([_create, choices]), _note(LISTED_NOTE)]), _row([_join, _code])])
 
 
 ## 招待コードは大文字で見せる。
@@ -330,7 +361,8 @@ func _show_ready() -> void:
 func _fill_invite() -> void:
 	_copy = _button(COPY, copy_pressed)
 	_invite_url.editable = false
-	for item: Control in [_gap(), _section("友だちに招待URLかコードを送る"), _invite_code, _copy, _invite_url]:
+	_listing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for item: Control in [_gap(), _section("友だちに招待URLかコードを送る"), _invite_code, _copy, _invite_url, _listing]:
 		_invite.add_child(item)
 	_invite.visible = false
 
@@ -553,6 +585,12 @@ func _text(text: String, look: String = "") -> Label:
 	return label
 
 
+func _note(text: String) -> Label:
+	var label: Label = _text(text, "Small")
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
+
 func _caption(text: String) -> Label:
 	var label: Label = _text(text)
 	_sizes[label] = Vector2(CAPTION_WIDTH, 0.0)
@@ -591,6 +629,13 @@ func _row(items: Array[Control]) -> HBoxContainer:
 	for item: Control in items:
 		row.add_child(item)
 	return row
+
+
+## ひとまとまりに見えるように、間をつめて縦に並べる。
+func _tight(items: Array[Control]) -> VBoxContainer:
+	var column: VBoxContainer = _column(items)
+	column.theme_type_variation = "Tight"
+	return column
 
 
 func _column(items: Array[Control]) -> VBoxContainer:

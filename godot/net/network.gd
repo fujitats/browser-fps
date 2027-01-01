@@ -11,6 +11,10 @@ signal joined(link: int)
 signal received(link: int, message: Dictionary)
 signal closed(link: int)
 signal status_changed(text: String)
+## 作った部屋が、一覧に出ているかが変わった
+signal listing_changed(shown: bool)
+## 一覧を見ている間、開いている部屋を一通り探し終えた
+signal searched
 
 const CODE_LENGTH: int = 6
 const CODE_LETTERS: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -22,6 +26,16 @@ func host(_farewell: Dictionary) -> void:
 
 
 func join(_code: String) -> void:
+	pass
+
+
+## 作った部屋を一覧に出し、中身を card に替える。部屋を閉じると消える。
+func advertise(_card: Dictionary) -> void:
+	pass
+
+
+## 一覧を見る。見つけた部屋ごとに joined が出て、その部屋のようすが received で届き、閉じると closed が出る。leave でやめる。
+func watch() -> void:
 	pass
 
 

@@ -41,7 +41,7 @@ static func _texts(made: Theme, k: float) -> void:
 		made.set_font_size("font_size", row[0], roundi(row[1] * k))
 		made.set_color("font_color", row[0], Shapes.color(row[2]))
 	made.set_stylebox("normal", "KeyCap", _block(BLOCK, BLOCK_SIDE, k, 2.0, Vector2(8, 1)))
-	var status: StyleBoxFlat = _flat(BLOCK_SIDE, k, Vector2(12, 8))
+	var status: StyleBoxFlat = _flat(BLOCK_SIDE, k, Vector2(12, 6))
 	status.border_color = Shapes.color(LIT)
 	status.border_width_left = roundi(4.0 * k)
 	made.set_stylebox("normal", "Status", status)
@@ -112,15 +112,18 @@ static func _sliders(made: Theme, k: float) -> void:
 
 
 static func _spaces(made: Theme, k: float) -> void:
-	for row: Array in [["VBoxContainer", 10.0], ["HBoxContainer", 8.0], ["Columns", 0.0], ["Keys", 4.0]]:
+	for row: Array in [["VBoxContainer", 10.0], ["HBoxContainer", 8.0], ["Columns", 0.0], ["Keys", 4.0], ["Tight", 2.0]]:
 		made.set_constant("separation", row[0], roundi(row[1] * k))
 	made.set_type_variation("Columns", "BoxContainer")
 	made.set_type_variation("Keys", "HBoxContainer")
+	made.set_type_variation("Tight", "VBoxContainer") # ボタンと、その断り書き
 	for row: Array in [["Rail", BACK, 0.97], ["Pane", PANE, 0.97]]:
 		var wall: StyleBoxFlat = _flat(row[1], k, Vector2(28, 26))
 		wall.bg_color.a = row[2]
 		made.set_type_variation(row[0], "PanelContainer")
 		made.set_stylebox("panel", row[0], wall)
+	made.set_type_variation("Card", "PanelContainer") # 一覧の1行
+	made.set_stylebox("panel", "Card", _flat(BLOCK_SIDE, k, Vector2(14, 10)))
 	var line: StyleBoxLine = StyleBoxLine.new()
 	line.color = Shapes.color(LINE)
 	line.thickness = maxi(1, roundi(k))
