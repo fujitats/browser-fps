@@ -166,6 +166,7 @@ static func _make_groups() -> Array[Group]:
 		]),
 		_group("体力・復活", [
 			_item("Rules.MAX_HP", "体力", "", 1, 1000, 1, "人・ボット・分身のすべて。今の体力は、割合を保って変わります"),
+			_item("Rules.KILL_HEAL", "相手を倒したときに戻る体力", "", 0, 1000, 1, "体力の上限は超えません"),
 			_item("Rules.RESPAWN_DELAY", "自動で復活するまでの時間", "秒", 0, 30, 0.5),
 			_item("Rules.GUARD_TIME", "復活した後の無敵の時間", "秒", 0, 30, 0.5),
 		]),
