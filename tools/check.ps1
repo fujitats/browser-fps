@@ -1,16 +1,19 @@
 ﻿# 開発用の通し確認。公開するページ(_site/)を画面なしの Edge で開き、キーとマウスの入力を送って確かめる。
 # ルール・動き方・マップ・ボット・音の計算は、Godot のテスト(README の「テスト」)で確かめる。ここで見るのは、書き出したゲームがブラウザで動き、操作と通信がつながっていること。
-# 何も付けないと、独立した5組(page / solo / online / room / list)を同時に走らせる。-Part で1組だけにできる。
-# relay の組(PeerJS の公開サーバー)は重く、外のサーバーの都合にも左右されるので、-Relay を付けたとき、-Part relay のとき、CI のときだけ流す。
+# 確かめる組は、tools/check-parts/ の1ファイルが1組。ファイルを足すだけで流れる。画面のボタンの位置は tools/check-buttons.ps1 にある。
+# 何も付けないと、外のサーバーが要る組(onlyWithRelay)以外のすべてを同時に走らせる。-Part で1組だけにできる。-Relay を付けたときと CI では、残りの組も流す。
 # 重いので、PC 全体で同時に1つしか動かない。ほかで動いていれば、終わるまで待つ。待つ時間は -Limit に数えない。
 # 使い方: 先に tools/ci/build-site.sh で _site/ を作ってから、powershell -ExecutionPolicy Bypass -File tools\check.ps1
 # relay の組には、インターネットと PeerJS の公開サーバーが要る。
 # 1組が -Limit 秒で終わらなければ、時間切れとして止める。
 # ポートは空いている所を自動で選ぶ。-Port で決めることもでき、使われていれば始めずに止まる。
 # -Profiles は、このスクリプトが組のプロセスを起動するときだけ使う。-Gate は、自分で順番を取った check-cleanup.ps1 だけが使う。
-param([ValidateSet('all', 'page', 'solo', 'online', 'room', 'list', 'relay')][string]$Part = 'all', [int]$Port, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'), [int]$Limit = 300, [string]$Site = (Join-Path $PSScriptRoot '..\_site'), [string]$Profiles, [switch]$Relay, [string]$Gate)
+param([string]$Part = 'all', [int]$Port, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'), [int]$Limit = 300, [string]$Site = (Join-Path $PSScriptRoot '..\_site'), [string]$Profiles, [switch]$Relay, [string]$Gate)
 
 $ErrorActionPreference = 'Stop'
+$partFolder = Join-Path $PSScriptRoot 'check-parts'
+$allParts = @(Get-ChildItem -LiteralPath $partFolder -Filter '*.ps1' | Sort-Object Name | ForEach-Object BaseName)
+if ($Part -ne 'all' -and $allParts -notcontains $Part) { throw "-Part $Part はありません。選べるもの: all, $($allParts -join ', ')" }
 if (-not (Test-Path -LiteralPath (Join-Path $Site 'index.html'))) { throw "$Site に公開するものがありません。先に tools/ci/build-site.sh で作ってください。" }
 $Site = (Resolve-Path -LiteralPath $Site).Path.TrimEnd('\') # 組のプロセスに渡すので、絶対パスにする
 $base = "http://localhost:$Port/"
@@ -26,7 +29,8 @@ if (-not $Profiles) {
 
   . (Join-Path $PSScriptRoot 'check-gate.ps1')
   if (-not $Gate) { $Gate = $checkGateName }
-  $names = @(if ($Part -eq 'all') { 'page', 'solo', 'online', 'room', 'list'; if ($Relay -or $env:CI) { 'relay' } } else { $Part })
+  $skipped = @(if ($Part -eq 'all' -and -not ($Relay -or $env:CI)) { $allParts | Where-Object { (. (Join-Path $partFolder "$_.ps1")).onlyWithRelay } })
+  $names = @(if ($Part -eq 'all') { $allParts | Where-Object { $skipped -notcontains $_ } } else { $Part })
   $id = "$PID-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
   $profileRoot = Join-Path $env:TEMP "blockarena-edge-$id" # この回の Edge の一時フォルダーは、すべてこの中に作る
   $jobs = @()
@@ -97,11 +101,12 @@ for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath '$quoted'); `$i++) { Remov
     } finally { Exit-CheckGate $turn } # 片付けに失敗しても、順番は次へ回す
   }
   if ($failed) { Write-Host "失敗した組: $($failed -join ', ')"; exit 1 }
-  if ($Part -eq 'all') { Write-Host "$($names.Count)組すべて成功$(if ($names -notcontains 'relay') { '(relay は流していません。流すなら -Relay)' }) / 画面の写し: $Shots" }
+  if ($Part -eq 'all') { Write-Host "$($names.Count)組すべて成功$(if ($skipped) { "($($skipped -join ', ') は流していません。流すなら -Relay)" }) / 画面の写し: $Shots" }
   exit 0
 }
 
 # ---- 1組を確かめる側 ----
+$check = . (Join-Path $partFolder "$Part.ps1")
 $script:results = @()
 $script:problems = @()
 $script:dialogs = @()
@@ -214,8 +219,7 @@ function Save-Shot($page, [string]$name) {
 }
 
 # ---- ゲームの操作 ----
-# 画面はすべて1枚の絵(canvas)なので、ボタンは場所で押す。1280×720 のときの、ボタンの真ん中。menu.gd の並びを変えたら、-Shots の写しを見て直す
-$buttons = @{ skin = @(266, 162); shark = @(656, 283); skinDone = @(640, 628); solo = @(210, 217); browse = @(210, 361); create = @(117, 438); listed = @(303, 451); join = @(117, 516); firstRoom = @(922, 206); resume = @(210, 119); leave = @(210, 675) }
+. (Join-Path $PSScriptRoot 'check-buttons.ps1')
 
 # ページに先に入れておく見張り。ゲームは変えずに、通信の口(godot/web/net.js)を通るものを横から読む。画面の中身は直接読めないため
 $watch = @'
@@ -387,526 +391,16 @@ try {
   $edgeA = Start-Edge ($Port + 1000) 'a'
   $a = New-Page $edgeA 'A'
   Add-Script $a $watch | Out-Null
-  if ($Part -in 'online', 'room', 'list', 'relay') {
+  if ($check.browsers -eq 2) {
     $edgeB = Start-Edge ($Port + 1100) 'b' # 裏に回ったタブは描画が止まるので、別のブラウザにする
     $b = New-Page $edgeB 'B'
     foreach ($page in $a, $b) { Add-Script $page $pretendLock | Out-Null }
     Add-Script $b $watch | Out-Null
   }
 
-  if ($Part -eq 'page') {
-  Write-Host '--- 前のアドレス ---'
-  foreach ($old in 'js', 'godot') {
-    Open-Game $a '?room=ABC234' "$old/"
-    $at = Invoke-Js $a 'location.pathname + location.search'
-    Assert-That "/$old/ を開くと、招待コードを引き継いで入り口のゲームが開く" ($at -like '/[?]room=ABC234*') $at
-  }
-  Save-Shot $a '1-title'
-  Invoke-Click $a 'join'
-  Assert-That '引き継いだ招待コードで部屋に入ろうとする' (Wait-Js $a "window.__seen.joined === 'ABC234'")
-  $gone = Invoke-Js $a "Promise.all(['js/main.js', 'js/net/peer.js', 'style.css'].map(async (f) => (await fetch('/' + f)).status)).then((s) => s.join())"
-  Assert-That 'もとの JavaScript 版のファイルは公開しない' ($gone -eq '404,404,404') $gone
-  $script:problems = @($script:problems | Where-Object { $_ -notmatch '404' }) # わざと、ないものを頼んだ分
-
-  Write-Host '--- 設定を保存できないとき ---'
-  $blocked = Add-Script $a "Object.defineProperty(window, 'indexedDB', { get() { throw new DOMException('denied', 'SecurityError'); } });"
-  $before = $script:problems.Count
-  Open-Game $a
-  Invoke-Click $a 'solo'
-  Assert-That '設定を保存できなくても遊べる' (Test-Playing $a)
-  Send-Cdp $a 'Page.removeScriptToEvaluateOnNewDocument' @{ identifier = $blocked } | Out-Null
-  $script:problems = @($script:problems | Select-Object -First $before) + @($script:problems | Select-Object -Skip $before | Where-Object { $_ -notmatch 'denied|IDBFS|indexedDB' })
-
-  Write-Host '--- 通信の部品が読み込めないとき ---'
-  $before = $script:problems.Count
-  Send-Cdp $a 'Network.setBlockedURLs' @{ urls = @('*peerjs*') } | Out-Null
-  Open-Game $a
-  Invoke-Click $a 'create'
-  Assert-That '部屋を作れない理由が分かる' (Wait-Js $a "window.__seen.failed.includes('読み込めません')") (Invoke-Js $a 'window.__seen.failed')
-  Start-Sleep -Milliseconds 300
-  Save-Shot $a '2-no-network'
-  Invoke-Click $a 'solo'
-  Assert-That 'その状態でも1人で遊べる' (Test-Playing $a)
-  # わざと止めたことによる読み込みエラーは数えない
-  $script:problems = @($script:problems | Select-Object -First $before) + @($script:problems | Select-Object -Skip $before | Where-Object { $_ -notmatch 'ERR_BLOCKED_BY_CLIENT|peerjs' })
-  }
-
-  if ($Part -eq 'solo') {
-  Write-Host '--- 1人で遊ぶ ---'
-  # 音のつなぎ方を横から読む。exit: 出口のすぐ手前の、全体の音量をかける所、played: 鳴らした音の数
-  Add-Script $a @'
-(() => {
-  const sound = window.__sound = { exit: null, played: 0 };
-  const { connect } = AudioNode.prototype;
-  const { start } = AudioBufferSourceNode.prototype;
-  AudioNode.prototype.connect = function (to, ...rest) {
-    if (this instanceof GainNode && to instanceof GainNode) to.__from = this;
-    if (this instanceof GainNode && to instanceof AudioDestinationNode) { sound.exit = this; while (sound.exit.__from) sound.exit = sound.exit.__from; }
-    return connect.call(this, to, ...rest);
-  };
-  AudioBufferSourceNode.prototype.start = function (...when) { sound.played++; return start.apply(this, when); };
-})();
-'@ | Out-Null
-  Open-Game $a
-  Invoke-Click $a 'solo'
-  Assert-That '試合が始まる' (Test-Playing $a)
-  Assert-That 'マウスを固定する' (Wait-Js $a "document.pointerLockElement?.tagName === 'CANVAS'" 5)
-  Add-Script $a $pretendLock | Out-Null
-  Open-Game $a '?debug=1&round=4' # 4秒ごとに次のラウンドになる
-  Invoke-Click $a 'solo'
-  Test-Playing $a | Out-Null
-  $round = [Diagnostics.Stopwatch]::StartNew()
-  Send-Key $a 'KeyW' 'keyDown'; Invoke-Fire $a 1500; Send-Key $a 'KeyW' 'keyUp'
-  Save-Shot $a '3-solo'
-  Assert-That '撃つと音が鳴る' ((Invoke-Js $a 'window.__sound.played') -gt 5)
-  Assert-That '全体の音量(初めは80)が、すべての音の出口に効く' (Wait-Js $a 'Math.abs(window.__sound.exit.gain.value - 0.64) < 0.01' 5) (Invoke-Js $a 'window.__sound.exit.gain.value')
-
-  Write-Host '--- Ctrl+W ---'
-  Send-Key $a 'ControlLeft' 'keyDown' 2
-  Send-Key $a 'KeyW' 'keyDown' 2
-  $asked = $script:dialogs.Count
-  Send-Cdp $a 'Page.reload' | Out-Null # 閉じるときと同じ確認が出る
-  Assert-That 'Ctrl を押したまま閉じかけると確認が出て、続けられる' (Wait-LeaveDialog $a ($asked + 1))
-  Send-Key $a 'KeyW' 'keyUp' 2
-  Send-Key $a 'ControlLeft' 'keyUp'
-
-  Write-Host '--- ラウンドの切り替わり ---'
-  # 戦う4秒、結果の8秒、投票の10秒の後に、投票で決まったマップの試合へ移る。投票は12〜22秒の間
-  Start-Sleep -Milliseconds ([Math]::Max(0, 14000 - $round.ElapsedMilliseconds))
-  Send-Key $a 'Digit2' 'keyDown'; Send-Key $a 'Digit2' 'keyUp'
-  Start-Sleep -Milliseconds 300
-  Assert-That '投票の間も、マウスの固定は外れない' (Invoke-Js $a '!!document.pointerLockElement && window.__playing === true')
-  Save-Shot $a '4-vote'
-  Start-Sleep -Milliseconds ([Math]::Max(0, 23500 - $round.ElapsedMilliseconds))
-  Assert-That '投票の後、次のラウンドへ移っても続く' (Invoke-Js $a '!!document.pointerLockElement && window.__playing === true')
-  Save-Shot $a '4-next-round'
-
-  Write-Host '--- 一時停止と退出 ---'
-  Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'
-  Assert-That 'Esc でマウスの固定が外れる' (Wait-Js $a '!document.pointerLockElement' 3)
-  Start-Sleep -Milliseconds 300
-  Save-Shot $a '5-pause'
-  Invoke-Click $a 'resume'
-  Assert-That '「ゲームに戻る」で続きを遊べる' (Wait-Js $a '!!document.pointerLockElement && window.__playing' 3)
-
-  Write-Host '--- マウスの固定の頼み方 ---'
-  $asked = { Invoke-Js $a "window.__lock.asked.splice(0).join()" }
-  $how = & $asked
-  Assert-That '動きをマウスから直接読む方式で頼む' ($how -match '^direct(,direct)*$') $how
-  Invoke-Js $a 'window.__lock.refuse = 2; document.exitPointerLock(); 1' | Out-Null
-  Start-Sleep -Milliseconds 300
-  Invoke-Click $a 'resume'
-  Start-Sleep -Milliseconds 800
-  Save-Shot $a '5-unheld'
-  $refused = Invoke-Js $a '!document.pointerLockElement'
-  Assert-That '断られても、クリックせずに頼み直して固定する' ($refused -and (Wait-Js $a '!!document.pointerLockElement' 4)) (& $asked)
-  # 動きが0の知らせを送る。答えを待つ処理が済んでから戻る
-  function Send-Still([int]$count, [string]$buttons = '0') {
-    Invoke-Js $a "for (let i = 0; i < $count; i++) document.querySelector('canvas').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: $buttons })); new Promise((r) => setTimeout(() => r(1), 20))" | Out-Null
-  }
-  # Esc で外し、「ゲームに戻る」で固定し直す
-  function Invoke-Pause { Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'; Wait-Js $a '!document.pointerLockElement' 3 | Out-Null; Start-Sleep -Milliseconds 300 }
-  function Invoke-Resume { Invoke-Click $a 'resume'; Wait-Js $a '!!document.pointerLockElement' 3 | Out-Null }
-  Send-Still 30 'i % 2'
-  $how = & $asked
-  Assert-That 'ボタンの上げ下げだけでは、頼み方を変えない' ($how -eq '') $how
-  Send-Still 19
-  Invoke-Pause; Invoke-Resume
-  Send-Still 19
-  $how = & $asked
-  Assert-That '固定し直したら、動きが0の知らせを初めから数える' ($how -eq 'direct') $how
-  Invoke-Js $a 'window.__lock.refuse = 1; 1' | Out-Null
-  Send-Still 1
-  Send-Still 40
-  $how = & $asked
-  Assert-That '動きが0の知らせが続いたら、ふつうの方式で頼み直す。断られたら、すぐには繰り返さない' ($how -eq 'plain') $how
-  Invoke-Pause
-  Start-Sleep -Milliseconds 1100
-  Send-Still 40
-  $how = & $asked
-  Assert-That '断られた後に Esc で外したら、勝手に固定し直さない' ($how -eq '' -and (Invoke-Js $a '!document.pointerLockElement')) $how
-  Invoke-Resume
-  Invoke-Js $a 'window.__lock.refuse = 1; 1' | Out-Null
-  Send-Still 20
-  Start-Sleep -Milliseconds 1100
-  Send-Still 20
-  Send-Still 40
-  $how = & $asked
-  Assert-That '断られても、間を空けて頼み直し、通ったら終わる' ($how -eq 'direct,plain,plain') $how
-  Invoke-Pause; Invoke-Resume
-  $how = & $asked
-  Assert-That '変えた後は、固定し直してもふつうの方式で頼む' ($how -eq 'plain') $how
-
-  Open-Game $a
-  Invoke-Click $a 'solo'
-  Test-Playing $a | Out-Null
-  Wait-Js $a '!!document.pointerLockElement' 3 | Out-Null
-  Start-Sleep -Milliseconds 300
-  Invoke-Js $a 'window.__lock.slow = 600; 1' | Out-Null
-  Send-Still 20
-  Invoke-Pause
-  Start-Sleep -Milliseconds 800
-  $how = & $asked
-  Assert-That '頼んでいる間に Esc で外したら、後から通っても固定したままにしない' ($how -match '^direct(,direct)*,plain$' -and (Invoke-Js $a '!document.pointerLockElement')) $how
-
-  Open-Game $a
-  Invoke-Click $a 'solo'
-  Test-Playing $a | Out-Null
-  Wait-Js $a '!!document.pointerLockElement' 3 | Out-Null
-  Start-Sleep -Milliseconds 300
-  foreach ($late in '固定し直す前', '固定し直した後') {
-    & $asked | Out-Null
-    Invoke-Js $a 'window.__lock.keep = true; 1' | Out-Null
-    Send-Still 20
-    Invoke-Pause
-    if ($late -eq '固定し直す前') { Invoke-Js $a 'window.__lock.deny(); 1' | Out-Null }
-    Invoke-Resume
-    if ($late -eq '固定し直した後') { Invoke-Js $a 'window.__lock.deny(); 1' | Out-Null }
-    Send-Still 19
-    $before = & $asked
-    Invoke-Js $a 'window.__lock.refuse = 1; 1' | Out-Null # 方式を変えずに、もう一方の順も試す
-    Send-Still 1
-    $how = & $asked
-    Assert-That "Esc で外した固定への断りが、${late}に届いても、次の固定に響かない" ($before -eq 'plain,direct' -and $how -eq 'plain') "$before / $how"
-    Invoke-Pause; Invoke-Resume
-  }
-
-  Open-Game $a
-  Invoke-Click $a 'solo'
-  Test-Playing $a | Out-Null
-  Wait-Js $a '!!document.pointerLockElement' 3 | Out-Null
-  Start-Sleep -Milliseconds 300
-  & $asked | Out-Null
-  Invoke-Js $a 'window.__lock.refuse = 3; 1' | Out-Null
-  for ($i = 0; $i -lt 3; $i++) { Send-Still 20; if ($i -lt 2) { Start-Sleep -Milliseconds 1100 } }
-  $released = Wait-Js $a '!document.pointerLockElement' 1
-  Start-Sleep -Milliseconds 300
-  Invoke-Resume
-  $how = & $asked
-  Assert-That '3回断られたら外して一時停止にし、「ゲームに戻る」でふつうの方式で固定する' ($released -and $how -eq 'plain,plain,plain,plain' -and (Invoke-Js $a '!!document.pointerLockElement')) $how
-
-  Open-Game $a
-  Invoke-Js $a 'window.__lock.old = true; 1' | Out-Null
-  Invoke-Click $a 'solo'
-  Assert-That '直接読む方式がなければ、ふつうの方式で固定する' ((Test-Playing $a) -and (Wait-Js $a '!!document.pointerLockElement' 3)) (& $asked)
-  Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'
-  Wait-Js $a '!document.pointerLockElement' 3 | Out-Null
-  Start-Sleep -Milliseconds 300
-  Invoke-Click $a 'leave'
-  Assert-That '退出するとタイトルに戻る' (Wait-Js $a 'window.__playing === false' 3)
-
-  Write-Host '--- 開発者向けの、数値を変える画面 ---'
-  foreach ($query in '?debug=1', '?debug=0') {
-    Open-Game $a $query
-    Invoke-Click $a 'solo'
-    Test-Playing $a | Out-Null
-    Wait-Js $a '!!document.pointerLockElement' 3 | Out-Null
-    Send-Key $a 'F2' 'keyDown'; Send-Key $a 'F2' 'keyUp'
-    $opened = Wait-Js $a '!document.pointerLockElement' 2 # 開くと、マウスの固定が外れる
-    if ($query -eq '?debug=1') {
-      Assert-That '?debug=1 なら F2 で開く' $opened
-      Start-Sleep -Milliseconds 300
-      Save-Shot $a '5-debug-rules'
-      Send-Key $a 'F2' 'keyDown'; Send-Key $a 'F2' 'keyUp'
-      Assert-That 'もう一度 F2 を押すと、続きを遊べる' (Wait-Js $a '!!document.pointerLockElement && window.__playing' 3)
-    } else { Assert-That '?debug=1 がなければ F2 でも開かない' (-not $opened) }
-  }
-  }
-
-  if ($Part -eq 'online') {
-  Write-Host '--- オンライン対戦 ---'
-  Open-Game $a
-  $code = New-Room $a
-  Assert-That '部屋を作れる' ($code -match '^[A-Z0-9]{6}$') $code
-  Save-Shot $a '6-invite'
-  Invoke-Click $a 'resume'
-  # 参加者だけスキンを選び、開き直してから入る。覚えていれば、部屋の親にもサメ(3番)で見える
-  Open-Game $b
-  foreach ($step in 'skin', 'shark') { Invoke-Click $b $step; Start-Sleep -Milliseconds 500 }
-  Save-Shot $b '6-skin'
-  Invoke-Click $b 'skinDone'
-  Start-Sleep -Milliseconds 1000 # ブラウザーの中に書き終わるまで
-  Open-Game $b "?debug=1&room=$code"
-  Invoke-Click $b 'join'
-  Assert-That '招待URLから部屋に入れる' (Test-Playing $b 45) (Invoke-Js $b 'window.__seen.failed')
-  $me = 'window.__seen.player(window.__seen.id)'; $host1 = 'window.__seen.players.find((p) => p.id !== window.__seen.id)'
-  if (-not (Wait-Js $b "window.__seen.players.length === 2 && !!$me" 5)) { throw '参加できないので中断します' }
-  $idB = Invoke-Js $b 'window.__seen.id'
-  $onA = "window.__seen.player($idB)"
-  Assert-That '選んだスキンを開き直しても覚えていて、部屋の親にも同じに見える' ((Wait-Js $a "$onA.skin === 3" 3) -and (Invoke-Js $b "$me.skin === 3 && $host1.skin === undefined"))
-  $far = { param($from, $to) [Math]::Sqrt([Math]::Pow($to.x - $from.x, 2) + [Math]::Pow($to.z - $from.z, 2)) }
-
-  Write-Host '--- 動き ---'
-  # 参加者のキーで動いた位置を、部屋の親が配った分で見る。壁に当たらないよう、向かい側の広い所を短く動く
-  $p0 = Invoke-Js $a $onA; Invoke-Hold $b 'KeyW' 500; Start-Sleep -Milliseconds 200; $p1 = Invoke-Js $a $onA
-  $walked = & $far $p0 $p1
-  Assert-That 'W で進み、部屋の親に届く' ($walked -gt 1.5 -and $walked -lt 6) "$([Math]::Round($walked, 1))m"
-  Assert-That '両方の画面で同じ場所にいる' (Wait-Js $b "Math.hypot($me.x - $($p1.x), $me.z - $($p1.z)) < 0.01" 2)
-  Invoke-Hold $b 'KeyS' 500; Start-Sleep -Milliseconds 200; $p2 = Invoke-Js $a $onA
-  Assert-That 'S で戻る' ((& $far $p0 $p2) -lt $walked * 0.7) "$([Math]::Round((& $far $p0 $p2), 1))m"
-  Invoke-Hold $b 'KeyD' 300; Start-Sleep -Milliseconds 200; $p3 = Invoke-Js $a $onA
-  Assert-That 'D で横へ動く' ((& $far $p2 $p3) -gt 0.8) "$([Math]::Round((& $far $p2 $p3), 1))m"
-  Invoke-Hold $b 'KeyA' 300
-  $h0 = Invoke-Js $b $host1; Invoke-Hold $a 'KeyW' 500; Start-Sleep -Milliseconds 200; $h1 = Invoke-Js $b $host1
-  Assert-That '部屋の親の動きが参加者に届く' ((& $far $h0 $h1) -gt 1.5) "$([Math]::Round((& $far $h0 $h1), 1))m"
-  Send-Key $b 'KeyC' 'keyDown'
-  Assert-That 'C でしゃがむ' (Wait-Js $a "$onA.crouch === 1" 3)
-  Send-Key $b 'KeyC' 'keyUp'
-  Assert-That '離すと立つ' (Wait-Js $a "$onA.crouch === 0" 3)
-  $yaw = (Invoke-Js $a $onA).yaw
-  Invoke-Look $b 200 0
-  Assert-That 'マウスで視点が回る' (Wait-Js $a "Math.abs($onA.yaw - $yaw + 0.44) < 0.01" 3)
-  Invoke-Look $b -200 0
-  # 1回の 900 は 1.98 ラジアン。10回で3回転と少し
-  Assert-That '視点が元の向きに戻る' (Wait-Js $a "Math.abs($onA.yaw - $yaw) < 0.01" 3)
-  foreach ($way in @('右', 900), @('左', -900)) {
-    $from = (Invoke-Js $a $onA).yaw
-    for ($i = 0; $i -lt 10; $i++) { Invoke-Look $b $way[1] 0 }
-    Assert-That "$($way[0])へ3回転しても止まらない" (Wait-Js $a "Math.abs($onA.yaw - $from + $($way[1] * 0.022)) < 0.01" 3) "$([Math]::Round((Invoke-Js $a $onA).yaw - $from, 2)) ラジアン"
-  }
-  Invoke-Js $b "document.querySelector('canvas').dispatchEvent(new MouseEvent('mouseleave')); 1" | Out-Null
-  Invoke-Look $b 200 0
-  Assert-That 'マウスの固定中にポインターが外へ出たと知らされても、視点が回る' (Wait-Js $a "Math.abs($onA.yaw - $yaw + 0.44) < 0.01" 3)
-  Invoke-Look $b -200 0
-  # 参加者が送ったもののうち、ここから後の分
-  function Reset-Sent { Invoke-Js $b 'window.__seen.sent.length = 0; 1' | Out-Null }
-  Reset-Sent
-  Send-Key $b 'ShiftLeft' 'keyDown'; Send-Key $b 'KeyW' 'keyDown'; Start-Sleep -Milliseconds 250
-  Send-Key $b 'ControlLeft' 'keyDown'; Start-Sleep -Milliseconds 300
-  foreach ($key in 'ControlLeft', 'KeyW', 'ShiftLeft') { Send-Key $b $key 'keyUp' }
-  Assert-That 'ダッシュ中の Ctrl で滑る' (Wait-Js $b "window.__seen.sent.some((m) => m.type === 'state' && m.sliding)" 2)
-  Start-Sleep -Milliseconds 500
-  Reset-Sent
-  Invoke-Look $b 0 -500
-  Invoke-Hold $b 'Space' 100; Start-Sleep -Milliseconds 150; Invoke-Hold $b 'Space' 100; Start-Sleep -Milliseconds 900
-  $top = Invoke-Js $b "Math.max(...window.__seen.sent.filter((m) => m.type === 'state').map((m) => m.y)) - window.__seen.sent.find((m) => m.type === 'state').y"
-  Assert-That 'Space で跳び、上を向いてもう一度押すとブリンクで高く上がる' ($top -gt 2.5 -and $top -lt 5) "$([Math]::Round($top, 1))m"
-  Invoke-Look $b 0 500
-
-  Write-Host '--- 射撃とサーチ ---'
-  $fires = "window.__seen.events.filter((e) => e.type === 'shot' && e.by === $idB)"
-  Invoke-Fire $b
-  Assert-That '左クリックの射撃が、両方の画面に届く' ((Wait-Js $a "$fires.length === 1 && $fires[0].bullets === 1" 3) -and (Wait-Js $b "$fires.length === 1" 3))
-  Invoke-Fire $b 1000
-  Assert-That '押し続けると連射する' (Wait-Js $a "$fires.length >= 5" 3) (Invoke-Js $a "$fires.length")
-  $fired = Invoke-Js $a "$fires.length"
-  # 直前の1回の広がりが残っていても、1回ごとに1発ずつ増える。more は、増えた弾の着弾点(to からのずれを x, y, z の順に並べたもの)
-  $pellets = "$fires.map((e) => 1 + (e.more?.length ?? 0) / 3)"
-  Assert-That '押し続けるほど、同時に出る弾が増える' (Invoke-Js $a "$pellets[0] === 1 && $pellets.at(-1) >= 5 && $pellets.slice(2).every((n, i) => n >= $pellets[i + 1])") (Invoke-Js $a "$pellets.join()")
-  Assert-That '増えた弾の着弾点が、両方の画面で同じ' (Wait-Js $b "JSON.stringify($fires.map((e) => [e.to, e.more])) === '$(Invoke-Js $a "JSON.stringify($fires.map((e) => [e.to, e.more]))")'" 3)
-  Send-Mouse $b 'mousePressed' 640 360 'right'; Start-Sleep -Milliseconds 300
-  Save-Shot $b '7-scope'
-  Invoke-Fire $b
-  Send-Mouse $b 'mouseReleased' 640 360 'right'
-  Assert-That '覗いて撃つと、残りの弾をまとめた一発になる' (Wait-Js $a "$fires.at(-1).scoped && $fires.at(-1).bullets === $(12 - $fired)" 3) "$(Invoke-Js $a "$fires.at(-1).bullets") 発"
-  Start-Sleep -Milliseconds 1700 # 自動のリロードを待つ
-  Invoke-Fire $b
-  Assert-That '撃ち切ると自動でリロードする' (Wait-Js $a "$fires.at(-1).bullets === 1 && !$fires.at(-1).scoped" 3)
-  Reset-Sent
-  Invoke-Hold $b 'KeyR' 60
-  Assert-That 'R でリロードする' (Wait-Js $b "window.__seen.sent.some((m) => m.type === 'reload')" 2)
-  $mine = "window.__seen.events.filter((e) => e.only !== undefined)"
-  Invoke-Hold $b 'KeyE' 60
-  $found = Wait-Js $b "$mine.some((e) => e.type === 'scan' && e.marks?.length === 1 && Math.hypot(e.marks[0].x - $host1.x, e.marks[0].z - $host1.z) < 0.01)" 3
-  Assert-That 'E のサーチで、部屋の親の場所が届く' $found
-  Invoke-Hold $a 'KeyE' 60
-  Assert-That '部屋の親のサーチでは、見られたことだけが参加者に届く' ((Wait-Js $b "$mine.some((e) => e.type === 'scanned')" 3) -and (Invoke-Js $b "$mine.every((e) => e.only === $idB)"))
-  Save-Shot $b '8-online'
-
-  Write-Host '--- 退出 ---'
-  Send-Key $b 'Escape' 'keyDown'; Send-Key $b 'Escape' 'keyUp'
-  Start-Sleep -Milliseconds 300
-  Save-Shot $b '9-room-pause'
-  Invoke-Click $b 'leave'
-  Assert-That '参加者が退出するとタイトルに戻り、部屋の親にも分かる' ((Wait-Js $b 'window.__playing === false' 3) -and (Wait-Js $a 'window.__seen.closed === 1' 12))
-  Open-Game $b "?debug=1&room=$code"
-  Invoke-Click $b 'join'
-  Assert-That '同じ部屋に入り直せる' (Test-Playing $b 45)
-  Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'
-  Start-Sleep -Milliseconds 300
-  Invoke-Click $a 'leave'
-  Assert-That '部屋の親が退出すると、参加者もタイトルに戻る' ((Wait-Js $b 'window.__playing === false' 12) -and (Invoke-Js $b "window.__seen.answers.includes('bye')"))
-  }
-
-  if ($Part -eq 'room') {
-  Write-Host '--- 部屋の出入り ---'
-  Open-Game $a
-  $code = New-Room $a
-  Invoke-Click $a 'resume'
-  Open-Game $b "?debug=1&room=$code"
-  Invoke-Click $b 'join'
-  if (-not (Test-Playing $b 45)) { throw "参加できないので中断します: $(Invoke-Js $b 'window.__seen.failed')" }
-  $version = Invoke-Js $b "window.__seen.sent.find((m) => m.type === 'hello').version"
-  # 部屋の親に、画面を通さず直接つなぐ参加者のページ
-  $light = New-Page $edgeB 'C'
-  Add-Script $light $watch | Out-Null
-  Open-Page $light "licenses.txt?debug=1&signal=$($Port + 500)"
-  if (-not (Wait-Js $light "document.readyState === 'complete' && !!window.__enter")) { throw '参加者のページが開きません' }
-  $direct = Invoke-Js $light @"
-(async () => {
-  const code = '$code', version = '$version', wait = window.__wait, until = window.__until, out = {};
-  const refused = await Promise.all(['4+scan+hitfrom+guard+map8xvw92', version + 'x', undefined].map((v) => window.__enter(code, v)));
-  out.refused = refused.map((c) => c.first).join();
-  for (const c of refused) c.leave();
-  // user は遠くにいると知らせた直後に、位置の知らせなしで動いた先から使う
-  const user = await window.__enter(code, version), near = await window.__enter(code, version);
-  near.move({ x: 5.2, z: 28 }); user.move({ x: -21, z: 28 });
-  await wait(300);
-  user.send('scan', { ...user.pose, x: -19.5 });
-  await until(() => user.events.some((e) => e.type === 'scan') && near.events.some((e) => e.type === 'scanned'));
-  await wait(300); // 余計な知らせが遅れて届かないことを見る
-  const marks = user.events.find((e) => e.type === 'scan').marks;
-  out.scan = marks.length === 3 && marks.some((m) => m.id === near.id && Math.abs(m.x - 5.2) < 0.001) && near.events.every((e) => e.type !== 'scan') && near.player(user.id).x === -19.5;
-  // 復活後の無敵。user が near を倒し、復活した near を目の前で撃つ
-  const at = () => user.player(near.id), aim = { yaw: -Math.PI / 2, pitch: Math.atan2(-0.7, 4), viewTime: 1e8 };
-  const strike = async (scoped = false) => { user.send('fire', { ...user.pose, ...aim, pitch: scoped ? 0 : aim.pitch, scoped }); await wait(300); };
-  user.move({ x: -21, z: 28 }); near.move({ x: -17, z: 28 }); // マップ1の、さえぎるもののない所
-  await wait(300);
-  await strike(true);
-  const died = await until(() => at().alive === false);
-  user.send('reload', { life: 1 });
-  await until(() => at().life === 2);
-  near.move({ life: 2 }); await wait(200);
-  await strike();
-  const safe = at().hp;
-  near.send('unguard', { life: 1 }); await wait(200); // 前の命のクリック
-  const kept = at().guard > 0;
-  near.send('unguard', { life: 2 }); await wait(200);
-  const ended = at().guard === 0;
-  await strike();
-  out.guard = { ok: died && safe === 100 && kept && ended && at().hp === 75, text: [died, safe, kept, ended, at().hp].join(' ') };
-  user.leave();
-  window.__prey = near;
-  // 部屋の親の目の前に立って、撃たれるのを待つ
-  window.__stand = async () => {
-    await until(() => near.player(1).alive);
-    const host = near.player(1);
-    near.move({ x: host.x - Math.sin(host.yaw) * 2, y: host.y, z: host.z - Math.cos(host.yaw) * 2 });
-    await wait(300);
-    return true;
-  };
-  return out;
-})()
-"@
-  Assert-That '版が違う参加者は断られる' ($direct.refused -eq 'version,version,version') $direct.refused
-  Assert-That '動いた直後のサーチでも使った位置で決まり、結果は本人だけに届く' $direct.scan
-  Assert-That '復活後の無敵は、クリックが届くと全員の画面で終わる' $direct.guard.ok $direct.guard.text
-  $hit = "window.__prey.events.find((e) => e.type === 'hit' && e.by === 1)"
-  # 撃つ前に、さっき出た分身が部屋の親を倒すことがある。そのときは復活を待ち、立ち直して撃ち直す
-  for ($i = 0; $i -lt 4; $i++) {
-    Invoke-Js $light 'window.__stand()' | Out-Null
-    Invoke-Fire $a
-    $struck = Wait-Js $light "!!$hit && window.__prey.player(window.__prey.id).hp < 75" 3
-    if ($struck) { break }
-  }
-  Assert-That '部屋の親が撃った弾が、目の前の参加者に当たる' $struck (Invoke-Js $light "JSON.stringify($hit ?? null)")
-  Save-Shot $a '10-hit'
-
-  Write-Host '--- 満員 ---'
-  # 親・B・目の前の参加者のほかに1人で、4人になる
-  $crowd = Invoke-Js $light "(async () => { window.__fourth = await window.__enter('$code', '$version'); await window.__wait(300); return [window.__fourth.first, window.__prey.players.filter((p) => !p.bot).length]; })()"
-  Assert-That '4人まで入れる' ($crowd[0] -eq 'welcome' -and $crowd[1] -eq 4) "$($crowd[1])人"
-  $fifth = New-Page $edgeA 'D' # 部屋を作った人のタブが裏に回っても、試合が続くことも一緒に確かめる
-  Add-Script $fifth $watch | Out-Null
-  Open-Game $fifth "?debug=1&room=$code"
-  Invoke-Click $fifth 'join'
-  Assert-That '5人目は満員で断られる' (Wait-Js $fifth "window.__seen.answers.includes('full') && !window.__playing" 40)
-  Start-Sleep -Milliseconds 300
-  Save-Shot $fifth '11-full'
-  Send-Cdp $fifth 'Page.navigate' @{ url = 'about:blank' } | Out-Null
-  Invoke-Js $light 'for (const c of [window.__prey, window.__fourth]) c.leave(); 1' | Out-Null
-
-  $script:problems = @($script:problems | Where-Object { $_ -notmatch '^\[C\].*favicon\.ico' }) # 軽いページにはアイコンの指定がないだけ
-
-  Write-Host '--- 突然いなくなったとき ---'
-  Send-Cdp $a 'Page.navigate' @{ url = 'about:blank' } | Out-Null
-  Assert-That '部屋の親がページを閉じても、参加者はタイトルに戻る' (Wait-Js $b 'window.__playing === false' 15)
-  Open-Game $b '?debug=1&room=ZZZZZZ'
-  Invoke-Click $b 'join'
-  Assert-That 'ない招待コードなら、部屋がないと分かる' (Wait-Js $b "window.__seen.failed.includes('部屋が見つかりません')" 40) (Invoke-Js $b 'window.__seen.failed')
-  }
-
-  if ($Part -eq 'list') {
-  $names = "Object.values(window.__seen.rooms).map((m) => m.name + m.humans).sort().join()"
-  Write-Host '--- 開いている部屋の一覧 ---'
-  Open-Game $b
-  Invoke-Click $b 'browse'
-  Assert-That '部屋がなければ、探し終えて、ないと分かる' ((Wait-Js $b 'window.__seen.searched >= 1') -and (Invoke-Js $b $names) -eq '')
-  Start-Sleep -Milliseconds 300
-  Save-Shot $b '12-list-empty'
-  Open-Game $a
-  Save-Shot $a '13-create'
-  $code = New-Room $a
-  Assert-That '作った部屋が、開いたままの一覧に自動で出る' ((Wait-Js $a 'window.__seen.listed === true') -and (Wait-Js $b "$names === 'プレイヤー1'" 30)) (Invoke-Js $b $names)
-  Start-Sleep -Milliseconds 300
-  Save-Shot $a '14-listed-room'
-  Save-Shot $b '15-list-one'
-  Invoke-Click $b 'firstRoom'
-  Assert-That '一覧から選ぶと、招待なしで入れる' ((Test-Playing $b 45) -and (Invoke-Js $b "window.__seen.joined === '$code'")) (Invoke-Js $b 'window.__seen.failed')
-  Invoke-Click $a 'resume'
-  Start-Sleep -Milliseconds 800
-  Save-Shot $b '16-entered'
-
-  Write-Host '--- いくつかの部屋と、満員 ---'
-  $version = Invoke-Js $b "window.__seen.sent.find((m) => m.type === 'hello').version"
-  $light = New-Page $edgeB 'C'
-  Add-Script $light $watch | Out-Null
-  Open-Page $light "licenses.txt?debug=1&signal=$($Port + 500)"
-  if (-not (Wait-Js $light "document.readyState === 'complete' && !!window.__open")) { throw '部屋を作るページが開きません' }
-  Invoke-Js $light "(async () => { window.__in = await window.__enter('$code', '$version'); window.__rooms = await Promise.all([{ name: 'あおい', humans: 4, map: 2, left: 74 }, { name: 'みどり', humans: 3, map: 3, resting: true, left: 6 }].map((card) => window.__open('$version', card))); return 1; })()" | Out-Null
-  Send-Cdp $b 'Page.bringToFront' | Out-Null # 裏のタブは止まるので、見るページを前に戻す
-  Open-Game $b
-  Invoke-Click $b 'browse'
-  Assert-That '全部の部屋と、今の人数が出る' (Wait-Js $b "$names === 'あおい4,みどり3,プレイヤー2'" 30) (Invoke-Js $b $names)
-  Start-Sleep -Milliseconds 300
-  Save-Shot $b '17-list-many'
-  Invoke-Js $light "(async () => { for (const room of window.__rooms) room.close(); for (let i = 0; i < 2; i++) await window.__enter('$code', '$version'); return 1; })()" | Out-Null
-  Assert-That '閉じた部屋は消え、満員になった部屋は人数が変わる' (Wait-Js $b "$names === 'プレイヤー4'" 20) (Invoke-Js $b $names)
-  Start-Sleep -Milliseconds 300
-  Save-Shot $b '18-list-full'
-  Invoke-Click $b 'firstRoom'
-  Start-Sleep -Milliseconds 1000
-  Assert-That '満員の部屋は選べない' (Invoke-Js $b "window.__seen.joined === '' && !window.__playing")
-
-  Write-Host '--- 一覧に出さない部屋 ---'
-  Open-Game $a
-  Assert-That '部屋を作った人がページを開き直すと、一覧から消える' (Wait-Js $b "$names === ''" 20) (Invoke-Js $b $names)
-  Invoke-Click $a 'listed'
-  Start-Sleep -Milliseconds 300
-  Save-Shot $a '19-create-unlisted'
-  New-Room $a | Out-Null
-  $round = Invoke-Js $b 'window.__seen.searched'
-  Assert-That '「一覧に出す」を外した部屋は、探し直しても出ない' ((Wait-Js $b "window.__seen.searched >= $($round + 2)" 40) -and (Invoke-Js $b $names) -eq '' -and (Invoke-Js $a 'window.__seen.listed') -eq $null)
-  Save-Shot $a '20-unlisted-room'
-  $script:problems = @($script:problems | Where-Object { $_ -notmatch '^\[C\].*favicon\.ico' }) # 軽いページにはアイコンの指定がないだけ
-  }
-
-  if ($Part -eq 'relay') {
-  Write-Host '--- PeerJS の公開サーバー(1回だけつなぐ) ---'
-  Open-Game $a -public
-  $code = New-Room $a
-  Open-Game $b -public # ?debug=1 の一覧は、遊ぶ人の一覧とは別になる
-  Invoke-Click $b 'browse'
-  Assert-That '公開サーバーでも、作った部屋が一覧に出る' (Wait-Js $b "Object.values(window.__seen.rooms).some((m) => m.code === '$code')" 45) "$(Invoke-Js $a 'window.__seen.listed') $(Invoke-Js $b 'window.__seen.searched')"
-  Open-Game $b "?debug=1&room=$code" -public
-  Invoke-Click $b 'join'
-  Assert-That '公開サーバーで部屋を作って入れる' (Test-Playing $b 45) (Invoke-Js $b 'window.__seen.failed')
-  # 混んでいて1回目を断られても(429 など)、ゲームがやり直してつながれば正常。つながらなければ上の項目が失敗になる
-  $script:problems | Where-Object { $_ -match '0\.peerjs\.com' } | ForEach-Object { Write-Host "  参考(公開サーバーに断られた記録): $_" }
-  $script:problems = @($script:problems | Where-Object { $_ -notmatch '0\.peerjs\.com' })
-  Write-Host '--- 中継サーバー経由(直接つながらない回線の想定) ---'
-  $mark = $script:problems.Count
-  Open-Game $a '?debug=1&relay=1'
-  $code = New-Room $a
-  Open-Game $b "?debug=1&relay=1&room=$code"
-  Invoke-Click $b 'join'
-  Wait-Js $b "window.__playing === true || !!window.__seen.failed" 45 | Out-Null
-  Write-Host "参考: PeerJS の中継サーバー経由の接続: $(if (Invoke-Js $b 'window.__playing === true') { '成功' } else { '失敗' }) $(Invoke-Js $b 'window.__seen.failed')"
-  $script:problems | Select-Object -Skip $mark | ForEach-Object { Write-Host "  参考(中継の確認中): $_" }
-  $script:problems = @($script:problems | Select-Object -First $mark)
-  }
+  . $check.run
 }
-catch { Assert-That '最後まで実行できる' $false "$_ $($_.Exception.GetBaseException().Message) ($($_.InvocationInfo.ScriptLineNumber) 行目)" }
+catch { Assert-That '最後まで実行できる' $false "$_ $($_.Exception.GetBaseException().Message) ($(Split-Path $_.InvocationInfo.ScriptName -Leaf) の $($_.InvocationInfo.ScriptLineNumber) 行目)" }
 finally {
   Write-Host '--- コンソールのエラーと警告 ---'
   if ($script:problems.Count) { $script:problems | ForEach-Object { Write-Host $_ } } else { Write-Host 'なし' }

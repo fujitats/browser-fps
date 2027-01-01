@@ -34,8 +34,8 @@ func _start() -> void:
 	session.open()
 
 
-func _slider(main: Main, kind: Settings.Sensitivity) -> Menu.SensitivitySlider:
-	for slider: Menu.SensitivitySlider in main.menu._sensitivities:
+func _slider(main: Main, kind: Settings.Sensitivity) -> SensitivitySection.Bar:
+	for slider: SensitivitySection.Bar in main.menu.sensitivity._sliders:
 		if slider.kind == kind:
 			return slider
 	return null

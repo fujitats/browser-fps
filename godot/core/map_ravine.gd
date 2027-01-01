@@ -4,6 +4,8 @@ extends MapParts
 ## 上は見晴らしがよいが、橋の上では身を隠せない。下は狭くて先が見えないが、台地を貫く洞穴で敵の真下を抜けられる。
 ## 谷から上がる道は、階段と、跳んで上る岩の段。どこからでも谷へ飛び降りられる。北側だけを書き、南側は180度回して作る。
 
+## 画面に出す名前
+const NAME: String = "割れ谷の渡し"
 ## 台地の高さ。谷底からブリンクで上がれる
 const PLATEAU: float = STEP_RISE * 12.0
 const STAIR_RUN: float = STEP_DEPTH * 12.0

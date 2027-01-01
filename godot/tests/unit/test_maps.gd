@@ -12,16 +12,15 @@ func _numbers() -> Array:
 	return range(Arena.FIRST, Arena.FIRST + Arena.COUNT)
 
 
-func test_マップは6つあり_番号で選べて_順に回る() -> void:
-	assert_eq(Arena.COUNT, 6)
+func test_マップは番号で選べて_順に回る() -> void:
 	var sizes: Dictionary[int, bool] = {}
 	for number: int in _numbers():
 		Arena.use(number)
 		assert_eq(Arena.number, number)
 		sizes[Arena.boxes.size()] = true
 	assert_eq(sizes.size(), Arena.COUNT, "どれも違う形")
-	assert_eq(_numbers().map(Arena.after), [2, 3, 4, 5, 6, 1], "最後の次は最初に戻る")
-	assert_false(Arena.has(0) or Arena.has(7))
+	assert_eq(_numbers().map(Arena.after), _numbers().slice(1) + [Arena.FIRST], "最後の次は最初に戻る")
+	assert_false(Arena.has(0) or Arena.has(Arena.COUNT + 1))
 
 
 ## 満員でも同じ場所に重ならず、どこからでもほかの場所へ歩いて行ける。

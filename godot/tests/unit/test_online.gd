@@ -869,24 +869,24 @@ func _main() -> Main:
 
 func test_部屋を作ると_招待の画面が出る() -> void:
 	var main: Main = _main()
-	main.menu._with_bots.button_pressed = true
+	main.menu.online._with_bots.button_pressed = true
 	main.create_room()
 	assert_eq(main.menu._status.text, "部屋を作っています…")
-	assert_true(main.menu._create.disabled)
+	assert_true(main.menu.online._create.disabled)
 	await wait_process_frames(4)
 	main._physics_process(DT)
 	assert_true(main.paused, "まず招待URLを見せる")
-	assert_true(main.menu._invite.visible)
-	assert_eq(main.menu._invite_code.text, "ABC234")
-	assert_true(main.menu._copy.is_visible_in_tree(), "招待のしかたを、招待する人に知らせる")
-	assert_false(main.menu._invite_url.visible, "URL は、コピーできないときだけ出す")
+	assert_true(main.menu.invite.visible)
+	assert_eq(main.menu.invite._code.text, "ABC234")
+	assert_true(main.menu.invite._copy.is_visible_in_tree(), "招待のしかたを、招待する人に知らせる")
+	assert_false(main.menu.invite._url.visible, "URL は、コピーできないときだけ出す")
 	assert_eq(main.hud._room.text, "招待コード ABC234")
 	main._physics_process(DT)
 	assert_eq(main.play.buffer.latest().players.size(), 1 + Rules.ROOM_BOTS)
 	main.leave()
 	main.start()
 	await wait_process_frames(4)
-	assert_false(main.menu._invite.visible, "1人遊びでは出さない")
+	assert_false(main.menu.invite.visible, "1人遊びでは出さない")
 	main._physics_process(DT)
 	var solo: Array[Snapshot.PlayerView] = main.play.buffer.latest().players
 	assert_eq([solo.size(), solo.filter(func(p: Snapshot.PlayerView) -> bool: return p.bot).size()], [4, 3], "1人用は、自分とボット3体")
@@ -898,7 +898,7 @@ func test_招待コードで入り_親が退出するとタイトルに戻る() 
 	var host: Seat = _host()
 	_run([host], 2)
 	var main: Main = _main()
-	main.menu.code = "abc234"
+	main.menu.online.code = "abc234"
 	main.join_room()
 	await wait_process_frames(4)
 	for i: int in 5:
@@ -917,15 +917,15 @@ func test_招待コードで入り_親が退出するとタイトルに戻る() 
 
 func test_入れないときは理由を出し_やり直せる() -> void:
 	var main: Main = _main()
-	main.menu.code = "ABC"
+	main.menu.online.code = "ABC"
 	main.join_room()
 	assert_eq(main.menu._status.text, "招待コードは6文字です。")
-	main.menu.code = "ZZZZZZ"
+	main.menu.online.code = "ZZZZZZ"
 	main.join_room()
 	await wait_process_frames(4)
 	main._physics_process(DT)
 	assert_eq(main.menu._status.text, "部屋が見つかりません。")
-	assert_false(main.menu._join.disabled)
+	assert_false(main.menu.online._join.disabled)
 	assert_null(main.play)
 
 
@@ -933,7 +933,7 @@ func test_オンラインの相手の銃声と着弾が_その場所から鳴る
 	var host: Seat = _host()
 	_run([host], 2)
 	var main: Main = _main()
-	main.menu.code = "abc234"
+	main.menu.online.code = "abc234"
 	main.join_room()
 	await wait_process_frames(4)
 	for i: int in 5:

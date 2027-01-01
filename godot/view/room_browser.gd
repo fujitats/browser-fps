@@ -6,7 +6,6 @@ signal chosen(code: String)
 signal closed
 
 const PANEL_SIZE: Vector2 = Vector2(760.0, 520.0)
-const MAP_NAMES: Dictionary[int, String] = {1: "屋上の町", 2: "塩の段丘", 3: "織り路地", 4: "渦巻きの塔", 5: "千本柱の庭", 6: "割れ谷の渡し"}
 const ENTER_SIZE: Vector2 = Vector2(112.0, 40.0)
 
 
@@ -38,7 +37,7 @@ class Row extends PanelContainer:
 		code = card.code
 		title.text = card.name + " の部屋"
 		var left: int = ceili(card.left)
-		detail.text = "%s　%s" % [MAP_NAMES.get(card.map, "マップ %d" % card.map),
+		detail.text = "%s　%s" % [Arena.name_of(card.map),
 			"次のラウンドまで %d秒" % left if card.resting else "残り %d:%02d" % [floori(left / 60.0), left % 60]]
 		count.text = "%d / %d人" % [card.humans, card.max_humans]
 		enter.disabled = not card.can_enter()

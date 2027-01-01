@@ -46,7 +46,7 @@ func _settle() -> float:
 
 func _press_fps(main: Main, text: String) -> void:
 	var found: Array[Button] = []
-	for button: Button in main.menu._fps_buttons:
+	for button: Button in main.menu.display._fps_buttons:
 		if button.text == text:
 			found.append(button)
 	assert_eq(found.size(), 1)
@@ -56,7 +56,7 @@ func _press_fps(main: Main, text: String) -> void:
 
 func _chosen(main: Main) -> Array[String]:
 	var names: Array[String] = []
-	for button: Button in main.menu._fps_buttons:
+	for button: Button in main.menu.display._fps_buttons:
 		if button.button_pressed:
 			names.append(button.text)
 	return names
@@ -77,7 +77,7 @@ func _seen() -> Vector2:
 
 func test_初めは16対9で上下75度に当たる視野と_自動() -> void:
 	assert_eq(_main.arena.fov, 107.5)
-	assert_eq(_main.menu._fov_number.text, "107.5°")
+	assert_eq(_main.menu.display._fov_number.text, "107.5°")
 	var before: Vector2i = get_window().size
 	await _window(Vector2i(1280, 720))
 	_settle()
@@ -89,8 +89,8 @@ func test_初めは16対9で上下75度に当たる視野と_自動() -> void:
 
 
 func test_視野角は画面に映り_次に開いても残る() -> void:
-	_main.menu._fov_bar.value = 120.0
-	assert_eq(_main.menu._fov_number.text, "120°")
+	_main.menu.display._fov_bar.value = 120.0
+	assert_eq(_main.menu.display._fov_number.text, "120°")
 	assert_almost_eq(_settle(), 120.0, 0.01, "タイトルの背景も変わる")
 	assert_eq(_open().arena.fov, 120.0)
 
@@ -108,7 +108,7 @@ func test_画面の縦横比が変わっても_横の角度は同じ() -> void:
 	for shape: Vector2i in [Vector2i(1280, 720), Vector2i(1680, 720), Vector2i(960, 720), Vector2i(560, 720)]:
 		await _window(shape)
 		for fov: float in [Settings.MIN_FOV, Settings.DEFAULT_FOV, Settings.MAX_FOV]:
-			_main.menu._fov_bar.value = fov
+			_main.menu.display._fov_bar.value = fov
 			_settle()
 			assert_almost_eq(_seen().x, fov, 0.05, "%s で横%s度" % [shape, fov])
 	await _window(before)
@@ -154,7 +154,7 @@ func test_スコープとブリンクは_設定した視野に対する倍率で
 	var play: Play = _play()
 	var ratio: float = ArenaView.scope_sensitivity()
 	for fov: float in [107.5, 80.0, 90.0, 110.0, 120.0]:
-		_main.menu._fov_bar.value = fov
+		_main.menu.display._fov_bar.value = fov
 		play.controls.scoping = false
 		play.body.blink_left = 0.0
 		assert_almost_eq(_settle(), fov, 0.01)

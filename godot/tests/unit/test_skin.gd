@@ -46,7 +46,6 @@ func _avatar(skin: int) -> Avatar:
 
 func test_いつもの姿のほかに_10個ある() -> void:
 	assert_eq(_painted().size(), 10)
-	assert_eq(Skins.COUNT, Skins.KEYS.size(), "Skins.COUNT も直してください")
 	var names: Dictionary[String, bool] = {}
 	var pictures: Dictionary[PackedByteArray, bool] = {}
 	for skin: int in _all():
