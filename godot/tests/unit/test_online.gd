@@ -528,7 +528,7 @@ func test_分身が大勢いる部屋に_途中から入れる() -> void:
 	assert_eq(seats[1].play.buffer.latest().players.size(), world.players.size())
 
 
-## 人とボットは1人ずつ違う色で、分身は本人と同じ色。色で人は見分けられるが、本人か分身かは分からない。
+## 人とボットは1人ずつ違う色で、分身は本人と同じ色。体の色で人を見分けられる。本人か分身かは、輪郭の線の色で分かる。
 func test_分身は本人と同じ色で_人とボットは違う色なのが_どの画面でも同じ() -> void:
 	_keep_clones = true
 	var host: Seat = _host(2)

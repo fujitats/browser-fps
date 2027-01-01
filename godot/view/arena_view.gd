@@ -117,7 +117,7 @@ func prepare_maps() -> void:
 	Arena.use(playing)
 
 
-## 試合の途中で初めて出る見た目(復活後の無敵・弾の線・影・敵の赤い線)を、先に一度だけ、見えない大きさで描いておく。
+## 試合の途中で初めて出る見た目(復活後の無敵・弾の線・影・敵の輪郭の線)を、先に一度だけ、見えない大きさで描いておく。
 ## 描くためのプログラムは最初に描いたときに作られ、ブラウザーでは1秒ほど止まるため。描き終わってから返る。更新の途中で呼ぶ。
 func warm_up() -> void:
 	SkinArt.load_all()
@@ -236,7 +236,7 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool 
 			_own_clones.erase(id)
 
 
-## 自分の分身は、サーチと同じ作りの緑の影をいつも重ね、壁越しにも見せる。出すのは持ち主の画面だけで、ほかの人には分身だと分からない。
+## 自分の分身は、サーチと同じ作りの緑の影をいつも重ね、壁越しにも見せる。出すのは持ち主の画面だけ。
 func _show_own_clone(p: Snapshot.PlayerView, shown: bool) -> void:
 	if not _own_clones.has(p.id):
 		_own_clones[p.id] = Ghost.new(_own_fill, _own_edge)

@@ -1,5 +1,5 @@
 extends GutTest
-## 敵の赤い線。敵には付き、自分と自分の分身には付かない。本人と分身では同じ。
+## 敵の輪郭の線。敵の本人は赤、敵の分身はオレンジ。自分と自分の分身には付かない。線の形と描き方は、本人と分身で同じ。
 
 const ME: int = 1
 const FOE: int = 2
@@ -26,7 +26,41 @@ func _view(id: int, owner: int = 0) -> Snapshot.PlayerView:
 
 func _lines_of(id: int) -> Array[Node]:
 	return _arena._avatars[id].find_children("*", "MeshInstance3D", true, false).filter(
-		func(part: MeshInstance3D) -> bool: return part.material_override == Outline.material())
+		func(part: MeshInstance3D) -> bool: return part.material_override is ShaderMaterial)
+
+
+## その人に付いている線の色(重複なし)。
+func _colors_of(id: int) -> Array[Color]:
+	var colors: Array[Color] = []
+	for line: MeshInstance3D in _lines_of(id):
+		var color: Color = (line.material_override as ShaderMaterial).get_shader_parameter("color")
+		if not colors.has(color):
+			colors.append(color)
+	return colors
+
+
+func test_敵の本人は赤_敵の分身はオレンジ_自分の分身は緑() -> void:
+	var red: Array[Color] = [Shapes.color(0xff1414)]
+	var orange: Array[Color] = [Shapes.color(0xff9a00)]
+	var none: Array[Color] = []
+	var players: Array[Snapshot.PlayerView] = [_view(ME), _view(FOE), _view(3), _view(4, FOE), _view(5, 3), _view(6, ME)]
+	for guard: float in [0.0, 3.0]: # 無敵の間も同じ
+		for p: Snapshot.PlayerView in players:
+			p.guard = guard
+		_arena.show_players(players, ME)
+		assert_eq([_colors_of(FOE), _colors_of(3)], [red, red], "相手とボット")
+		assert_eq([_colors_of(4), _colors_of(5)], [orange, orange], "相手の分身とボットの分身")
+		assert_eq(_colors_of(6), none, "自分の分身には付かない")
+	for part: MeshInstance3D in _arena._own_clones[6].find_children("*", "MeshInstance3D", true, false):
+		assert_eq(Color((part.material_override as StandardMaterial3D).albedo_color, 1.0), Shapes.color(0x2eff5b), "自分の分身は緑の影")
+	_arena.clear()
+	_arena.show_players(players, FOE)
+	assert_eq([_colors_of(ME), _colors_of(6), _colors_of(4)], [red, orange, none], "相手の画面では逆になる")
+
+
+## 遠くの細い線でも見分けられるよう、赤とオレンジは明るさも離す。
+func test_オレンジは赤よりはっきり明るい() -> void:
+	assert_gt(Shapes.color(Outline.CLONE_COLOR).get_luminance(), Shapes.color(Outline.COLOR).get_luminance() + 0.3)
 
 
 func test_敵とその分身だけに付き_自分と自分の分身には付かない() -> void:
@@ -42,8 +76,8 @@ func test_敵とその分身だけに付き_自分と自分の分身には付か
 	assert_eq([_lines_of(ME).size(), _lines_of(6).size(), _lines_of(4).size()], [3, 3, 0], "相手の画面では逆になる")
 
 
-## どの姿勢でも、無敵でも、線の形・位置・素材が本人と同じ。
-func test_本人と分身で同じ線になる() -> void:
+## どの姿勢でも、無敵でも、線の形・位置・描き方は本人と同じ。違うのは色だけ。
+func test_本人と分身の線は_色だけが違う() -> void:
 	for state: Array in [[0.0, false, 0.0], [1.0, false, 0.0], [1.0, true, 0.0], [0.0, false, 3.0]]:
 		var both: Array[Snapshot.PlayerView] = [_view(FOE), _view(4, FOE)]
 		for p: Snapshot.PlayerView in both:
@@ -59,7 +93,11 @@ func test_本人と分身で同じ線になる() -> void:
 			var b: MeshInstance3D = clone[i] as MeshInstance3D
 			assert_eq(b.global_transform, a.global_transform)
 			assert_eq(b.mesh.surface_get_arrays(0), a.mesh.surface_get_arrays(0))
-			assert_same(b.material_override, a.material_override)
+			var red: ShaderMaterial = a.material_override as ShaderMaterial
+			var orange: ShaderMaterial = b.material_override as ShaderMaterial
+			assert_same(orange.shader, red.shader, "描くためのプログラムは1つ")
+			assert_eq(orange.render_priority, red.render_priority)
+			assert_ne(orange.get_shader_parameter("color"), red.get_shader_parameter("color"))
 
 
 func test_倒れた敵には出ない() -> void:

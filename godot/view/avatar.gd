@@ -22,7 +22,7 @@ var _materials: Array[StandardMaterial3D] = []
 var _guarded: bool = false
 
 
-## enemy は、見ている人の敵か。敵なら赤い線で縁取る。本人か分身かは、見ている人の分身のほかは区別しない。
+## enemy は、見ている人の敵か。敵なら、本人は赤、分身はオレンジの線で縁取る。
 func _init(p: Snapshot.PlayerView, enemy: bool = false) -> void:
 	var legs: StandardMaterial3D = _paint(p, SkinArt.Part.LEGS, LEG_COLOR)
 	_torso.add_child(Shapes.box(TORSO, _paint(p, SkinArt.Part.TORSO, p.color), Vector3(0.0, 1.02, 0.0)))
@@ -40,9 +40,10 @@ func _init(p: Snapshot.PlayerView, enemy: bool = false) -> void:
 	for part: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		_materials.append(part.material_override as StandardMaterial3D)
 	if enemy:
-		_torso.add_child(_outline(_torso, 1))
-		_legs.add_child(_outline(_legs, 2))
-		_head.add_child(_outline(_head, 1)) # 目の線と銃は縁取らない。体の前に重なって、輪郭が読みにくくなる
+		var clone: bool = p.owner != 0
+		_torso.add_child(_outline(_torso, 1, clone))
+		_legs.add_child(_outline(_legs, 2, clone))
+		_head.add_child(_outline(_head, 1, clone)) # 目の線と銃は縁取らない。体の前に重なって、輪郭が読みにくくなる
 
 
 ## 体の部品の素材。いつもの姿は単色(rgb)で、ほかのスキンは絵を貼る。
@@ -51,12 +52,12 @@ static func _paint(p: Snapshot.PlayerView, part: SkinArt.Part, rgb: int) -> Stan
 
 
 ## 体の部品 part の、初めの count 個の箱を縁取る線。部品の動きに付いていく。
-static func _outline(part: Node3D, count: int) -> MeshInstance3D:
+static func _outline(part: Node3D, count: int, clone: bool) -> MeshInstance3D:
 	var boxes: Array[AABB] = []
 	for i: int in count:
 		var box: MeshInstance3D = part.get_child(i) as MeshInstance3D
 		boxes.append(box.transform * box.get_aabb())
-	return Outline.around(boxes)
+	return Outline.around(boxes, clone)
 
 
 func show_state(p: Snapshot.PlayerView) -> void:
@@ -85,7 +86,7 @@ func _show_guard(on: bool, now: float) -> void:
 ## 素材を、無敵の水色に光らせるか、元に戻す。wave は透け方と明るさの波で、0 から 1。
 static func glow(material: StandardMaterial3D, on: bool, wave: float) -> void:
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if on else BaseMaterial3D.TRANSPARENCY_DISABLED
-	# 透けていても奥行きを残し、赤い線より先に描いて、線が体の中に透けないようにする
+	# 透けていても奥行きを残し、輪郭の線より先に描いて、線が体の中に透けないようにする
 	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS if on else BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 	material.render_priority = -1 if on else 0
 	material.albedo_color.a = 0.35 + 0.3 * wave if on else 1.0

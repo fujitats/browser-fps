@@ -641,8 +641,8 @@ func test_分身の強さは中で_ふつうのボットの強さに左右され
 	assert_gt(used.size(), 0, "スキルを使っている")
 
 
-## ほかの人の画面で、本人か分身かを見分けられない。人の分身も、ボットの分身も。
-func test_分身の見た目は_持ち主と同じ() -> void:
+## ほかの人の画面で、分身の体は本人と同じ。違うのは輪郭の線の色だけ(test_outline.gd)。人の分身も、ボットの分身も。
+func test_分身の体の見た目は_持ち主と同じ() -> void:
 	for original: Fighter in [_me, _world.add("ボット1", true)]:
 		var id: int = _clone_of(original, _foe).id
 		var arena: ArenaView = ArenaView.new()
@@ -665,10 +665,10 @@ func _shape(part: Node) -> Array:
 	if not part is MeshInstance3D:
 		return [part.get_class()]
 	var drawn: MeshInstance3D = part as MeshInstance3D
-	return [part.get_class(), drawn.transform, drawn.get_aabb(), drawn.visible, drawn.material_override == Outline.material()]
+	return [part.get_class(), drawn.transform, drawn.get_aabb(), drawn.visible, drawn.material_override is ShaderMaterial]
 
 
-## 見た目では分からないので、倒したときと倒されたときの表示で分かるようにする。本人のときは「の分身」を付けない。
+## 戦っている間は輪郭の線の色でしか分からないので、倒したときと倒されたときの表示で分かるようにする。本人のときは「の分身」を付けない。
 func test_倒したときと倒されたときの表示で_分身だと分かる() -> void:
 	var main: Main = _open_main()
 	_foe.bot = false
