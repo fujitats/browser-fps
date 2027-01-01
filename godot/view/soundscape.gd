@@ -134,6 +134,14 @@ static func landing(fall: float, crouch: float) -> float:
 	return clampf((fall - 2.0) / 16.0, 0.0, 1.0) * (1.0 - 0.4 * crouch)
 
 
+## 届いた試合のようすから、全員のスキンを覚える。描くより先に射撃が届くこともあるので、受け取るたびに、一緒に届いた出来事より先に呼ぶ。
+func meet(players: Array[Snapshot.PlayerView], my_id: int) -> void:
+	for p: Snapshot.PlayerView in players:
+		_skins[p.id] = p.skin
+		if p.id == my_id:
+			_my_skin = p.skin
+
+
 ## stage は、自分が続けて倒した段階。
 func event(e: GameEvent, my_id: int, stage: int = 1) -> void:
 	var mine: bool = e.by == my_id
@@ -321,9 +329,6 @@ static func _feet(p: Snapshot.PlayerView) -> PackedFloat64Array:
 func others(players: Array[Snapshot.PlayerView], my_id: int, now: float) -> void:
 	var gone: Array[int] = _others.keys()
 	for p: Snapshot.PlayerView in players:
-		_skins[p.id] = p.skin
-		if p.id == my_id:
-			_my_skin = p.skin
 		if p.id == my_id or not p.alive:
 			continue
 		gone.erase(p.id)

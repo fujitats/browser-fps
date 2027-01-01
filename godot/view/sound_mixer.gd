@@ -150,14 +150,14 @@ class Voice extends RefCounted:
 	func _apply(level: float) -> void:
 		_dry.set(&"volume_db", linear_to_db(maxf(1e-5, level * take.dry_scale)))
 		if _accent != null:
-			_accent.set(&"volume_db", linear_to_db(maxf(1e-5, level * _accent_take.dry_scale)))
+			_accent.set(&"volume_db", linear_to_db(maxf(1e-5, level * spec.accent.volume * _accent_take.dry_scale)))
 		if _wet != null:
 			_wet.set(&"volume_db", linear_to_db(maxf(1e-5, level * echo.scale * spec.echo)))
 
 	func level() -> float:
 		if _wait > 0.0:
 			return 0.0
-		return (take.level(_age * _pitch) + (_accent_take.level(_age * _vary) if _accent != null else 0.0)) * gain
+		return (take.level(_age * _pitch) + (_accent_take.level(_age * _vary) * spec.accent.volume if _accent != null else 0.0)) * gain
 
 	## 途中で消す。ぶつっと切れないよう、短く絞ってから片付ける。
 	func stop(fade: float = 0.08) -> void:

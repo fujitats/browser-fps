@@ -28,8 +28,9 @@ func _initialize() -> void:
 		var key: String = Skins.KEYS[skin]
 		var ratios: Array[float] = SkinSoundMix.ratios(skin)
 		print("	\"%s\": [%s]," % [key, ", ".join(range(7).map(func(i: int) -> String: return "%.2f" % (SkinSounds.LEVELS[key][i] / ratios[i])))])
-		var behind: Array[float] = SkinSoundMix.ratios(skin, SkinSoundMix.BEHIND_WALL)
-		print("	# そろえた後の、壁の向こうでの大きさ: ", ", ".join(range(7).map(func(i: int) -> String: return "%.2f" % (behind[i] / ratios[i]))))
+		for cutoff: float in SoundMixer.CUTOFFS.slice(1):
+			var heard: Array[float] = SkinSoundMix.ratios(skin, cutoff)
+			print("	# そろえた後の、%d Hz の段での差(dB): " % cutoff, ", ".join(range(7).map(func(i: int) -> String: return "%+.1f" % linear_to_db(heard[i] / ratios[i]))))
 	quit()
 
 

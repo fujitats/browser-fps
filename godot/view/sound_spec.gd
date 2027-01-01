@@ -44,7 +44,7 @@ var variety: int = 6
 var bright: float = 1.0
 ## 鳴らす高さの倍率
 var pitch: float = 1.0
-## 同時に重ねる短い音。高さ(pitch)は変えず、大きさはこの音に従う。残響は付けない
+## 同時に重ねる短い音。高さ(pitch)は変えず、大きさはこの音に従う(volume はこの音に対する倍率)。残響は付けない
 var accent: SoundSpec = null
 
 

@@ -10,24 +10,25 @@ const PITCHES: Dictionary[String, Array] = {
 	"black_cat": [1.2, 1.14], "panda": [0.85, 0.88], "shark": [0.88, 0.9], "owl": [1.12, 1.04], "one_eye": [0.94, 1.08],
 	"skeleton": [1.15, 1.12], "mummy": [0.86, 0.84], "ninja": [1.06, 1.18], "astronaut": [0.84, 0.95], "explorer": [0.95, 0.92],
 }
+## 壁の向こうでは低い音だけが残るので、重ねる音の低い所を強くすると、そのスキンだけ遠くまで聞き取りやすくなる。500Hz より下は控えめにする。
 ## 重ねる音の強さの倍率。[足音, 銃声]。元の録音を隠さず、聞き分けられるくらいにする
 const ACCENTS: Dictionary[String, Array] = {
 	"black_cat": [2.6, 1.55], "panda": [1.5, 1.0], "shark": [1.4, 1.65], "owl": [1.5, 1.1], "one_eye": [2.0, 1.0],
-	"skeleton": [1.0, 1.5], "mummy": [1.1, 1.7], "ninja": [1.3, 1.85], "astronaut": [0.75, 1.15], "explorer": [2.2, 2.3],
+	"skeleton": [1.0, 1.25], "mummy": [1.1, 1.7], "ninja": [1.3, 1.85], "astronaut": [0.75, 1.15], "explorer": [2.2, 2.3],
 }
 ## 聞こえる大きさを、いつもの音にそろえる倍率。[地面, 木, 金属, 銃声, 遠くの銃声, まとめ撃ち, 遠くのまとめ撃ち]。
 ## 音を変えたら tests/export_skin_sounds.gd で測り直す
 const LEVELS: Dictionary[String, Array] = {
-	"black_cat": [1.04, 0.99, 1.02, 0.92, 0.84, 0.98, 0.94],
-	"panda": [0.89, 0.92, 0.90, 0.88, 0.74, 0.95, 0.86],
-	"shark": [0.85, 0.87, 0.87, 0.88, 0.78, 0.94, 0.87],
-	"owl": [0.98, 0.93, 0.97, 0.86, 0.79, 0.92, 0.87],
-	"one_eye": [0.86, 0.86, 0.88, 0.89, 0.78, 0.94, 0.89],
-	"skeleton": [0.98, 0.89, 0.97, 0.85, 0.78, 0.94, 0.88],
-	"mummy": [0.85, 0.87, 0.86, 0.89, 0.83, 0.94, 0.90],
-	"ninja": [0.97, 0.94, 0.96, 0.93, 0.84, 0.99, 0.94],
-	"astronaut": [0.78, 0.81, 0.80, 0.92, 0.80, 0.96, 0.88],
-	"explorer": [0.91, 0.92, 0.92, 0.87, 0.82, 0.93, 0.89],
+	"black_cat": [1.02, 1.01, 0.99, 0.92, 0.96, 0.98, 1.00],
+	"panda": [0.90, 0.94, 0.91, 0.87, 0.90, 0.95, 0.96],
+	"shark": [0.86, 0.88, 0.86, 0.88, 0.93, 0.94, 0.95],
+	"owl": [0.98, 0.93, 0.95, 0.86, 0.94, 0.92, 0.96],
+	"one_eye": [0.84, 0.84, 0.85, 0.90, 0.92, 0.94, 0.97],
+	"skeleton": [0.99, 0.90, 0.96, 0.88, 0.96, 0.96, 0.98],
+	"mummy": [0.86, 0.88, 0.86, 0.89, 0.96, 0.94, 0.96],
+	"ninja": [0.98, 0.94, 0.96, 0.93, 0.95, 0.99, 1.01],
+	"astronaut": [0.82, 0.85, 0.83, 0.92, 0.93, 0.96, 0.96],
+	"explorer": [0.92, 0.92, 0.92, 0.87, 0.95, 0.93, 0.96],
 }
 
 
@@ -44,6 +45,8 @@ static func dress(s: SoundSpec, cue: SoundCue) -> void:
 	s.accent.blocked = s.blocked
 	s.accent.bright = s.bright
 	s.accent.echo = 0.0
+	if cue.far: # 遠くの録音と同じだけ下げる
+		s.accent.volume = SoundRecipes.GUN_FAR
 	# 同じ音の繰り返しに聞こえないよう、2通りの高さを使い分ける
 	var vary: float = 1.07 if cue.take % 2 == 1 else 1.0
 	if step:
@@ -64,23 +67,23 @@ static func level_index(cue: SoundCue) -> int:
 static func _step(a: SoundSpec, key: String, v: float) -> void:
 	match key:
 		"black_cat": # 肉球の軽い当たりと、爪先の小さな「チッ」
-			a.tone(SoundSpec.Wave.SINE, 240 * v, 150, 0.05, 0.1)
+			a.tone(SoundSpec.Wave.SINE, 760 * v, 540, 0.04, 0.045)
 			a.noise(SoundSpec.Wave.BANDPASS, 5600 * v, 0, 0.012, 0.3, 0.028, 0.001, 4.0)
 			a.noise(SoundSpec.Wave.BANDPASS, 6400 * v, 0, 0.01, 0.22, 0.045, 0.001, 4.0)
 		"panda": # 重い体が沈む「ドスッ」
-			a.clip(SoundClips.Kind.THUD, 0, 0.1, 0.0, 0.0, 1.25 * v)
-			a.tone(SoundSpec.Wave.SINE, 115 * v, 62, 0.13, 0.05, 0.0, 0.006)
-			a.noise(SoundSpec.Wave.BANDPASS, 640 * v, 420, 0.12, 0.3, 0.0, 0.01)
+			a.clip(SoundClips.Kind.THUD, 0, 0.03, 0.0, 0.0, 1.25 * v)
+			a.tone(SoundSpec.Wave.SINE, 115 * v, 62, 0.13, 0.02, 0.0, 0.006)
+			a.noise(SoundSpec.Wave.BANDPASS, 1000 * v, 640, 0.1, 0.3, 0.0, 0.01)
 		"shark": # ぬれた足の「ペチャッ」と、はねる水
 			a.noise(SoundSpec.Wave.BANDPASS, 1900 * v, 650, 0.1, 0.4, 0.004, 0.006, 1.6)
-			a.tone(SoundSpec.Wave.SINE, 420 * v, 880, 0.035, 0.1, 0.05, 0.006)
-			a.tone(SoundSpec.Wave.SINE, 620 * v, 1250, 0.028, 0.08, 0.085, 0.005)
+			a.tone(SoundSpec.Wave.SINE, 700 * v, 1180, 0.035, 0.1, 0.05, 0.006)
+			a.tone(SoundSpec.Wave.SINE, 900 * v, 1500, 0.028, 0.08, 0.085, 0.005)
 		"owl": # かぎ爪の当たりと、羽がふわりと擦れる音
 			a.noise(SoundSpec.Wave.BANDPASS, 3300 * v, 0, 0.014, 0.3, 0.0, 0.001, 3.0)
 			a.noise(SoundSpec.Wave.BANDPASS, 1100 * v, 2400, 0.16, 0.16, 0.03, 0.07)
 		"one_eye": # ゼリーのような体の「ぷにゅ」
-			a.tone(SoundSpec.Wave.SINE, 330 * v, 720, 0.09, 0.09, 0.0, 0.015)
-			a.noise(SoundSpec.Wave.BANDPASS, 800 * v, 1900, 0.09, 0.3, 0.01, 0.03, 2.5)
+			a.tone(SoundSpec.Wave.SINE, 620 * v, 1150, 0.09, 0.06, 0.0, 0.015)
+			a.noise(SoundSpec.Wave.BANDPASS, 1200 * v, 2200, 0.09, 0.3, 0.01, 0.03, 2.5)
 		"skeleton": # 骨どうしが当たる「カタッ」
 			for hit: Array in [[0.0, 1.0, 0.3], [0.038, 1.24, 0.22], [0.07, 0.9, 0.14]]:
 				a.tone(SoundSpec.Wave.SINE, 1250 * v * hit[1], 0, 0.035, hit[2] * 0.5, hit[0], 0.001)
@@ -93,7 +96,7 @@ static func _step(a: SoundSpec, key: String, v: float) -> void:
 			a.noise(SoundSpec.Wave.BANDPASS, 2600 * v, 4200, 0.07, 0.2, 0.0, 0.02, 1.0)
 			a.clip(SoundClips.Kind.CLOTH, 0, 0.14, 0.02, 0.0, 1.35 * v)
 		"astronaut": # 金属の靴底の「ガチャン」と、空気の抜ける音
-			a.clip(SoundClips.Kind.STEP_METAL, 1, 0.2, 0.0, 0.0, 0.72 * v)
+			a.clip(SoundClips.Kind.STEP_METAL, 1, 0.17, 0.0, 0.0, 0.8 * v)
 			a.tone(SoundSpec.Wave.TRIANGLE, 330 * v, 0, 0.09, 0.07, 0.0, 0.001)
 			a.noise(SoundSpec.Wave.HIGHPASS, 4200 * v, 6000, 0.11, 0.07, 0.07, 0.02)
 		"explorer": # 革の長靴の音と、腰の金具の「チャリ」
