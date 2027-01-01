@@ -117,7 +117,7 @@ static func boxes() -> Array[MapBox]:
 static func waypoints() -> PackedFloat64Array:
 	return points_with_turned(PackedFloat64Array([
 		-29, 0, -29, -29, 0, -10, -29, 0, 10, -29, 0, 29, -10, 0, -29, 10, 0, -29, -14, 0, -14, 14, 0, -14, -14, 0, 14,
-		0, 0, -22, 0, 0, -10, 10, 0, -10, 24, 0, -5, -17, 0, -4,
+		0, 0, -22, 1.5, 0, -9.5, 10, 0, -10, 24, 0, -5, -17, 0, -4,
 		# 渡り廊下と、真ん中の台
 		-21, WALK, -12, -21, WALK, 5, -12, WALK, 0, -5, STAGE, -5, -2.5, STAGE * 2.0, 2.5,
 	]))

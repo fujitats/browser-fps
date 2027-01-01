@@ -46,6 +46,8 @@ func test_ボットが巡回する地点は_すべてたどり着けて_戻れ�
 		Arena.use(number)
 		for i: int in range(0, Arena.waypoints.size(), 3):
 			_reaches(Vector3(Arena.spawns[0].x, 0.0, Arena.spawns[0].y), Vector3(Arena.waypoints[i], Arena.waypoints[i + 1], Arena.waypoints[i + 2]), "マップ%d" % number)
+			if number >= 4: # 塩の段丘には、坂道の段に少しかかる地点がある
+				assert_true(BodyPhysics.fits(Arena.waypoints[i], Arena.waypoints[i + 1], Arena.waypoints[i + 2], 0.0), "マップ%d の巡回地点 %s は、壁や柱の中ではない" % [number, Arena.waypoints.slice(i, i + 3)])
 		Nav.prepare()
 		for spot: Nav.Spot in Nav._roads.spots:
 			if Nav._roads.within_reach[spot.index] and not Nav._roads.mutual[spot.index]:
