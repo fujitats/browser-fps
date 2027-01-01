@@ -169,6 +169,7 @@ static func make(cue: SoundCue) -> SoundSpec:
 			_place(s, WORLD, 0.28, 0.35)
 			s.tone(SINE, 1050, 0, 0.14, 0.3, 0.0, 0.005)
 			s.tone(SINE, 1570, 0, 0.24, 0.3, 0.09, 0.005)
+	SkinSounds.dress(s, cue)
 	return s
 
 

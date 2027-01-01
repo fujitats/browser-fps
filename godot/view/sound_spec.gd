@@ -6,7 +6,7 @@ enum Wave { SINE, SQUARE, SAWTOOTH, TRIANGLE, LOWPASS, HIGHPASS, BANDPASS, CLIP 
 
 
 ## 1つの層。高さは from から to へ、音の大きさは gain から無音へ変わる。LOWPASS から BANDPASS はノイズで、高さはフィルターのもの。
-## CLIP は録音で、from が種類(SoundClips.Kind)、to が何番目か、time が録音の何秒目から鳴らすか。
+## CLIP は録音で、from が種類(SoundClips.Kind)、to が何番目か、time が録音の何秒目から鳴らすか、speed が回す速さ(高さの倍率)。
 class Layer extends RefCounted:
 	var wave: Wave
 	var from: float
@@ -16,9 +16,13 @@ class Layer extends RefCounted:
 	var delay: float
 	var attack: float
 	var q: float
+	var speed: float = 1.0
 
 	func numbers() -> Array:
-		return [wave, from, to, time, gain, delay, attack, q]
+		var made: Array = [wave, from, to, time, gain, delay, attack, q]
+		if speed != 1.0:
+			made.append(speed)
+		return made
 
 
 var layers: Array[Layer] = []
@@ -40,6 +44,8 @@ var variety: int = 6
 var bright: float = 1.0
 ## 鳴らす高さの倍率
 var pitch: float = 1.0
+## 同時に重ねる短い音。高さ(pitch)は変えず、大きさはこの音に従う。残響は付けない
+var accent: SoundSpec = null
 
 
 ## 層の中身を1行の文字にしたもの。同じ文字なら同じ音。
@@ -71,9 +77,10 @@ func takes() -> int:
 
 
 ## 録音の層。index は何番目の録音か。数を超えたら初めに戻る。skip 秒だけ飛ばして鳴らす。
-func clip(kind: SoundClips.Kind, index: int, gain: float, delay: float = 0.0, skip: float = 0.0) -> void:
+func clip(kind: SoundClips.Kind, index: int, gain: float, delay: float = 0.0, skip: float = 0.0, speed: float = 1.0) -> void:
 	_add(Wave.CLIP, kind, 0.0, skip, gain, delay, 0.0, 0.0)
 	layers[-1].to = index % SoundClips.count(kind)
+	layers[-1].speed = speed
 
 
 ## 波の層。to が 0 なら高さは変わらない。

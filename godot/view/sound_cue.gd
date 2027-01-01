@@ -38,6 +38,8 @@ var stage: int = 1
 var up: bool = false
 ## スコープから目を離す音か
 var out: bool = false
+## 鳴らす人のスキン。足音と銃声だけが変わる(SkinSounds)
+var skin: int = Skins.PLAIN
 
 
 func _init(p_name: Name, p_at: PackedFloat64Array = PackedFloat64Array()) -> void:
@@ -52,4 +54,5 @@ func on(where: SoundCue) -> SoundCue:
 	indoor = where.indoor
 	blocked = where.blocked
 	level = where.level
+	skin = where.skin
 	return self

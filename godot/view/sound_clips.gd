@@ -26,8 +26,8 @@ static func path(kind: Kind, index: int) -> String:
 	return FOLDER + str(FILES[kind][0]) + ("_%d" % (index + 1) if count(kind) > 1 else "") + ".ogg"
 
 
-## SoundSynth.RATE のモノラルの波形。読めなければ空で、その音が鳴らないだけで遊べる。
-static func samples(kind: Kind, index: int) -> PackedFloat32Array:
+## SoundSynth.RATE のモノラルの波形。speed は回す速さで、2 なら1オクターブ高く、半分の長さになる。読めなければ空で、その音が鳴らないだけで遊べる。
+static func samples(kind: Kind, index: int, speed: float = 1.0) -> PackedFloat32Array:
 	var made: PackedFloat32Array = PackedFloat32Array()
 	var stream: AudioStreamOggVorbis = load(path(kind, index)) as AudioStreamOggVorbis
 	if stream == null:
@@ -36,7 +36,7 @@ static func samples(kind: Kind, index: int) -> PackedFloat32Array:
 	var playback: AudioStreamPlayback = stream.instantiate_playback()
 	playback.start()
 	# 再生する機械の周波数に合わせて伸び縮みするので、その分を打ち消す
-	var frames: PackedVector2Array = playback.mix_audio(AudioServer.get_mix_rate() / SoundSynth.RATE, int(stream.get_length() * SoundSynth.RATE))
+	var frames: PackedVector2Array = playback.mix_audio(AudioServer.get_mix_rate() / SoundSynth.RATE * speed, int(stream.get_length() * SoundSynth.RATE / speed))
 	made.resize(frames.size())
 	for i: int in frames.size():
 		made[i] = frames[i].x

@@ -66,9 +66,12 @@ class Voice extends RefCounted:
 	var gain: float = 1.0
 	var _mixer: SoundMixer
 	var _dry: Node = null
+	var _accent: Node = null
+	var _accent_take: SoundSynth.Take = null
 	var _wet: Node = null
 	var _volume: float
 	var _pitch: float
+	var _vary: float
 	var _age: float = 0.0
 	## 音が届くまでの残りの秒
 	var _wait: float = 0.0
@@ -78,27 +81,31 @@ class Voice extends RefCounted:
 	func _init(mixer: SoundMixer, p_spec: SoundSpec) -> void:
 		_mixer = mixer
 		spec = p_spec
-		_pitch = spec.pitch * randf_range(0.95, 1.05) # 同じ音が続いても単調にならないよう、毎回少し変える
+		_vary = randf_range(0.95, 1.05) # 同じ音が続いても単調にならないよう、毎回少し変える
+		_pitch = spec.pitch * _vary
 		_volume = spec.volume * randf_range(0.88, 1.12)
 		take = mixer.take(spec)
-		_dry = _player(take.dry)
+		_dry = _player(take.dry, _pitch)
+		if spec.accent != null:
+			_accent_take = mixer.take(spec.accent)
+			_accent = _player(_accent_take.dry, _vary)
 		echo = mixer.echo(spec)
 		if echo != null and echo.stream != null: # 残響がまだできていなければ、なしで鳴らす
-			_wet = _player(echo.stream)
+			_wet = _player(echo.stream, _pitch)
 		_update_gain()
 
-	func _player(stream: AudioStreamWAV) -> Node:
+	func _player(stream: AudioStreamWAV, pitch: float) -> Node:
 		if spec.at.is_empty():
 			var flat: AudioStreamPlayer = AudioStreamPlayer.new()
 			flat.stream = stream
 			flat.bus = BUS
-			flat.pitch_scale = _pitch
+			flat.pitch_scale = pitch
 			_mixer.add_child(flat)
 			return flat
 		var placed: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
 		placed.stream = stream
 		placed.bus = BUS
-		placed.pitch_scale = _pitch
+		placed.pitch_scale = pitch
 		placed.position = Vector3(spec.at[0], spec.at[1], spec.at[2])
 		# 左右の振り分けだけを任せ、距離による変化は自分で決める
 		placed.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
@@ -119,6 +126,8 @@ class Voice extends RefCounted:
 
 	func _sound() -> void:
 		_dry.call(&"play")
+		if _accent != null:
+			_accent.call(&"play")
 		if _wet != null:
 			_wet.call(&"play")
 
@@ -126,7 +135,7 @@ class Voice extends RefCounted:
 		if spec.at.is_empty() or done:
 			return
 		spec.at = at
-		for player: Node in [_dry, _wet]:
+		for player: Node in [_dry, _wet, _accent]:
 			if player != null:
 				(player as Node3D).position = Vector3(at[0], at[1], at[2])
 		_update_gain()
@@ -140,11 +149,15 @@ class Voice extends RefCounted:
 
 	func _apply(level: float) -> void:
 		_dry.set(&"volume_db", linear_to_db(maxf(1e-5, level * take.dry_scale)))
+		if _accent != null:
+			_accent.set(&"volume_db", linear_to_db(maxf(1e-5, level * _accent_take.dry_scale)))
 		if _wet != null:
 			_wet.set(&"volume_db", linear_to_db(maxf(1e-5, level * echo.scale * spec.echo)))
 
 	func level() -> float:
-		return take.level(_age * _pitch) * gain if _wait <= 0.0 else 0.0
+		if _wait > 0.0:
+			return 0.0
+		return (take.level(_age * _pitch) + (_accent_take.level(_age * _vary) if _accent != null else 0.0)) * gain
 
 	## 途中で消す。ぶつっと切れないよう、短く絞ってから片付ける。
 	func stop(fade: float = 0.08) -> void:
@@ -167,7 +180,7 @@ class Voice extends RefCounted:
 			_fade_left -= dt
 			if _fade_left <= 0.0:
 				release()
-		elif _age * _pitch > take.seconds + 0.05: # 鳴り始めは1更新ほど遅れる
+		elif _age * _pitch > take.seconds + 0.05 and (_accent == null or _age * _vary > _accent_take.seconds + 0.05): # 鳴り始めは1更新ほど遅れる
 			release()
 
 	func release() -> void:
@@ -176,6 +189,8 @@ class Voice extends RefCounted:
 		done = true
 		_mixer.voices.erase(self)
 		_dry.queue_free()
+		if _accent != null:
+			_accent.queue_free()
 		if _wet != null:
 			_mixer._keep_tail(_wet, 0.0 if stopping else (echo.seconds - take.seconds) / _pitch + 0.05)
 
@@ -311,6 +326,8 @@ func prepare(spec: SoundSpec) -> void:
 	if not spec.at.is_empty():
 		spec.blocked = true
 		echo(spec)
+	if spec.accent != null:
+		prepare(spec.accent)
 
 
 ## 残響。初めての音なら作り始める。残響のない音なら null。

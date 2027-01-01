@@ -119,7 +119,7 @@ static func render(layers: Array[SoundSpec.Layer]) -> PackedFloat32Array:
 	var clips: Dictionary[SoundSpec.Layer, PackedFloat32Array] = {}
 	for layer: SoundSpec.Layer in layers:
 		if layer.wave == SoundSpec.Wave.CLIP:
-			clips[layer] = SoundClips.samples(int(layer.from) as SoundClips.Kind, int(layer.to)).slice(int(layer.time * RATE))
+			clips[layer] = SoundClips.samples(int(layer.from) as SoundClips.Kind, int(layer.to), layer.speed).slice(int(layer.time * RATE))
 			seconds = maxf(seconds, layer.delay + float(clips[layer].size()) / RATE)
 		else:
 			seconds = maxf(seconds, layer.delay + maxf(layer.time, layer.attack + 0.005))

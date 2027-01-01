@@ -34,3 +34,13 @@ godot --headless --path godot --import
 python tools/sounds/make_kill_sounds.py godot/assets/sounds
 godot --headless --path godot --import
 ```
+
+## スキンごとの足音と銃声
+
+新しい素材のファイルはありません。上の録音の高さを変えたものと、ゲームの中で波とノイズから作る短い音を重ねています（`godot/view/skin_sounds.gd`）。波とノイズの分は、このリポジトリの自作です。
+
+音を変えたら、次の行で聞き比べる wav を書き出し、最後に出る大きさの値を `LEVELS` に書き写します。
+
+```bash
+godot --headless --path godot -s tests/export_skin_sounds.gd -- <書き出すフォルダー>
+```
