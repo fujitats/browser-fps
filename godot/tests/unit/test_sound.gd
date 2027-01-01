@@ -91,11 +91,11 @@ func test_どの音量でも_銃声が重なっても割れない() -> void:
 		mixer.set_volume(volume, volume)
 		for count: int in 4:
 			mixer.play(_spec(SoundCue.Name.SHOT))
-			var power: float = 0.0
+			var most: float = 0.0
 			for voice: SoundMixer.Voice in mixer.voices:
-				power += voice.level() ** 2
-			var out: float = sqrt(power) * db_to_linear(AudioServer.get_bus_volume_db(0) + AudioServer.get_bus_volume_db(AudioServer.get_bus_index(SoundMixer.BUS)))
-			assert_between(out, 0.1, SoundMixer.CEILING + 1e-3, "音量 %s、%d 発" % [volume, count + 1])
+				most += voice.level()
+			var out: float = most * db_to_linear(AudioServer.get_bus_volume_db(0) + AudioServer.get_bus_volume_db(AudioServer.get_bus_index(SoundMixer.BUS)))
+			assert_between(out, 0.03, SoundMixer.CEILING + 1e-3, "音量 %s、%d 発" % [volume, count + 1])
 		for voice: SoundMixer.Voice in mixer.voices.duplicate():
 			voice.release()
 

@@ -452,6 +452,20 @@ try {
 
   if ($Part -eq 'solo') {
   Write-Host '--- 1人で遊ぶ ---'
+  # 音のつなぎ方を横から読む。exit: 出口のすぐ手前の、全体の音量をかける所、played: 鳴らした音の数
+  Add-Script $a @'
+(() => {
+  const sound = window.__sound = { exit: null, played: 0 };
+  const { connect } = AudioNode.prototype;
+  const { start } = AudioBufferSourceNode.prototype;
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (this instanceof GainNode && to instanceof GainNode) to.__from = this;
+    if (this instanceof GainNode && to instanceof AudioDestinationNode) { sound.exit = this; while (sound.exit.__from) sound.exit = sound.exit.__from; }
+    return connect.call(this, to, ...rest);
+  };
+  AudioBufferSourceNode.prototype.start = function (...when) { sound.played++; return start.apply(this, when); };
+})();
+'@ | Out-Null
   Open-Game $a
   Invoke-Click $a 'solo'
   Assert-That '試合が始まる' (Test-Playing $a)
@@ -462,6 +476,8 @@ try {
   Test-Playing $a | Out-Null
   Send-Key $a 'KeyW' 'keyDown'; Invoke-Fire $a 1500; Send-Key $a 'KeyW' 'keyUp'
   Save-Shot $a '3-solo'
+  Assert-That '撃つと音が鳴る' ((Invoke-Js $a 'window.__sound.played') -gt 5)
+  Assert-That '全体の音量(初めは80)が、すべての音の出口に効く' (Wait-Js $a 'Math.abs(window.__sound.exit.gain.value - 0.64) < 0.01' 5) (Invoke-Js $a 'window.__sound.exit.gain.value')
 
   Write-Host '--- Ctrl+W ---'
   Send-Key $a 'ControlLeft' 'keyDown' 2

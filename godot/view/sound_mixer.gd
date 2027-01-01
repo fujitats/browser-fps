@@ -13,7 +13,7 @@ const LIMIT_KNEE: float = 30.0
 const LIMIT_RATIO: float = 8.0
 const LIMIT_RELEASE: float = 0.12
 ## 音量の設定まで掛けた後の、いちばん大きい所。1 を超えると、機械が波の頭を切り落として音が割れる
-const CEILING: float = 0.85
+const CEILING: float = 0.9
 
 ## 1コマに進める残響作りの量(サンプル数)と、波形作りの量(SoundSynth.HOP の何回分か)
 const ECHO_WORK: int = 3000
@@ -186,7 +186,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	if AudioServer.get_bus_index(BUS) < 0:
-		AudioServer.add_bus()
+		AudioServer.bus_count += 1 # add_bus() は使わない。Web では通り道の番号が入れ替わり、全体の音量が効かなくなる(Godot 4.7.2)
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, BUS)
 	_listener.make_current()
 
@@ -365,11 +365,14 @@ func _process(delta: float) -> void:
 ## いま鳴っている音の合計から、全体をどれだけ抑えるかを決める。大きくなったらすぐ抑え、静かになったらゆっくり戻す。
 func _limit(dt: float) -> void:
 	var power: float = 0.0
+	var most: float = 0.0 # 波の頭がすべて重なったときの大きさ
 	for v: Voice in voices:
-		power += v.level() ** 2
+		var level: float = v.level()
+		power += level ** 2
+		most += level
 	var loud: float = sqrt(power) * BUS_GAIN
 	var target: float = _curve(loud) / loud if loud > 1e-4 else 1.0
-	var out: float = loud * _makeup * effects_gain * _master_gain
+	var out: float = most * BUS_GAIN * _makeup * effects_gain * _master_gain
 	if out * target > CEILING:
 		target = CEILING / out
 	_squeeze = target if target < _squeeze else target + (_squeeze - target) * exp(-dt / LIMIT_RELEASE)
