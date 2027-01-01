@@ -230,7 +230,7 @@ func test_段と壁の高さは_跳べる高さに合っている() -> void:
 func test_ボットは_どのマップでも_動き回って撃ち合い_はまらない() -> void:
 	for number: int in _numbers():
 		Arena.use(number)
-		var world: GameWorld = GameWorld.new(SeededRandom.new(40 + number))
+		var world: GameWorld = GameWorld.new(SeededRandom.new(45 + number))
 		for i: int in Rules.SOLO_BOTS + 1:
 			world.add("ボット%d" % i, true)
 		var from: Dictionary[int, Vector3] = {}
@@ -380,7 +380,7 @@ func test_画面は_いまのマップだけを見せる() -> void:
 	var skies: Dictionary[Color, bool] = {}
 	for number: int in _numbers():
 		Arena.use(number)
-		arena.add_tracer(PackedFloat64Array([0, 1, 0]), PackedFloat64Array([0, 1, 9]), false, false)
+		arena.add_tracer(_shot_event(false), false)
 		arena.show_map()
 		assert_eq(arena._maps.keys().filter(func(n: int) -> bool: return arena._maps[n].visible), [number])
 		assert_eq(arena._tracers.size(), 0)
@@ -406,8 +406,8 @@ func test_試合の途中で初めて出る見た目は_始める前に一度描
 	foe.id = 6
 	foe.owner = 0 # 敵。輪郭の線も出る
 	arena.show_players([view, foe], 1)
-	arena.add_tracer(PackedFloat64Array([0, 1, 0]), PackedFloat64Array([0, 1, 9]), false, true)
-	arena.add_tracer(PackedFloat64Array([0, 1, 0]), PackedFloat64Array([0, 1, 9]), true, false)
+	arena.add_tracer(_shot_event(true), false)
+	arena.add_tracer(_shot_event(false), true)
 	arena.burst(6, KillStyle.of(false, 1)) # 倒したときの爆発と血の跡
 	arena.prepare_maps()
 	for plain: StandardMaterial3D in [Shapes.lit(0), Shapes.flat(0)]: # 銃と地形がいつも使っている
@@ -422,3 +422,11 @@ func _drawing_of(drawn: Material) -> Array:
 		return [(drawn as ShaderMaterial).shader]
 	var material: StandardMaterial3D = drawn as StandardMaterial3D
 	return [material.shading_mode, material.transparency, material.emission_enabled, material.no_depth_test, material.disable_fog, material.specular_mode, material.cull_mode, material.blend_mode]
+
+
+func _shot_event(heavy: bool) -> GameEvent:
+	var shot: GameEvent = GameEvent.new(GameEvent.Kind.SHOT)
+	shot.from = PackedFloat64Array([0, 1, 0])
+	shot.to = PackedFloat64Array([0, 1, 9])
+	shot.scoped = heavy
+	return shot

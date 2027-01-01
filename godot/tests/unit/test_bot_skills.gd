@@ -99,7 +99,7 @@ func _check(tally: Tally, last: Before, bot: Fighter, time: float) -> void:
 		var limit: float = Rules.SPRINT_SPEED
 		if blinking or last.blinking:
 			limit = Rules.BLINK_SPEED
-		elif bot.sliding or last.sliding:
+		elif bot.sliding or last.sliding or moves._body.slide_wait == Rules.SLIDE_INTERVAL: # 壁の前では、滑り出した更新のうちに終わることもある
 			limit = Rules.SLIDE_SPEED
 		if moved > limit * DT + 1e-6:
 			tally.broken.append("速すぎる: %.2f m/秒" % (moved / DT))

@@ -25,10 +25,16 @@ var target: int = 0
 ## 撃った時点の、撃った人の目の位置(SHOT と HIT)
 var from: PackedFloat64Array = PackedFloat64Array()
 var to: PackedFloat64Array = PackedFloat64Array()
+## 連射で同時に出た弾の、to のほかの着弾点(SHOT)。to には、人に当たった弾か、いちばん近くに届いた弾が入る
+var more: Array[PackedFloat64Array] = []
 var scoped: bool = false
+## 使った弾の数。連射で同時に出る弾が増えても、減るのは1発
 var bullets: int = 0
+## 頭に当てたことにするか(HIT)。1回の射撃で何人に当たっても、射撃全体で1つに決まる
 var head: bool = false
 var amount: int = 0
+## 同時に出た弾のうち、当たった数(HIT)
+var hits: int = 1
 var by_name: String = ""
 var target_name: String = ""
 ## 倒されたのが分身か

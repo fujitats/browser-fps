@@ -276,13 +276,16 @@ func kick(heavy: bool) -> void:
 	_kick = 2.5 if heavy else 1.0
 
 
-## 弾道の線。着弾点は判定したまま。自分の弾は、目の位置から描くと照準に重なって見えないので、銃口から描く。
-func add_tracer(from: PackedFloat64Array, to: PackedFloat64Array, own: bool, heavy: bool) -> void:
+## 1回の射撃の弾道の線。弾の数だけ引き、着弾点は判定したまま。自分の弾は、目の位置から描くと照準に重なって見えないので、銃口から描く。
+func add_tracer(shot: GameEvent, own: bool) -> void:
 	var tracer: Tracer = Tracer.new()
-	tracer.material = _tracer_material(heavy)
-	var start: Vector3 = _flash.global_position if own else Vector3(from[0], from[1], from[2])
-	tracer.node = Shapes.lines(PackedVector3Array([start, Vector3(to[0], to[1], to[2])]), tracer.material)
-	tracer.total = 0.4 if heavy else 0.1
+	tracer.material = _tracer_material(shot.scoped)
+	var start: Vector3 = _flash.global_position if own else Vector3(shot.from[0], shot.from[1], shot.from[2])
+	var points: PackedVector3Array = PackedVector3Array([start, Vector3(shot.to[0], shot.to[1], shot.to[2])])
+	for at: PackedFloat64Array in shot.more:
+		points.append_array(PackedVector3Array([start, Vector3(at[0], at[1], at[2])]))
+	tracer.node = Shapes.lines(points, tracer.material)
+	tracer.total = 0.4 if shot.scoped else 0.1
 	tracer.left = tracer.total
 	add_child(tracer.node)
 	_tracers.append(tracer)
