@@ -33,9 +33,7 @@ func _is_waiting(p: Fighter) -> bool:
 
 func _clone_of(owner: Fighter) -> Fighter:
 	_world._add_clone(owner, owner)
-	var clone: Fighter = _world.clones_of(owner.id)[-1]
-	clone.guard_until = 0.0
-	return clone
+	return _world.clones_of(owner.id)[-1]
 
 
 ## by が target に amount のダメージを与え、待ち時間の知らせを受けた人の番号を返す。

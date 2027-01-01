@@ -268,7 +268,7 @@ function Save-Shot($page, [string]$name) {
 
 # ---- ゲームの操作 ----
 # 画面はすべて1枚の絵(canvas)なので、ボタンは場所で押す。1280×720 のときの、ボタンの真ん中。menu.gd の並びを変えたら、-Shots の写しを見て直す
-$buttons = @{ skin = @(877, 109); shark = @(656, 283); skinDone = @(640, 628); solo = @(640, 149); create = @(544, 217); join = @(796, 253); resume = @(640, 253); leave = @(640, 547); roomResume = @(640, 187); roomLeave = @(640, 613) }
+$buttons = @{ skin = @(266, 162); shark = @(656, 283); skinDone = @(640, 628); solo = @(210, 217); create = @(117, 361); join = @(117, 410); resume = @(210, 119); leave = @(210, 675) }
 
 # ページに先に入れておく見張り。ゲームは変えずに、通信の口(godot/web/net.js)を通るものを横から読む。画面の中身は直接読めないため
 $watch = @'
@@ -631,7 +631,7 @@ try {
   $code = New-Room $a
   Assert-That '部屋を作れる' ($code -match '^[A-Z0-9]{6}$') $code
   Save-Shot $a '6-invite'
-  Invoke-Click $a 'roomResume'
+  Invoke-Click $a 'resume'
   # 参加者だけスキンを選び、開き直してから入る。覚えていれば、部屋の親にもサメ(3番)で見える
   Open-Game $b
   foreach ($step in 'skin', 'shark') { Invoke-Click $b $step; Start-Sleep -Milliseconds 500 }
@@ -729,14 +729,14 @@ try {
   Send-Key $b 'Escape' 'keyDown'; Send-Key $b 'Escape' 'keyUp'
   Start-Sleep -Milliseconds 300
   Save-Shot $b '9-room-pause'
-  Invoke-Click $b 'roomLeave'
+  Invoke-Click $b 'leave'
   Assert-That '参加者が退出するとタイトルに戻り、部屋の親にも分かる' ((Wait-Js $b 'window.__playing === false' 3) -and (Wait-Js $a 'window.__seen.closed === 1' 12))
   Open-Game $b "?debug=1&room=$code"
   Invoke-Click $b 'join'
   Assert-That '同じ部屋に入り直せる' (Test-Playing $b 45)
   Send-Key $a 'Escape' 'keyDown'; Send-Key $a 'Escape' 'keyUp'
   Start-Sleep -Milliseconds 300
-  Invoke-Click $a 'roomLeave'
+  Invoke-Click $a 'leave'
   Assert-That '部屋の親が退出すると、参加者もタイトルに戻る' ((Wait-Js $b 'window.__playing === false' 12) -and (Invoke-Js $b "window.__seen.answers.includes('bye')"))
   }
 
@@ -744,7 +744,7 @@ try {
   Write-Host '--- 部屋の出入り ---'
   Open-Game $a
   $code = New-Room $a
-  Invoke-Click $a 'roomResume'
+  Invoke-Click $a 'resume'
   Open-Game $b "?debug=1&room=$code"
   Invoke-Click $b 'join'
   if (-not (Test-Playing $b 45)) { throw "参加できないので中断します: $(Invoke-Js $b 'window.__seen.failed')" }

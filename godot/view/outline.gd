@@ -14,6 +14,7 @@ render_mode unshaded, fog_disabled, shadows_disabled, cull_back, depth_draw_neve
 const float PIXELS = 1.5;
 const float METERS = 0.025;
 uniform vec3 color : source_color;
+uniform float opacity = 1.0;
 // 箱の中心を原点、箱の辺を軸にして測った、塗る点・目の位置・箱の大きさの半分(m)
 varying vec3 point;
 varying flat vec3 eye;
@@ -56,13 +57,14 @@ void fragment() {
 	}
 	ALBEDO = color;
 	// 半透明の順番で描く。無敵で透けた体の後になる。線の内側の縁は、1画素でなめらかに消す
-	ALPHA = clamp((max(METERS, PIXELS * pixel) - near) / pixel + 0.5, 0.0, 1.0);
+	ALPHA = clamp((max(METERS, PIXELS * pixel) - near) / pixel + 0.5, 0.0, 1.0) * opacity;
 }
 "
 
-## 本人用と分身用の素材。違うのは色だけで、描くためのプログラム(Shader)は1つを使い回す
+## 本人用と分身用の素材。本人が無敵の間は _guarded を使う(分身は無敵にならない)。違うのは色と濃さだけで、描くためのプログラム(Shader)は1つを使い回す
 static var _original: ShaderMaterial = null
 static var _clone: ShaderMaterial = null
+static var _guarded: ShaderMaterial = null
 
 
 static func material(clone: bool = false) -> ShaderMaterial:
@@ -71,7 +73,15 @@ static func material(clone: bool = false) -> ShaderMaterial:
 		shader.code = CODE
 		_original = _colored(shader, COLOR)
 		_clone = _colored(shader, CLONE_COLOR)
+		_guarded = _colored(shader, COLOR)
 	return _clone if clone else _original
+
+
+## 無敵の本人の薄い線。光り方は全員が同じ波なので、素材も全員で使い回す。
+static func guarded_material(opacity: float) -> ShaderMaterial:
+	material() # まだなら作る
+	_guarded.set_shader_parameter("opacity", opacity)
+	return _guarded
 
 
 static func _colored(shader: Shader, rgb: int) -> ShaderMaterial:
