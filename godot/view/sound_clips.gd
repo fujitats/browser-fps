@@ -4,7 +4,7 @@ extends RefCounted
 ## 出どころとライセンスは tools/sounds/README.md にある。
 
 enum Kind {
-	SHOT, SHOT_FAR, HEAVY, HEAVY_FAR, RELOAD, BOLT, CLICK, CLOTH, STEP_STONE, STEP_WOOD, STEP_METAL, THUD, SLIDE, WALL, FLESH, HEAD, GONG,
+	SHOT, SHOT_FAR, HEAVY, HEAVY_FAR, RELOAD, BOLT, CLICK, CLOTH, STEP_STONE, STEP_WOOD, STEP_METAL, THUD, SLIDE, WALL, FLESH, HEAD, GONG, BAT, SPLAT,
 }
 
 const FOLDER: String = "res://assets/sounds/"
@@ -14,6 +14,7 @@ const FILES: Dictionary[Kind, Array] = {
 	Kind.RELOAD: ["reload", 1], Kind.BOLT: ["bolt", 1], Kind.CLICK: ["click", 1], Kind.CLOTH: ["cloth", 3],
 	Kind.STEP_STONE: ["step_stone", 6], Kind.STEP_WOOD: ["step_wood", 5], Kind.STEP_METAL: ["step_metal", 5],
 	Kind.THUD: ["thud", 2], Kind.SLIDE: ["slide", 1], Kind.WALL: ["wall", 3], Kind.FLESH: ["flesh", 3], Kind.HEAD: ["head", 3], Kind.GONG: ["gong", 1],
+	Kind.BAT: ["bat", 3], Kind.SPLAT: ["splat", 3],
 }
 
 
