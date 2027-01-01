@@ -41,6 +41,8 @@ var bot_level: BotStrength.Level = BotStrength.DEFAULT
 ## ボットがスキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を使うか。
 ## false にするのは、正解の記録(tests/golden/golden.json)との突き合わせだけ。記録の試合は、スキルを使わない基本の動きで行う
 var bots_use_skills: bool = true
+## ボットに着せるスキンの順番。空なら、いつもの姿
+var bot_skins: Array[int] = []
 ## いまの体力が、いくつ満タンのときのものか
 var _max_hp: int = Rules.MAX_HP
 var _events: Array[GameEvent] = []
@@ -58,6 +60,8 @@ func _init(p_random: RandomSource = null) -> void:
 func add(name: String, bot: bool = false, strength: BotStrength = null) -> Fighter:
 	var player: Fighter = _make(name, bot, strength)
 	player.color = _free_color(player.id)
+	if bot:
+		player.skin = _free_skin()
 	players[player.id] = player
 	_spawn(player)
 	return player
@@ -116,6 +120,7 @@ func _add_clone(owner: Fighter, at: Body) -> void:
 	clone.owner = owner.id
 	clone.born_at = time
 	clone.color = owner.color
+	clone.skin = owner.skin
 	clone.x = at.x
 	clone.y = at.y
 	clone.z = at.z
@@ -171,6 +176,22 @@ func _free_color(id: int) -> int:
 		if not used:
 			return color
 	return COLORS[id % COLORS.size()]
+
+
+## ボットに着せるスキン。ほかの人やボットが着ていないものから選ぶ。
+func _free_skin() -> int:
+	for skin: int in bot_skins:
+		if not players.values().any(func(p: Fighter) -> bool: return p.skin == skin):
+			return skin
+	return Skins.PLAIN if bot_skins.is_empty() else bot_skins[players.size() % bot_skins.size()]
+
+
+## 人がスキンを決める。試合を始める前なら、同じものを着ていたボットは着替える。
+func wear(id: int, skin: int) -> void:
+	players[id].skin = skin
+	for p: Fighter in players.values():
+		if p.bot and p.skin == skin and skin != Skins.PLAIN:
+			p.skin = _free_skin()
 
 
 ## ほかの人から最も遠い出現地点に出す。
@@ -525,6 +546,7 @@ func snapshot() -> Snapshot:
 		v.name = p.name
 		v.bot = p.bot
 		v.color = p.color
+		v.skin = p.skin
 		v.x = p.x
 		v.y = p.y
 		v.z = p.z

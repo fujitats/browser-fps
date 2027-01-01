@@ -6,6 +6,8 @@ var id: int
 var name: String
 var bot: bool
 var color: int
+## 見た目(Skins)の番号
+var skin: int = Skins.PLAIN
 var yaw: float = 0.0
 var pitch: float = 0.0
 var hp: int = Rules.MAX_HP

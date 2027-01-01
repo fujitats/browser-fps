@@ -28,6 +28,8 @@ var _shown_map: int = 0
 var _camera: Camera3D = Camera3D.new()
 var _gun: Node3D = Node3D.new()
 var _flash: MeshInstance3D
+var _held_gun: Node3D = null
+var _held_skin: int = -1
 var _avatars: Dictionary[int, Avatar] = {}
 var _tracers: Array[Tracer] = []
 var _marks: Array[GameEvent.Mark] = []
@@ -40,6 +42,7 @@ var _own_fill: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
 var _own_edge: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
 ## 描き方の違う素材の見本。同じ描き方の素材が1つもなくなると、描くためのプログラムが捨てられ、次に使うときに作り直して画面が止まるので、持ち続ける
 var _samples: Array[Material] = _make_samples()
+var _skin_textures: Array[Texture2D] = []
 var _kick: float = 0.0
 ## 体を進めた前と後の目の位置。体は1秒に60回しか進まないので、描くときはこの間をなめらかにつなぐ
 var _eye_from: Vector3 = Vector3.ZERO
@@ -118,6 +121,8 @@ func prepare_maps() -> void:
 ## 試合の途中で初めて出る見た目(復活後の無敵・弾の線・影・敵の輪郭の線)を、先に一度だけ、見えない大きさで描いておく。
 ## 描くためのプログラムは最初に描いたときに作られ、ブラウザーでは1秒ほど止まるため。描き終わってから返る。更新の途中で呼ぶ。
 func warm_up() -> void:
+	_skin_textures = SkinArt.all_textures()
+	GunArt.load_all()
 	var nodes: Array[MeshInstance3D] = []
 	for material: Material in _samples:
 		nodes.append(Shapes.box(Vector3.ONE * 1e-4, material, Vector3(0.0, 0.0, -1.0)))
@@ -130,7 +135,16 @@ func warm_up() -> void:
 static func _make_samples() -> Array[Material]:
 	var guarded: StandardMaterial3D = Shapes.lit(Shapes.GUARD_COLOR)
 	Avatar.glow(guarded, true, 1.0)
-	return [guarded, _tracer_material(false), Ghost.material(MARK_COLOR), Outline.material()]
+	var made: Array[Material] = [guarded]
+	for painted: Callable in [SkinArt.material.bind(Skins.PLAIN + 1, SkinArt.Part.HEAD), GunArt.material]:
+		for glowing: bool in [false, true]:
+			var material: StandardMaterial3D = painted.call()
+			if glowing:
+				Avatar.glow(material, true, 1.0)
+			made.append(material)
+	for material: Material in [_tracer_material(false), Ghost.material(MARK_COLOR), Outline.material()]:
+		made.append(material)
+	return made
 
 
 static func _tracer_material(heavy: bool) -> StandardMaterial3D:
@@ -179,9 +193,7 @@ func _build_map(number: int) -> void:
 
 
 func _build_gun() -> void:
-	_gun.add_child(Shapes.box(Vector3(0.09, 0.12, 0.5), Shapes.lit(0x2a303c), Vector3.ZERO))
-	_gun.add_child(Shapes.box(Vector3(0.07, 0.18, 0.09), Shapes.lit(0x3b4252), Vector3(0.0, -0.13, 0.12)))
-	_gun.add_child(Shapes.box(Vector3(0.04, 0.04, 0.2), Shapes.lit(0xc2602a), Vector3(0.0, 0.02, -0.33)))
+	_hold(Skins.PLAIN)
 	_flash = Shapes.box(Vector3(0.12, 0.12, 0.05), Shapes.flat(0xffe27a), Vector3(0.0, 0.02, -0.46))
 	_flash.visible = false
 	_gun.add_child(_flash)
@@ -189,11 +201,23 @@ func _build_gun() -> void:
 	_camera.add_child(_gun)
 
 
+## 自分の銃を、スキンに合うものに持ち替える。発射の光の位置は変えない。
+func _hold(skin: int) -> void:
+	if skin == _held_skin:
+		return
+	_held_skin = skin
+	if _held_gun != null:
+		_held_gun.free()
+	_held_gun = GunArt.held(skin)
+	_gun.add_child(_held_gun)
+
+
 ## fallen は、自分が倒れているか。
 func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool = false) -> void:
 	var gone: Array[int] = _avatars.keys()
 	for p: Snapshot.PlayerView in players:
 		if p.id == my_id:
+			_hold(p.skin)
 			continue
 		gone.erase(p.id)
 		if not _avatars.has(p.id):

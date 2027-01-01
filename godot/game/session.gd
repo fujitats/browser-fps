@@ -60,6 +60,11 @@ func scan(_pose: Pose) -> void:
 	pass
 
 
+## 自分のスキンを決める。open() の前に呼ぶ。
+func wear(_skin: int) -> void:
+	pass
+
+
 ## 通常のボットの強さを変える。参加者の試合では何も起きない。決めるのは部屋の親だけ。
 func set_bot_level(_level: BotStrength.Level) -> void:
 	pass
