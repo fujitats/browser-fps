@@ -155,7 +155,7 @@ func event(e: GameEvent, my_id: int, stage: int = 1) -> void:
 					_landings[i].silent = _landings[i].silent or e.target == my_id # 自分が受けた分は HURT が鳴る
 					_landings[i].sound = SoundCue.Name.IMPACT_HEAD if e.head else SoundCue.Name.IMPACT_BODY
 					break
-			if mine and not _hit_rung: # 合図は、何人に当たっても1回の射撃に1つ。頭か胴かは、初めの相手で決める
+			if mine and not _hit_rung: # 合図は、何人に当たっても1回の射撃に1つ
 				_hit_rung = true
 				var cue: SoundCue = SoundCue.new(SoundCue.Name.HIT)
 				cue.head = e.head

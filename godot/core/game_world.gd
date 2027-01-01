@@ -423,7 +423,8 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	var victims: Array[Fighter] = []
 	var sums: Array[int] = []
 	var hits: Array[int] = []
-	var heads: Array[int] = []
+	var landed: int = 0
+	var heads: int = 0
 	for impact: Impact in impacts:
 		if impact.victim == null:
 			continue
@@ -433,13 +434,15 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 			victims.append(impact.victim)
 			sums.append(0)
 			hits.append(0)
-			heads.append(0)
 		sums[at] += Rules.bullet_damage(impact.head, impact.dist, scoped) * (bullets if scoped else 1)
 		hits[at] += 1
-		heads[at] += int(impact.head)
+		if guard_left(impact.victim) <= 0.0: # 無敵の相手に当たった弾は効かず、知らせも出ないので数えない
+			landed += 1
+			heads += int(impact.head)
 	var shares: Array[int] = Rules.share_damage(sums, pellets)
-	for i: int in victims.size(): # 何発当たっても、知らせは1人に1つ。当たった弾の半分以上が頭なら、頭に当てたことにする(表示と音だけに使う)
-		_damage(shooter, victims[i], heads[i] * 2 >= hits[i], shares[i], hits[i])
+	var head: bool = heads * 2 >= landed # 射撃全体で、当たった弾の半分以上が頭なら、頭に当てたことにする(表示と音だけに使う)
+	for i: int in victims.size(): # 何発当たっても、知らせは1人に1つ
+		_damage(shooter, victims[i], head, shares[i], hits[i])
 	return true
 
 

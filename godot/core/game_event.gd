@@ -30,6 +30,7 @@ var more: Array[PackedFloat64Array] = []
 var scoped: bool = false
 ## 使った弾の数。連射で同時に出る弾が増えても、減るのは1発
 var bullets: int = 0
+## 頭に当てたことにするか(HIT)。1回の射撃で何人に当たっても、射撃全体で1つに決まる
 var head: bool = false
 var amount: int = 0
 ## 同時に出た弾のうち、当たった数(HIT)

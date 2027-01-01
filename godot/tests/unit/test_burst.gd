@@ -282,15 +282,109 @@ func test_当たった表示は_2発以上なら弾の数も出す() -> void:
 	assert_eq(hud._hit.text, "×\n17\n6発")
 
 
-func test_撃った人の画面には_1回の射撃の合計を出す() -> void:
+## 音と画面の用意ができて、自分で進めるゲームの画面。
+func _make_main() -> Main:
 	var main: Main = (load("res://main.tscn") as PackedScene).instantiate()
 	add_child_autofree(main)
 	main.start()
-	await wait_process_frames(4) # 音と画面の用意ができるまで
+	await wait_process_frames(4)
 	main.set_physics_process(false)
 	main.set_process(false)
 	_play = Play.new(SoloSession.new("自分", 0, SeededRandom.new(1)))
 	main.play = _play
+	return main
+
+
+## _target の隣に並べ、撃つ人から far m 先の2人の境目を狙えるようにする。
+func _place_pair(far: float) -> Fighter:
+	var other: Fighter = _world.add("隣")
+	_place(far)
+	_target.z = -18.4
+	other.x = _target.x
+	other.y = 0.0
+	other.z = -17.6
+	return other
+
+
+func _fire_between(pitch: float) -> Array[GameEvent]:
+	_world.take_events()
+	_world.fire(_shooter, -PI / 2.0, pitch, _world.time, false)
+	return _world.take_events()
+
+
+func _hits_in(events: Array[GameEvent]) -> Array[GameEvent]:
+	return events.filter(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.HIT)
+
+
+func test_2人を同時に倒すと_戻った体力の合計を出す() -> void:
+	var main: Main = await _make_main()
+	var other: Fighter = _place_pair(2.0)
+	assert_eq(_shooter.id, _play.session.my_id, "撃つ人の画面として見る")
+	var both: int = 0
+	for i: int in 30:
+		_shooter.weapon.refill()
+		_shooter.weapon.heat = Rules.SPREAD_PER_SHOT
+		_shooter.hp = 20
+		for p: Fighter in [_target, other]:
+			p.alive = true
+			p.hp = 1
+		var events: Array[GameEvent] = _fire_between(atan2(-0.7, 2.0))
+		for e: GameEvent in events:
+			main._on_event(e)
+		if _hits_in(events).size() == 2:
+			both += 1
+			assert_eq([_shooter.hp, main.hud._heal.text], [100, "+80"])
+		else: # 前の射撃の分は足さない
+			assert_eq([_shooter.hp, main.hud._heal.text], [70, "+50"])
+	assert_gt(both, 5, "2人を同時に倒した射撃を見ている")
+
+
+## 1人目は頭2発・胴1発、2人目は胴3発。1人目だけなら頭が多いが、射撃全体では少ない。
+func test_頭の表示と命中音は_射撃全体で頭に当たった数で決まる() -> void:
+	var main: Main = await _make_main()
+	var recorder: SoundRecorder = autofree(SoundRecorder.new())
+	var ears: Soundscape = Soundscape.new(recorder)
+	_place_pair(6.0)
+	_shooter.weapon.heat = 1.0
+	var few: Array[GameEvent] = _fire_between(atan2(-0.21, 6.0))
+	var hits: Array[GameEvent] = _hits_in(few)
+	assert_eq(hits.map(func(e: GameEvent) -> int: return e.hits), [3, 3])
+	assert_eq(_heads_in(few), 2)
+	_expect_head(main, ears, recorder, few, false)
+	var seen: Array[int] = [0, 0]
+	for i: int in 40:
+		_shooter.weapon.refill()
+		_shooter.weapon.heat = 1.0
+		for p: Fighter in _world.players.values():
+			p.hp = Rules.MAX_HP
+		var events: Array[GameEvent] = _fire_between(atan2(-0.15, 6.0))
+		hits = _hits_in(events)
+		if hits.size() < 2:
+			continue
+		var head: bool = _heads_in(events) * 2 >= hits[0].hits + hits[1].hits
+		seen[int(head)] += 1
+		_expect_head(main, ears, recorder, events, head)
+	assert_gt(seen.min(), 3, "頭が多い射撃も、少ない射撃も見ている: %s" % [seen])
+
+
+## 2人のどちらかの頭に当たった弾の数。
+func _heads_in(events: Array[GameEvent]) -> int:
+	return ([events[0].to] + events[0].more).filter(func(to: PackedFloat64Array) -> bool:
+		return absf(to[0] - _target.x) <= Rules.RADIUS + 1e-6 and to[1] > Rules.NECK).size()
+
+
+func _expect_head(main: Main, ears: Soundscape, recorder: SoundRecorder, events: Array[GameEvent], head: bool) -> void:
+	recorder.heard.clear()
+	for e: GameEvent in events:
+		main._on_event(e)
+		ears.event(e, _shooter.id)
+	var rung: Array[Array] = recorder.heard.filter(func(row: Array) -> bool: return row[1] == "hit")
+	assert_eq(rung.map(func(row: Array) -> int: return row[14]), [int(head)], "命中音は1つで、表示と同じ") # 14 は、頭に当てた音か
+	assert_eq(main.hud._hit.get_theme_color("font_color"), Shapes.color(0xff7a5c if head else 0xffffff), "表示の色")
+
+
+func test_撃った人の画面には_1回の射撃の合計を出す() -> void:
+	var main: Main = await _make_main()
 	var me: int = _play.session.my_id
 	var shot: GameEvent = GameEvent.new(GameEvent.Kind.SHOT)
 	shot.by = me

@@ -2,6 +2,7 @@ class_name Main
 extends Node
 ## 画面の組み立てと操作。キーとマウスを試合に伝え、起きたことを表示と音に振り分ける。
 
+## 感度が 1.00 のとき、マウスの1目盛りで視点が回る角度(ラジアン)
 const MOUSE_SPEED: float = 0.0022
 ## マウスの固定を断られたとき、頼み直す間隔と、あきらめるまでの秒。Esc で外した直後の約1秒は、ブラウザが必ず断る
 const HOLD_RETRY: float = 1.0
@@ -80,11 +81,13 @@ func _ready() -> void:
 	menu.volume_chosen.connect(sounds.play_name.bind(SoundCue.Name.SHOT)) # 決めた音量を聞かせる
 	menu.fov_changed.connect(_on_fov_changed)
 	menu.max_fps_changed.connect(_on_max_fps_changed)
+	menu.sensitivity_changed.connect(_on_sensitivity_changed)
 	menu.bot_level_changed.connect(_on_bot_level_changed)
 	_show_reticle()
 	_show_volume()
 	_show_fov()
 	_show_max_fps()
+	menu.show_sensitivity(_settings.sensitivities)
 	_show_bot_level()
 	if first_time:
 		menu.open_page(Menu.Page.HELP) # 初めての人には、操作方法を開いて見せる
@@ -299,7 +302,9 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		_on_button(event as InputEventMouseButton)
 	elif event is InputEventMouseMotion and holds_mouse.call():
-		var speed: float = MOUSE_SPEED * (ArenaView.scope_sensitivity() if play.controls.scoping else 1.0)
+		var speed: float = MOUSE_SPEED * _settings.sensitivities[Settings.Sensitivity.NORMAL]
+		if play.controls.scoping:
+			speed *= ArenaView.scope_sensitivity() * _settings.sensitivities[Settings.Sensitivity.SCOPE]
 		var moved: Vector2 = (event as InputEventMouseMotion).relative
 		play.look(-moved.x * speed, -moved.y * speed)
 
@@ -433,12 +438,13 @@ func _on_event(e: GameEvent) -> void:
 			hud.hurt_from.add(e.by, e.from, e.amount)
 		GameEvent.Kind.HIT when mine:
 			_own_hits.add(e) # 何人かに当たったときは、1回の射撃の合計を見せる
-			hud.flash_hit(_own_hits.head, _own_hits.amount, _own_hits.hits)
+			hud.flash_hit(e.head, _own_hits.amount, _own_hits.hits)
 		GameEvent.Kind.KILL:
 			if mine:
 				hud.add_kill(e.target_name)
 				if e.healed > 0:
-					hud.show_heal(e.healed)
+					_own_hits.healed += e.healed # 1回の射撃で何人か倒したときも、合計を見せる
+					hud.show_heal(_own_hits.healed)
 				_show_kill(e)
 			if e.target == play.session.my_id:
 				hud.set_killer(e.by_name)
@@ -516,6 +522,12 @@ func _on_max_fps_changed(value: int) -> void:
 func _show_max_fps() -> void:
 	Engine.max_fps = _settings.max_fps
 	menu.show_max_fps(_settings.max_fps)
+
+
+func _on_sensitivity_changed(kind: Settings.Sensitivity, value: float) -> void:
+	_settings.sensitivities[kind] = value
+	_settings.save()
+	menu.show_sensitivity(_settings.sensitivities)
 
 
 func _on_bot_level_changed(value: BotStrength.Level) -> void:
