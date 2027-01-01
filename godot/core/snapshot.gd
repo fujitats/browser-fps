@@ -34,6 +34,14 @@ class PlayerView extends RefCounted:
 	## 分身なら、持ち主の番号。0 なら分身ではない
 	var owner: int = 0
 
+	## このラウンドのポイント(0.1 点が 1)
+	func round_points() -> int:
+		return Points.of(kills, deaths)
+
+	## 試合全体のポイント(0.1 点が 1)
+	func total_points() -> int:
+		return Points.of(total_kills, total_deaths)
+
 	func copy() -> PlayerView:
 		var p: PlayerView = PlayerView.new()
 		p.id = id

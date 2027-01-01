@@ -3,9 +3,9 @@ extends RefCounted
 ## 部屋の人どうしが送り合う知らせの形。
 ## 欄の名前を知っているのはこのファイルだけ。
 
-## 部屋に入るときに比べる版。通信の形・地形・部屋の上限から作り、違う版の人は入るときに断る。z は親の知らせを詰めて送ること(pack)、vote は次のマップを投票で選ぶこと、skin の後はスキンの数、maps の後は2つ目からのマップの形、max の後は部屋に入れる人の数。
+## 部屋に入るときに比べる版。通信の形・地形・部屋の上限から作り、違う版の人は入るときに断る。z は親の知らせを詰めて送ること(pack)、points は順位をポイントで決めること、heal は倒すと体力が戻ること、vote は次のマップを投票で選ぶこと、skin の後はスキンの数、maps の後は2つ目からのマップの形、max の後は部屋に入れる人の数。
 ## 地形を変えて合わなくなれば、テストが失敗する
-const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+round+vote+rules+skin%d+maps32b395+max%d" % [Skins.COUNT, Rules.MAX_HUMANS]
+const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+round+points+heal+vote+rules+skin%d+maps32b395+max%d" % [Skins.COUNT, Rules.MAX_HUMANS]
 ## 欄に入るべきもの。ID は1以上、COUNT は0以上の整数、POINT は3つの数。数はどれも有限
 enum Is { ID, COUNT, NUMBER, FLAG, TEXT, POINT }
 
@@ -341,6 +341,8 @@ static func from_event(e: GameEvent) -> Dictionary:
 			var kill: Dictionary = {"type": "kill", "by": e.by, "target": e.target, "byName": e.by_name, "targetName": e.target_name}
 			if e.target_clone: # 分身を倒したときだけに付ける欄
 				kill.targetClone = true
+			if e.healed > 0: # 体力が戻ったときだけに付ける欄
+				kill.healed = e.healed
 			return kill
 		GameEvent.Kind.SCAN:
 			var marks: Variant = null # まだ使えなかったときは null
@@ -374,6 +376,7 @@ static func to_event(value: Variant) -> GameEvent:
 	e.by_name = _text(d, "byName")
 	e.target_name = _text(d, "targetName")
 	e.target_clone = _flag(d, "targetClone")
+	e.healed = int(d.healed) if _is(d.get("healed"), Is.COUNT) else 0
 	e.name = _text(d, "name")
 	e.wait = _number(d, "wait")
 	e.from = _point(d.get("from"))

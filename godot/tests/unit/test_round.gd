@@ -271,7 +271,7 @@ func _texts(table: GridContainer) -> Array:
 	return table.get_children().map(func(cell: Label) -> String: return cell.text)
 
 
-func test_右上はラウンドの順位で並べ_合計の撃破と被撃破も出す() -> void:
+func test_右上はラウンドの順位で並べ_ラウンドと合計のポイントと撃破と被撃破を出す() -> void:
 	var made: Array = _hud(Vector2(1280, 720), 2)
 	var hud: Hud = made[1]
 	var latest: Snapshot = (made[2] as Play).buffer.latest()
@@ -280,7 +280,8 @@ func test_右上はラウンドの順位で並べ_合計の撃破と被撃破も
 		latest.clock.left = row[0]
 		hud.show_play(made[2], 0.0, DT)
 		assert_eq(hud._clock.text, row[1])
-	assert_eq(_texts(hud._scores), ["撃破 / 被撃破", "ラウンド", "合計", "人2", "3 / 0", "5 / 16", "人1", "1 / 2", "30 / 4"])
+	assert_eq(_texts(hud._scores), ["", "ラウンド", "", "合計", "", "", "ポイント", "撃破 / 被撃破", "ポイント", "撃破 / 被撃破",
+		"人2", "3.0", "3 / 0", "-3.0", "5 / 16", "人1", "0.0", "1 / 2", "28.0", "30 / 4"])
 	assert_false(hud._result.visible)
 	latest.clock.resting = true
 	latest.clock.left = 7.5
@@ -289,8 +290,8 @@ func test_右上はラウンドの順位で並べ_合計の撃破と被撃破も
 	assert_false(hud._scores.is_visible_in_tree(), "結果と重なるので隠す")
 	assert_eq(hud._result._title.text, "ラウンド 1 の結果")
 	assert_eq(hud._result._next.text, "次のマップの投票まで 8秒")
-	assert_eq(_texts(hud._result._round_table), ["順位", "名前", "撃破", "被撃破", "1", "人2", "3", "0", "2", "人1", "1", "2"])
-	assert_eq(_texts(hud._result._total_table), ["順位", "名前", "撃破", "被撃破", "1", "人1", "30", "4", "2", "人2", "5", "16"])
+	assert_eq(_texts(hud._result._round_table), ["順位", "名前", "ポイント", "撃破", "被撃破", "1", "人2", "3.0", "3", "0", "2", "人1", "0.0", "1", "2"])
+	assert_eq(_texts(hud._result._total_table), ["順位", "名前", "ポイント", "撃破", "被撃破", "1", "人1", "28.0", "30", "4", "2", "人2", "-3.0", "5", "16"])
 
 
 ## 満員・長い名前・3桁の合計でも、結果は窓に収まり、右上の表は左上の記録と残り時間に重ならない。

@@ -11,15 +11,18 @@ const SCOPE_TEXT_SIZE: float = 0.043
 const KILL_SIZE: float = 0.028
 const KILL_BOTTOM: float = 0.025
 const KILL_SECONDS: float = 2.5
+const HEAL_SECONDS: float = 1.5
 const ALERT_SECONDS: float = 2.0
 const ALERT_TOP: float = 0.27
 ## ラウンドの残りがこの秒数になったら、色を変える
 const HURRY_SECONDS: int = 10
-## 右上の表の列の間(文字の大きさに対する割合)
-const SCORE_GAP: float = 1.25
+## 右上の表の列の数と、列の間(文字の大きさに対する割合)、画面の上からの位置
+const SCORE_COLUMNS: int = 5
+const SCORE_GAP: float = 1.0
+const SCORE_TOP: float = 12.0
 ## 残り時間と、右上の表の間に空ける幅
 const CLOCK_GAP: float = 8.0
-## 満員の得点表と、左上のいちばん長い記録が、横に重ならない文字の大きさ(窓の幅に対する割合)
+## 右上の表と、左上の記録の文字の大きさ(窓の幅に対する割合)。記録が長くて表に届くときは、記録を折り返す
 const TOP_TEXT_WIDTH: float = 0.0154
 
 var aim: AimOverlay = AimOverlay.new()
@@ -34,6 +37,9 @@ var _scan: AbilityIcon = AbilityIcon.new(AbilityIcon.Kind.SCAN)
 var _blink: AbilityIcon = AbilityIcon.new(AbilityIcon.Kind.BLINK)
 var _health: Label = make_text(30)
 var _health_bar: ProgressBar = ProgressBar.new()
+## 相手を倒して戻った体力。体力の数字の右に出す
+var _heal: Label = make_text(24, 0x7dff9a)
+var _heal_left: float = 0.0
 var _ammo_box: VBoxContainer = VBoxContainer.new()
 var _ammo: Label = make_text(30)
 var _reloading: Label = make_text(14, WARM_COLOR)
@@ -102,6 +108,8 @@ func _init() -> void:
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_ammo_box.add_child(line)
 	_place(_health, Vector4(0, 1, 0, 1), Vector4(24, -78, 244, -32), HORIZONTAL_ALIGNMENT_LEFT)
+	_place(_heal, Vector4(0, 1, 0, 1), Vector4(24, -74, 244, -32), HORIZONTAL_ALIGNMENT_RIGHT)
+	_heal.visible = false
 	_place(_health_bar, Vector4(0, 1, 0, 1), Vector4(24, -28, 244, -20))
 	_place(_feed, Vector4(0, 0, 0, 0), Vector4(16, 44, 16, 44), HORIZONTAL_ALIGNMENT_LEFT)
 	_place(_room, Vector4.ZERO, Vector4(16, 12, 16, 12), HORIZONTAL_ALIGNMENT_LEFT)
@@ -110,7 +118,7 @@ func _init() -> void:
 	_unheld.text = "視点を動かすには、ゲーム画面をクリックしてください。"
 	_unheld.visible = false
 	_place(_kills, Vector4(0, 1, 1, 1), Vector4.ZERO)
-	_place(_scores, Vector4(1, 0, 1, 0), Vector4(-16, 12, -16, 12))
+	_place(_scores, Vector4(1, 0, 1, 0), Vector4(-16, SCORE_TOP, -16, SCORE_TOP))
 	_place(_clock, Vector4(0, 0, 1, 0), Vector4(0, 8, 0, 8))
 	_place(_tuned, Vector4(0, 0, 1, 0), Vector4(0, 34, 0, 34))
 	_tuned.text = "デバッグの値で遊んでいます"
@@ -134,7 +142,7 @@ func _init() -> void:
 	_kills.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_kills.add_theme_constant_override("separation", 0)
 	resized.connect(_fit_height)
-	_scores.columns = 3
+	_scores.columns = SCORE_COLUMNS
 	_scores.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
 
@@ -186,7 +194,6 @@ func _fit_height() -> void:
 	_seen.offset_top = (row - _seen.get_minimum_size().y) / 2.0 # 行の真ん中に置く
 	_seen.offset_bottom = _seen.offset_top
 	_fit_scores()
-	_feed.add_theme_font_size_override("font_size", _top_size())
 	_scope_text.add_theme_font_size_override("font_size", _scaled(16, SCOPE_TEXT_SIZE))
 	_dead.add_theme_font_size_override("font_size", _scaled(26, 0.06))
 	_dead.offset_bottom = 0.0
@@ -202,28 +209,43 @@ func _scaled(largest: int, share: float) -> int:
 	return clampi(floori(size.y * share), 1, largest)
 
 
-## 見出しと全員分(満員で7人)が、能力のアイコンの上に収まる大きさにする。
+## 見出し2行と全員分(満員で7人)が、能力のアイコンの上に収まる大きさにする。残り時間の横に入らない狭い窓では、その下に置く。
 func _fit_scores() -> void:
-	var row: float = minf(22.0, (size.y - 100.0) / maxf(9.0, _scores.get_child_count() / 3.0))
+	_size_scores(SCORE_TOP)
+	_clock.add_theme_font_size_override("font_size", _scaled(18, 0.045))
+	if _clock.get_minimum_size().x > _clock_room():
+		_size_scores((_tuned.offset_top + _tuned.get_minimum_size().y) if _tuned.visible else (_clock.offset_top + _clock.get_minimum_size().y))
+	_clock.offset_bottom = _clock.offset_top # 前の大きさが残らないようにする
+	_fit_feed()
+
+
+func _size_scores(top: float) -> void:
+	_scores.offset_top = top
+	var row: float = minf(22.0, (size.y - 88.0 - top) / maxf(9.0, _scores.get_child_count() / float(SCORE_COLUMNS)))
 	var font_size: int = clampi(floori(row * 0.65), 1, _top_size())
 	_scores.add_theme_constant_override("h_separation", floori(font_size * SCORE_GAP))
 	for cell: Label in _scores.get_children():
 		cell.add_theme_font_size_override("font_size", font_size)
 	if _scores.get_child_count() > 0:
 		_scores.add_theme_constant_override("v_separation", maxi(0, floori(row - (_scores.get_child(0) as Label).get_minimum_size().y)))
-	_scores.offset_bottom = _scores.offset_top # 前の大きさが残らないようにする
-	_fit_clock()
+	_scores.offset_left = _scores.offset_right # 前の大きさが残らないようにする
+	_scores.offset_bottom = _scores.offset_top
 
 
-## 残り時間は中央に置くので、狭い窓では、右上の表に届かない大きさまで縮める。
-func _fit_clock() -> void:
-	var room: float = size.x + 2.0 * (_scores.offset_right - _scores_width() - CLOCK_GAP)
-	var font_size: int = _scaled(18, 0.045)
-	_clock.add_theme_font_size_override("font_size", font_size)
-	while font_size > 1 and _clock.get_minimum_size().x > room:
-		font_size -= 1
-		_clock.add_theme_font_size_override("font_size", font_size)
-	_clock.offset_bottom = _clock.offset_top
+## 残り時間は中央に置くので、右上の表に届かずに使える幅は、両側が同じだけ減る。
+func _clock_room() -> float:
+	return size.x + 2.0 * (_scores.offset_right - _scores_width() - CLOCK_GAP)
+
+
+## 左上の記録は、長い名前が並んで右上の表に届くときだけ、手前で折り返す。
+func _fit_feed() -> void:
+	var font_size: int = _top_size()
+	_feed.add_theme_font_size_override("font_size", font_size)
+	var wide: float = ceilf(_feed.get_theme_font("font").get_multiline_string_size(_feed.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) + 1.0
+	var room: float = size.x + _scores.offset_right - _scores_width() - CLOCK_GAP - _feed.offset_left
+	_feed.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY if wide > room else TextServer.AUTOWRAP_OFF
+	_feed.offset_right = _feed.offset_left + minf(wide, room)
+	_feed.offset_bottom = _feed.offset_top # 前の大きさが残らないようにする
 
 
 ## 表の幅。結果の間は表が隠れていて、入れ物に聞くと、窓の大きさが変わる前の幅が返るので、欄から求める。
@@ -250,6 +272,7 @@ func _kill_size() -> int:
 ## 新しい試合の前に、前の試合の表示を消す。
 func reset() -> void:
 	_hit_left = 0.0
+	_heal_left = 0.0
 	_seen_left = 0.0
 	aim.hurt = 0.0
 	hurt_from.clear()
@@ -267,6 +290,11 @@ func flash_hit(head: bool, amount: int) -> void:
 	_hit_left = 1.0
 	_hit.text = "×\n%d" % amount
 	_tint(_hit, 0xff7a5c if head else 0xffffff)
+
+
+func show_heal(amount: int) -> void:
+	_heal_left = HEAL_SECONDS
+	_heal.text = "+%d" % amount
 
 
 func flash_hurt() -> void:
@@ -322,7 +350,10 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	_hit.modulate.a = _hit_left
 	_seen_left = maxf(0.0, _seen_left - dt)
 	_seen.visible = _seen_left > 0.0
-	_feed.text = "\n".join(play.kill_log.texts())
+	var told: String = "\n".join(play.kill_log.texts())
+	if told != _feed.text:
+		_feed.text = told
+		_fit_feed()
 	# 影がなければ効果中にしない。相手を倒して待ち時間が消えたら、影が残っていても、使えることを先に見せる
 	var scan_left: float = play.scan_left if play.scan_wait > 0.0 and not play.shown_marks().is_empty() else 0.0
 	_scan.show_state(Ability.scan(play.alive, play.scan_wait, scan_left), dt)
@@ -334,9 +365,14 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	kill_mark.update(dt)
 	hurt_from.update(PackedFloat64Array([play.body.x, play.body.eye_height(), play.body.z]), play.yaw, dt)
 	_health.text = "体力 %d" % me.hp
+	_heal_left = maxf(0.0, _heal_left - dt) if me.alive else 0.0
+	_heal.visible = _heal_left > 0.0
+	_heal.modulate.a = minf(1.0, _heal_left / 0.5) # 終わりの0.5秒で薄くなる
 	_health_bar.max_value = Rules.MAX_HP
 	_health_bar.value = me.hp
-	_tuned.visible = Tuning.is_changed()
+	if _tuned.visible != Tuning.is_changed():
+		_tuned.visible = Tuning.is_changed()
+		_fit_scores()
 	_ammo.text = "%d / %d" % [play.weapon.ammo, Rules.MAGAZINE]
 	_reloading.visible = play.weapon.reloading
 	if not _reloading.visible:
@@ -383,17 +419,17 @@ func _show_round(latest: Snapshot, my_id: int) -> void:
 	var text: String = "ラウンド %d　残り %s" % [clock.number, time_text(left)]
 	if text != _clock.text:
 		_clock.text = text
-		_fit_clock()
+		_fit_scores()
 	_tint(_clock, WARM_COLOR if left <= HURRY_SECONDS else 0xeef2f8)
 	_show_scores(latest.players, my_id)
 
 
-## ラウンドの順位で並べ、ラウンドと全体の「撃破 / 被撃破」を出す。
+## ラウンドの順位で並べ、ラウンドと全体の、ポイントと「撃破 / 被撃破」を出す。
 func _show_scores(players: Array[Snapshot.PlayerView], my_id: int) -> void:
 	var sorted: Array[Snapshot.PlayerView] = Ranking.by_round(players)
-	var cells: PackedStringArray = PackedStringArray(["撃破 / 被撃破", "ラウンド", "合計"])
+	var cells: PackedStringArray = PackedStringArray(["", "ラウンド", "", "合計", "", "", "ポイント", "撃破 / 被撃破", "ポイント", "撃破 / 被撃破"])
 	for p: Snapshot.PlayerView in sorted:
-		cells.append_array(PackedStringArray([p.name, "%d / %d" % [p.kills, p.deaths], "%d / %d" % [p.total_kills, p.total_deaths]]))
+		cells.append_array(PackedStringArray([p.name, Points.text(p.round_points()), "%d / %d" % [p.kills, p.deaths], Points.text(p.total_points()), "%d / %d" % [p.total_kills, p.total_deaths]]))
 	var key: String = "\n".join(cells)
 	if key == _score_key: # 変わったときだけ作り直す
 		return
@@ -402,10 +438,10 @@ func _show_scores(players: Array[Snapshot.PlayerView], my_id: int) -> void:
 		_scores.remove_child(cell)
 		cell.queue_free()
 	for i: int in cells.size():
-		var row: int = floori(i / 3.0)
-		var cell: Label = make_text(13, WARM_COLOR if row > 0 and sorted[row - 1].id == my_id else 0xeef2f8)
+		var row: int = floori(i / float(SCORE_COLUMNS))
+		var cell: Label = make_text(13, WARM_COLOR if row > 1 and sorted[row - 2].id == my_id else 0xeef2f8)
 		cell.text = cells[i]
-		if i % 3 != 0:
+		if i % SCORE_COLUMNS != 0:
 			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_scores.add_child(cell)
 	_fit_scores()
