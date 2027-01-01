@@ -46,7 +46,7 @@ func test_敵の本人は赤_敵の分身はオレンジ_自分の分身は緑()
 	var players: Array[Snapshot.PlayerView] = [_view(ME), _view(FOE), _view(3), _view(4, FOE), _view(5, 3), _view(6, ME)]
 	for guard: float in [0.0, 3.0]: # 無敵の間も同じ
 		for p: Snapshot.PlayerView in players:
-			p.guard = guard
+			p.guard = guard if p.owner == 0 else 0.0
 		_arena.show_players(players, ME)
 		assert_eq([_colors_of(FOE), _colors_of(3)], [red, red], "相手とボット")
 		assert_eq([_colors_of(4), _colors_of(5)], [orange, orange], "相手の分身とボットの分身")
@@ -56,6 +56,38 @@ func test_敵の本人は赤_敵の分身はオレンジ_自分の分身は緑()
 	_arena.clear()
 	_arena.show_players(players, FOE)
 	assert_eq([_colors_of(ME), _colors_of(6), _colors_of(4)], [red, orange, none], "相手の画面では逆になる")
+
+
+## その人の輪郭の線の濃さ。
+func _opacities_of(id: int) -> Array:
+	return _lines_of(id).map(func(line: MeshInstance3D) -> float:
+		var opacity: Variant = (line.material_override as ShaderMaterial).get_shader_parameter("opacity")
+		return 1.0 if opacity == null else float(opacity))
+
+
+## 無敵の人とボットだけが、体と同じだけ薄くなる。無敵でない人と分身は濃いまま。
+func test_無敵の間だけ線が薄く_切れたら戻る() -> void:
+	var players: Array[Snapshot.PlayerView] = [_view(ME), _view(FOE), _view(3), _view(4, FOE), _view(5, 3)]
+	for guarded: Array in [[], [FOE], [3], [FOE, 3], []]:
+		for p: Snapshot.PlayerView in players:
+			p.guard = 3.0 if guarded.has(p.id) else 0.0
+		_arena.show_players(players, ME)
+		for p: Snapshot.PlayerView in players.slice(1):
+			var body: float = _arena._avatars[p.id]._materials[0].albedo_color.a
+			assert_eq(body < 1.0, guarded.has(p.id))
+			for opacity: float in _opacities_of(p.id):
+				assert_almost_eq(opacity, body, 0.02, "%d の線は体と同じ濃さ" % p.id)
+
+
+## 明滅のいちばん薄いときでも、線は消えない。
+func test_薄くしても_線は消えない() -> void:
+	var foe: Snapshot.PlayerView = _view(FOE)
+	_arena.show_players([foe], ME)
+	for row: Array in [[0.25, 0.65], [0.75, 0.35]]: # [明滅の時刻, 濃さ]
+		_arena._avatars[FOE]._show_guard(true, row[0])
+		for opacity: float in _opacities_of(FOE):
+			assert_almost_eq(opacity, row[1] as float, 0.001)
+	assert_true(Outline.CODE.contains("* opacity;"), "濃さを描き方に使う")
 
 
 ## 遠くの細い線でも見分けられるよう、赤とオレンジは明るさも離す。
@@ -76,14 +108,13 @@ func test_敵とその分身だけに付き_自分と自分の分身には付か
 	assert_eq([_lines_of(ME).size(), _lines_of(6).size(), _lines_of(4).size()], [3, 3, 0], "相手の画面では逆になる")
 
 
-## どの姿勢でも、無敵でも、線の形・位置・描き方は本人と同じ。違うのは色だけ。
+## どの姿勢でも、線の形・位置・描き方は本人と同じ。違うのは色だけ。
 func test_本人と分身の線は_色だけが違う() -> void:
-	for state: Array in [[0.0, false, 0.0], [1.0, false, 0.0], [1.0, true, 0.0], [0.0, false, 3.0]]:
+	for state: Array in [[0.0, false], [1.0, false], [1.0, true]]:
 		var both: Array[Snapshot.PlayerView] = [_view(FOE), _view(4, FOE)]
 		for p: Snapshot.PlayerView in both:
 			p.crouch = state[0]
 			p.sliding = state[1]
-			p.guard = state[2]
 			p.pitch = 0.4
 		_arena.show_players(both, ME)
 		var original: Array[Node] = _lines_of(FOE)
