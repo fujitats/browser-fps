@@ -131,7 +131,8 @@ static func landing(fall: float, crouch: float) -> float:
 	return clampf((fall - 2.0) / 16.0, 0.0, 1.0) * (1.0 - 0.4 * crouch)
 
 
-func event(e: GameEvent, my_id: int) -> void:
+## stage は、自分が続けて倒した段階。
+func event(e: GameEvent, my_id: int, stage: int = 1) -> void:
 	var mine: bool = e.by == my_id
 	match e.kind:
 		GameEvent.Kind.SHOT:
@@ -160,7 +161,9 @@ func event(e: GameEvent, my_id: int) -> void:
 				cue.head = e.head
 				_sounds.play(cue)
 		GameEvent.Kind.KILL when mine:
-			_sounds.play_name(SoundCue.Name.CLONE_KILL if e.target_clone else SoundCue.Name.KILL)
+			var kill: SoundCue = SoundCue.new(SoundCue.Name.CLONE_KILL if e.target_clone else SoundCue.Name.KILL)
+			kill.stage = stage
+			_sounds.play(kill)
 		GameEvent.Kind.SCAN when e.accepted:
 			_sounds.play_name(SoundCue.Name.SCAN)
 		GameEvent.Kind.SCANNED:

@@ -35,6 +35,8 @@ var scan_left: float = 0.0
 ## いまのマップの番号。試合のようすが届くまでは 0
 var map: int = 0
 var kill_log: KillLog = KillLog.new()
+## 倒されずに続けて倒した数
+var streak: KillStreak = KillStreak.new()
 var _marks: Array[GameEvent.Mark] = []
 ## 復活したときに押されていた跳ぶキー。離すまで数えない
 var _jump_spent: bool = false
@@ -196,6 +198,7 @@ func _on_event(event: GameEvent) -> void:
 			hurt.emit()
 	elif event.kind == GameEvent.Kind.KILL:
 		kill_log.add(event.by_name, event.target_name)
+		streak.hear(event, session.my_id)
 		if event.by == session.my_id: # サーチの分は、判定する側から別に届く
 			body.reset_waits()
 	elif event.kind == GameEvent.Kind.JOINED:

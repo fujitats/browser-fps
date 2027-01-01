@@ -268,6 +268,7 @@ func test_試合の途中で初めて出る見た目は_始める前に一度描
 	arena.show_players([view, foe], 1)
 	arena.add_tracer(_shot_event(true), false)
 	arena.add_tracer(_shot_event(false), true)
+	arena.burst(6, KillStyle.of(false, 1)) # 倒したときの爆発と血の跡
 	arena.prepare_maps()
 	for plain: StandardMaterial3D in [Shapes.lit(0), Shapes.flat(0)]: # 銃と地形がいつも使っている
 		kept.append(_drawing_of(plain))

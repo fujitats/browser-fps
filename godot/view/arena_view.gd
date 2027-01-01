@@ -9,6 +9,11 @@ const MARK_COLOR: int = 0xff4d2e
 const OWN_CLONE_COLOR: int = 0x2eff5b
 ## 影の塗りの濃さ。輪郭は透けさせない
 const GHOST_FILL: float = 0.3
+## 倒した相手が爆ぜる高さ(足元から m)
+const BURST_HEIGHT: float = 1.0
+## 倒した瞬間の揺れの速さと、収まる速さ。0.2秒ほどで止まる
+const ROLL_PACE: float = 48.0
+const ROLL_FADE: float = 16.0
 
 
 class Tracer extends RefCounted:
@@ -44,6 +49,11 @@ var _own_edge: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
 var _samples: Array[Material] = _make_samples()
 var _skin_textures: Array[Texture2D] = []
 var _kick: float = 0.0
+var _bursts: Array[KillBurst] = []
+var _stains: Array[BloodStain] = []
+## 倒した瞬間の画面の傾き(ラジアン)と、そこからの秒
+var _roll: float = 0.0
+var _rolled_for: float = 0.0
 ## 体を進めた前と後の目の位置。体は1秒に60回しか進まないので、描くときはこの間をなめらかにつなぐ
 var _eye_from: Vector3 = Vector3.ZERO
 var _eye_to: Vector3 = Vector3.ZERO
@@ -142,7 +152,7 @@ static func _make_samples() -> Array[Material]:
 			if glowing:
 				Avatar.glow(material, true, 1.0)
 			made.append(material)
-	for material: Material in [_tracer_material(false), Ghost.material(MARK_COLOR), Outline.material()]:
+	for material: Material in [_tracer_material(false), Ghost.material(MARK_COLOR), Outline.material(), BloodStain.sample()] + KillBurst.samples():
 		made.append(material)
 	return made
 
@@ -287,6 +297,46 @@ func clear() -> void:
 	for t: Tracer in _tracers:
 		t.node.queue_free()
 	_tracers.clear()
+	for node: Node3D in _bursts + _stains:
+		node.queue_free()
+	_bursts.clear()
+	_stains.clear()
+	_roll = 0.0
+
+
+## 自分が倒した相手の所で、爆発と血しぶきを起こし、まわりに血の跡を付ける。相手がもう映っていなければ何もしない。
+func burst(target: int, style: KillStyle) -> void:
+	if not _avatars.has(target):
+		return
+	var at: Vector3 = _avatars[target].position + Vector3.UP * BURST_HEIGHT
+	_bursts.append(KillBurst.new(style))
+	_bursts[-1].position = at
+	_stains.append(BloodStain.new(at, style))
+	add_child(_bursts[-1])
+	add_child(_stains[-1])
+	var total: int = 0
+	for i: int in range(_stains.size() - 1, -1, -1): # 新しいほうから数え、多すぎる分の古い跡を消す
+		total += _stains[i].count
+		if total > BloodStain.MOST:
+			_stains[i].queue_free()
+			_stains.remove_at(i)
+	_roll = style.roll * (1.0 if randf() < 0.5 else -1.0)
+	_rolled_for = 0.0
+	_camera.fov *= 1.0 - style.zoom # 元の視野へは _place_camera が戻す
+
+
+func _advance_bursts(dt: float) -> void:
+	for i: int in range(_bursts.size() - 1, -1, -1):
+		if not _bursts[i].advance(dt):
+			_bursts[i].queue_free()
+			_bursts.remove_at(i)
+	for i: int in range(_stains.size() - 1, -1, -1):
+		if not _stains[i].advance(dt):
+			_stains[i].queue_free()
+			_stains.remove_at(i)
+	# 画面の中心を軸に傾けるので、照準の指す所は動かない
+	_rolled_for += dt
+	_camera.rotation.z = _roll * cos(_rolled_for * ROLL_PACE) * exp(-_rolled_for * ROLL_FADE)
 
 
 ## タイトル画面の背景。マップのまわりをゆっくり回る。
@@ -312,6 +362,7 @@ func show_play(play: Play, dt: float) -> void:
 	var angle: float = _spread_fov(SCOPE_SPREAD) if scoped else _spread_fov(BLINK_SPREAD) if play.body.blink_left > 0.0 else fov
 	var eye: Vector3 = _eye_from.lerp(_eye_to, Engine.get_physics_interpolation_fraction())
 	_place_camera(eye, play.yaw, play.pitch, angle, dt)
+	_advance_bursts(dt)
 	_kick = maxf(0.0, _kick - dt * 9.0)
 	var reloading: bool = play.weapon.reloading
 	_gun.visible = play.alive and not scoped

@@ -24,6 +24,7 @@ const TOP_TEXT_WIDTH: float = 0.0154
 
 var aim: AimOverlay = AimOverlay.new()
 var hurt_from: HurtFrom = HurtFrom.new()
+var kill_mark: KillMark = KillMark.new()
 var _hit: Label = make_text(24)
 var _hit_left: float = 0.0
 var _seen: Label = make_text(18, 0xff8a6b)
@@ -71,6 +72,8 @@ func _init() -> void:
 	_playing.add_child(aim)
 	hurt_from.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_playing.add_child(hurt_from)
+	kill_mark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_playing.add_child(kill_mark)
 	# 場所は画面に対する割合(左, 上, 右, 下)と、そこからのずれ(同じ順)で決める
 	_place(_hit, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-100, -24, 100, 40))
 	_place(_seen, Vector4(0, ALERT_TOP, 1, ALERT_TOP), Vector4.ZERO)
@@ -232,6 +235,7 @@ func reset() -> void:
 	_seen_left = 0.0
 	aim.hurt = 0.0
 	hurt_from.clear()
+	kill_mark.clear()
 	_scan.reset()
 	_blink.reset()
 	_killer = ""
@@ -310,6 +314,7 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 		_life = play.life
 		hurt_from.clear()
 	hurt_from.faint = not me.alive
+	kill_mark.update(dt)
 	hurt_from.update(PackedFloat64Array([play.body.x, play.body.eye_height(), play.body.z]), play.yaw, dt)
 	_health.text = "体力 %d" % me.hp
 	_health_bar.max_value = Rules.MAX_HP
