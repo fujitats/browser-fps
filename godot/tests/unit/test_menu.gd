@@ -251,6 +251,26 @@ func test_キーボードだけで_選んで始められる() -> void:
 	assert_signal_emit_count(_menu, "resume_pressed", 1)
 
 
+func test_スキンを選んでいる間は_後ろのボタンをキーボードで押せない() -> void:
+	var main: Main = (load("res://main.tscn") as PackedScene).instantiate()
+	_window.add_child(main)
+	_menu.visible = false
+	await _resize(NORMAL)
+	watch_signals(main.menu)
+	main.menu._skin.grab_focus()
+	main.menu._skin.pressed.emit()
+	assert_null(_window.gui_get_focus_owner())
+	_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	_key(KEY_SPACE)
+	assert_signal_emit_count(main.menu, "skin_pressed", 1)
+	assert_signal_not_emitted(main.menu, "start_pressed")
+	_key(KEY_ESCAPE)
+	assert_false(main.skins.visible)
+	_key(KEY_DOWN)
+	assert_eq(_window.gui_get_focus_owner(), main.menu._start, "閉じると、また選べる")
+
+
 func test_招待コードがそろうと_部屋に入るボタンが目立つ() -> void:
 	_menu.code = "ABC23"
 	assert_eq(_menu._join.theme_type_variation, &"")

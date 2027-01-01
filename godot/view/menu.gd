@@ -8,6 +8,7 @@ signal join_pressed
 signal copy_pressed
 signal resume_pressed
 signal leave_pressed
+signal skin_pressed
 signal reticle_pressed
 signal fullscreen_pressed
 signal volume_changed(kind: Settings.Volume, value: int)
@@ -70,6 +71,7 @@ var _title: VBoxContainer
 var _pause: VBoxContainer
 var _leave: Button
 var _name: LineEdit = LineEdit.new()
+var _skin: Button
 var _start: Button
 var _resume: Button
 var _create: Button
@@ -112,6 +114,12 @@ var player_name: String:
 var with_bots: bool:
 	get:
 		return _with_bots.button_pressed
+
+## ほかの画面が上に開いている間は true にする。後ろのボタンを、キーボードで押せないようにする
+var covered: bool = false:
+	set(value):
+		covered = value
+		focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if value else Control.FOCUS_BEHAVIOR_INHERITED
 
 ## 相手から受け取った招待コード
 var code: String:
@@ -190,7 +198,7 @@ func open_page(page: Page) -> void:
 
 ## 始める準備をしている間は、もう一度押せないようにする。
 func set_busy(busy: bool, message: String = "") -> void:
-	for button: Button in [_start, _create, _join]:
+	for button: Button in [_start, _create, _join, _skin]:
 		button.disabled = busy
 	show_status(message)
 
@@ -222,7 +230,7 @@ func show_copied(ok: bool) -> void:
 ## 何も選んでいないときに矢印キーを押したら、いちばん主なボタンから選び始める。
 ## 先に選んでおくと、試合中に押していた Space で、一時停止した直後に押してしまう。
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or not event.is_pressed() or get_viewport().gui_get_focus_owner() != null:
+	if covered or not is_visible_in_tree() or not event.is_pressed() or get_viewport().gui_get_focus_owner() != null:
 		return
 	for action: StringName in [&"ui_up", &"ui_down", &"ui_left", &"ui_right"]:
 		if event.is_action(action):
@@ -236,13 +244,15 @@ func _fill_rail() -> void:
 	_columns.add_child(_rail)
 	var mark: MenuMark = MenuMark.new()
 	_sizes[mark] = Vector2(MARK_SIZE, MARK_SIZE)
+	_skin = _button("", skin_pressed)
+	show_skin(Skins.PLAIN)
 	_start = _button("1人で遊ぶ", start_pressed, "Primary")
 	_resume = _button("ゲームに戻る", resume_pressed, "Primary")
 	_name.placeholder_text = PlayerName.FALLBACK
 	_name.max_length = PlayerName.MAX_LENGTH
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_title = _column([_row([_caption("名前"), _name]), _start, _bot_level("ボットの強さ"), _gap(), _section("友だちと遊ぶ"), _online(), _status])
+	_title = _column([_row([_caption("名前"), _name]), _row([_caption("スキン"), _skin]), _start, _bot_level("ボットの強さ"), _gap(), _section("友だちと遊ぶ"), _online(), _status])
 	_fill_invite()
 	_pause = _column([_resume, _text("開いている間も、試合は続きます。", "Small"), _match_state(), _invite])
 	var rest: Control = Control.new() # 下の2段を、柱の下に寄せる
@@ -322,6 +332,10 @@ func show_match(health: int, clock: RoundClock) -> void:
 	_round.text = "次のラウンドまで" if clock.resting else "ラウンド %d" % clock.number
 	_left.text = "%d秒" % left if clock.resting else "残り " + Hud.time_text(left)
 	_left.add_theme_color_override("font_color", Shapes.color(Hud.WARM_COLOR if left <= Hud.HURRY_SECONDS else MenuLook.TEXT))
+
+
+func show_skin(skin: int) -> void:
+	_skin.text = SkinArt.name_of(skin)
 
 
 func show_reticle(cross: bool) -> void:

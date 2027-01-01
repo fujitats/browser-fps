@@ -123,6 +123,7 @@ func _welcome(link: int, guest: Guest, m: Wire.GuestMessage) -> void:
 		_network.close_link(link, REFUSE_DELAY)
 		return
 	var player: Fighter = _world.add(m.name)
+	player.skin = m.skin
 	guest.id = player.id
 	_network.send(link, Wire.pack(Wire.welcome(player.id, _world.snapshot(), Tuning.changed())))
 	_announce(GameEvent.Kind.JOINED, player.name)

@@ -268,7 +268,7 @@ function Save-Shot($page, [string]$name) {
 
 # ---- ゲームの操作 ----
 # 画面はすべて1枚の絵(canvas)なので、ボタンは場所で押す。1280×720 のときの、ボタンの真ん中。menu.gd の並びを変えたら、-Shots の写しを見て直す
-$buttons = @{ solo = @(210, 169); create = @(117, 313); join = @(117, 362); resume = @(210, 119); leave = @(210, 675) }
+$buttons = @{ skin = @(266, 162); shark = @(656, 283); skinDone = @(640, 628); solo = @(210, 217); create = @(117, 361); join = @(117, 410); resume = @(210, 119); leave = @(210, 675) }
 
 # ページに先に入れておく見張り。ゲームは変えずに、通信の口(godot/web/net.js)を通るものを横から読む。画面の中身は直接読めないため
 $watch = @'
@@ -632,6 +632,12 @@ try {
   Assert-That '部屋を作れる' ($code -match '^[A-Z0-9]{6}$') $code
   Save-Shot $a '6-invite'
   Invoke-Click $a 'resume'
+  # 参加者だけスキンを選び、開き直してから入る。覚えていれば、部屋の親にもサメ(3番)で見える
+  Open-Game $b
+  foreach ($step in 'skin', 'shark') { Invoke-Click $b $step; Start-Sleep -Milliseconds 500 }
+  Save-Shot $b '6-skin'
+  Invoke-Click $b 'skinDone'
+  Start-Sleep -Milliseconds 1000 # ブラウザーの中に書き終わるまで
   Open-Game $b "?debug=1&room=$code"
   Invoke-Click $b 'join'
   Assert-That '招待URLから部屋に入れる' (Test-Playing $b 45) (Invoke-Js $b 'window.__seen.failed')
@@ -639,6 +645,7 @@ try {
   if (-not (Wait-Js $b "window.__seen.players.length === 2 && !!$me" 5)) { throw '参加できないので中断します' }
   $idB = Invoke-Js $b 'window.__seen.id'
   $onA = "window.__seen.player($idB)"
+  Assert-That '選んだスキンを開き直しても覚えていて、部屋の親にも同じに見える' ((Wait-Js $a "$onA.skin === 3" 3) -and (Invoke-Js $b "$me.skin === 3 && $host1.skin === undefined"))
   $far = { param($from, $to) [Math]::Sqrt([Math]::Pow($to.x - $from.x, 2) + [Math]::Pow($to.z - $from.z, 2)) }
 
   Write-Host '--- 動き ---'
