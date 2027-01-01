@@ -207,6 +207,32 @@ static func _short(value: Variant) -> Variant:
 	return value
 
 
+## 一覧を見ている人に知らせる、部屋のようす。この形を変えても、VERSION の印は変えなくてよい(部屋の中の通信には使わない)。
+static func card(code: String, name: String, humans: int, map: int, clock: RoundClock) -> Dictionary:
+	return {"type": "room", "version": VERSION, "code": code, "name": name, "humans": humans, "max": Rules.MAX_HUMANS,
+		"map": map, "resting": clock.resting, "left": snappedf(clock.left, 0.1)}
+
+
+## 相手の画面は信用しない。一覧に出せないものは null。
+static func to_card(m: Dictionary) -> RoomCard:
+	if m.get("type") != "room" or not m.get("code") is String or not m.get("name") is String or not m.get("version") is String \
+			or not _within(m.get("humans"), 1, 99) or not _within(m.get("max"), 1, 99) or not _within(m.get("map"), 1, 99) \
+			or not m.get("resting") is bool or not _within(m.get("left"), 0.0, 86400.0):
+		return null
+	var made: RoomCard = RoomCard.new()
+	made.code = Network.normalize_code(m.code)
+	if made.code.is_empty():
+		return null
+	made.name = PlayerName.clean(m.name)
+	made.same_version = m.version == VERSION
+	made.humans = int(m.humans)
+	made.max_humans = int(m.max)
+	made.map = int(m.map)
+	made.resting = m.resting
+	made.left = m.left
+	return made
+
+
 static func single_event(event: GameEvent) -> Dictionary:
 	return {"type": "event", "event": from_event(event)}
 

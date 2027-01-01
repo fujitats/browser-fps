@@ -4,10 +4,17 @@ const LIB_INTEGRITY = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc
 const PREFIX = 'blockarena-v1-';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CONNECT_TIMEOUT = 20000;
+// 部屋の一覧。部屋を作った人は、決まった番号の掲示場所を1つ取り、見に来た人へ直接知らせる。見る人は、全部の場所を順に訪ねる。
+// 場所の数だけ、同時に一覧へ出せる。増やすと、見る人が接続サービスへ頼む回数も増える
+// ?debug=1 で開いた人どうしは別の一覧にする。開発や自動確認の部屋が、遊ぶ人の一覧に混ざらない
+const BOARD = PREFIX + (new URLSearchParams(location.search).get('debug') === '1' ? 'test-' : 'open-'), BOARD_PLACES = 8;
+const BOARD_AGAIN = 10000; // 空いた場所を取り直す・訪ね直すまで
+const BOARD_ANSWER = 10000; // 訪ねた場所の返事を待つ長さ。誰もいなければ、公開サーバーは約5秒で知らせる
+const BOARD_VISITORS = 32; // 1つの部屋が同時に知らせる相手の上限
 
 export class NetError extends Error {}
 
-const SERVICE_DOWN = '接続サービス(PeerJS)につながりません。通信状態を確認して、少し待ってからやり直してください。';
+const SERVICE_DOWN = '接続サービスにつながりません。通信状態を確認して、少し待ってからやり直してください。';
 const P2P_FAILED = '相手と直接つながりませんでした。会社や学校の回線、一部の携帯回線では接続できないことがあります。別の回線で試してください。';
 
 function loadLibrary() {
@@ -134,4 +141,76 @@ export async function joinRoom(code) {
       resolve({ link, close: () => { link.close(); peer.destroy(); } });
     });
   });
+}
+
+/** 作った部屋を一覧に出す。出せているかが変わると onListed(true / false) を呼ぶ。場所が空いていなければ、空くまで待つ。 */
+export function listRoom(onListed) {
+  const visitors = new Set();
+  let peer = null, card = null, over = false, timer = 0;
+  const lose = () => {
+    peer = null;
+    visitors.clear();
+    if (over) return;
+    onListed(false);
+    timer = setTimeout(claim, BOARD_AGAIN);
+  };
+  async function claim() {
+    const first = Math.floor(Math.random() * BOARD_PLACES);
+    for (let i = 0; i < BOARD_PLACES && !over; i++) {
+      let made;
+      try { made = await openPeerOnce(BOARD + (first + i) % BOARD_PLACES); }
+      catch (e) { if (e instanceof NetError) break; continue; } // 先に取られていたら、次の場所へ
+      if (over) { made.destroy(); return; }
+      peer = made;
+      peer.on('error', () => {});
+      peer.on('disconnected', () => { if (peer === made) { made.destroy(); lose(); } });
+      peer.on('connection', (conn) => {
+        if (visitors.size >= BOARD_VISITORS) { conn.close(); return; }
+        const link = wrap(conn);
+        visitors.add(link);
+        link.onClose = () => visitors.delete(link);
+        conn.on('open', () => { if (card) link.send(card); });
+      });
+      onListed(true);
+      return;
+    }
+    if (!over) lose();
+  }
+  claim();
+  return {
+    tell(latest) { card = latest; for (const link of visitors) link.send(card); },
+    close() { over = true; clearTimeout(timer); peer?.destroy(); },
+  };
+}
+
+/** 一覧を見る。部屋とつながるたびに onFound(link) を、全部の場所を一度見終えるたびに onSearched() を呼ぶ。 */
+export async function watchRooms({ onFound, onSearched }) {
+  await loadLibrary();
+  const peer = await openPeer(undefined), visits = new Map();
+  let timer = 0;
+  keepRegistered(peer, () => {});
+  peer.on('error', (e) => { if (e.type === 'peer-unavailable') for (const [id, visit] of visits) if (e.message.endsWith(id)) visit.nobody(); });
+  const visit = (id) => new Promise((done) => {
+    const conn = peer.connect(id, { reliable: true, serialization: 'json' });
+    if (!conn) { done(); return; }
+    const end = () => { clearTimeout(limit); if (visits.get(id) === mine) visits.delete(id); done(); };
+    const mine = { nobody: () => { if (!conn.open) { conn.close(); end(); } } };
+    const limit = setTimeout(mine.nobody, BOARD_ANSWER);
+    visits.set(id, mine);
+    const link = wrap(conn);
+    conn.on('open', () => { clearTimeout(limit); onFound(link); done(); });
+    conn.on('close', end);
+    conn.on('iceStateChanged', (state) => { if (state === 'failed') { conn.close(); end(); } });
+  });
+  const search = async () => {
+    if (!peer.disconnected) {
+      const empty = Array.from({ length: BOARD_PLACES }, (_, i) => BOARD + i).filter((id) => !visits.has(id));
+      await Promise.all(empty.map(visit));
+      if (peer.destroyed) return;
+      onSearched();
+    }
+    timer = setTimeout(search, BOARD_AGAIN);
+  };
+  search();
+  return { close: () => { clearTimeout(timer); peer.destroy(); } };
 }

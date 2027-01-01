@@ -24,6 +24,9 @@ var arena: ArenaView = ArenaView.new()
 var hud: Hud = Hud.new()
 var menu: Menu = Menu.new()
 var skins: SkinPicker = SkinPicker.new()
+var browser: RoomBrowser = RoomBrowser.new()
+## 見ている間だけある、開いている部屋の一覧
+var _rooms: RoomList = null
 var sounds: Sounds = Sounds.new()
 var soundscape: Soundscape = null
 var _settings: Settings
@@ -56,12 +59,16 @@ func _ready() -> void:
 	layer.add_child(hud)
 	layer.add_child(menu)
 	layer.add_child(skins)
+	layer.add_child(browser)
 	add_child(sounds)
 	hud.visible = false
 	menu.player_name = _settings.player_name
 	menu.start_pressed.connect(start)
 	menu.create_pressed.connect(create_room)
 	menu.join_pressed.connect(join_room)
+	menu.browse_pressed.connect(_open_browser)
+	browser.chosen.connect(_join_listed)
+	browser.closed.connect(_close_rooms)
 	menu.copy_pressed.connect(func() -> void: Browser.copy(Browser.invite_url(play.session.code), menu.show_copied))
 	menu.resume_pressed.connect(resume)
 	menu.leave_pressed.connect(leave)
@@ -172,7 +179,11 @@ func start() -> void:
 
 func create_room() -> void:
 	_open("部屋を作っています…", func() -> Session:
-		return HostSession.new(menu.player_name, Rules.ROOM_BOTS if menu.with_bots else 0, make_network.call(), null, first_map))
+		var session: HostSession = HostSession.new(menu.player_name, Rules.ROOM_BOTS if menu.with_bots else 0, make_network.call(), null, first_map)
+		session.listed = menu.listed
+		menu.show_listing(session.listed, false)
+		session.listing_changed.connect(func(shown: bool) -> void: menu.show_listing(true, shown))
+		return session)
 
 
 func join_room() -> void:
@@ -180,7 +191,28 @@ func join_room() -> void:
 	if code.is_empty():
 		menu.show_status("招待コードは6文字です。")
 		return
+	_join(code)
+
+
+func _join(code: String) -> void:
 	_open("部屋に接続しています…", func() -> Session: return GuestSession.new(menu.player_name, code, make_network.call()))
+
+
+func _open_browser() -> void:
+	_rooms = RoomList.new(make_network.call())
+	browser.show_list(_rooms)
+	browser.open()
+
+
+func _close_rooms() -> void:
+	_rooms.close()
+	_rooms = null
+
+
+## 一覧で選んだ部屋に入る。
+func _join_listed(code: String) -> void:
+	browser.close()
+	_join(code)
 
 
 func _open(message: String, make_session: Callable) -> void:
@@ -226,7 +258,7 @@ func _on_entered() -> void:
 	play.hurt.connect(_on_hurt)
 	hud.reset()
 	hud.show_room(session.code)
-	menu.show_invite(session.code, Browser.invite_url(session.code))
+	menu.show_invite(session.code, Browser.invite_url(session.code), session.is_host)
 	menu.show_bot_rule(not session.is_host)
 	hud.visible = true
 	Browser.set_playing(true)
@@ -355,6 +387,9 @@ func _on_button(event: InputEventMouseButton) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _rooms != null:
+		_rooms.update(delta)
+		browser.show_list(_rooms)
 	if _joining != null:
 		var joining: Session = _joining # 待つ間に _joining が空になっても、終わるまで消さない
 		joining.wait(delta)

@@ -5,6 +5,7 @@ extends Control
 signal start_pressed
 signal create_pressed
 signal join_pressed
+signal browse_pressed
 signal copy_pressed
 signal resume_pressed
 signal leave_pressed
@@ -52,12 +53,16 @@ var _skin: Button
 var _start: Button
 var _create: Button
 var _join: Button
+var _browse: Button
 var _with_bots: CheckBox = CheckBox.new()
+var _listed: CheckBox = CheckBox.new()
 var _code: LineEdit = LineEdit.new()
 var _invite: VBoxContainer = VBoxContainer.new()
 var _invite_code: Label = Label.new()
 var _invite_url: LineEdit = LineEdit.new()
 var _invite_note: Label = Label.new()
+## 部屋を作った人に出す、一覧に出ているかの知らせ
+var _listing: Label = Label.new()
 var _copy: Button
 var _status: Label = Label.new()
 var _reticle_buttons: Array[Button] = []
@@ -78,6 +83,11 @@ var player_name: String:
 var with_bots: bool:
 	get:
 		return _with_bots.button_pressed
+
+## 作る部屋を、開いている部屋の一覧に出すか
+var listed: bool:
+	get:
+		return _listed.button_pressed
 
 ## 相手から受け取った招待コード
 var code: String:
@@ -128,7 +138,7 @@ func show_pause() -> void:
 
 ## 始める準備をしている間は、もう一度押せないようにする。
 func set_busy(busy: bool, message: String = "") -> void:
-	for button: Button in [_start, _create, _join, _skin]:
+	for button: Button in [_start, _create, _join, _browse, _skin]:
 		button.disabled = busy
 	_status.text = message
 
@@ -137,11 +147,19 @@ func show_status(message: String) -> void:
 	_status.text = message
 
 
-## 一時停止の画面に、相手に送るものを出す。code が空なら、1人遊びなので出さない。
-func show_invite(room_code: String, url: String) -> void:
+## 一時停止の画面に、相手に送るものを出す。code が空なら、1人遊びなので出さない。hosting は、自分が部屋を作ったか。
+func show_invite(room_code: String, url: String, hosting: bool = false) -> void:
+	_listing.visible = hosting
 	_invite.visible = not room_code.is_empty()
 	_invite_code.text = "招待コード " + room_code
 	_invite_url.text = url
+
+
+## 作った部屋が一覧に出ているかを知らせる。wanted は、出すと決めて作ったか。
+func show_listing(wanted: bool, shown: bool) -> void:
+	_listing.text = "一覧には出していません。招待した人だけが入れます。" if not wanted \
+			else "開いている部屋の一覧に出ています。誰でも入れます。" if shown \
+			else "今は一覧に出せていません。出せるようになったら、自動で出ます。招待した人は入れます。"
 
 
 ## コピーできなければ、自分でコピーできるように選んでおく。
@@ -157,8 +175,13 @@ func show_copied(ok: bool) -> void:
 func _online() -> Control:
 	_create = _button("部屋を作る", create_pressed)
 	_join = _button("部屋に入る", join_pressed)
-	_with_bots.text = "部屋にボットも入れる"
-	_with_bots.focus_mode = Control.FOCUS_NONE
+	_browse = _button("開いている部屋を見る", browse_pressed)
+	_with_bots.text = "ボットも入れる"
+	_listed.text = "一覧に出す"
+	_listed.tooltip_text = "外すと、招待した人だけが入れます。"
+	_listed.button_pressed = true
+	for box: CheckBox in [_with_bots, _listed]:
+		box.focus_mode = Control.FOCUS_NONE
 	_code.placeholder_text = "招待コード"
 	_code.max_length = Network.CODE_LENGTH
 	_code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -168,8 +191,9 @@ func _online() -> Control:
 			join_pressed.emit())
 	var heading: Label = Label.new()
 	heading.text = "オンライン対戦"
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var column: VBoxContainer = VBoxContainer.new()
-	for item: Control in [heading, _row([_create, _with_bots]), _row([_code, _join])]:
+	for item: Control in [_row([heading, _browse]), _row([_create, _with_bots, _listed]), _row([_code, _join])]:
 		column.add_child(item)
 	return column
 
@@ -186,7 +210,8 @@ func _fill_invite() -> void:
 	_invite_url.editable = false
 	_invite_note.text = "相手には招待URLを送ってください。"
 	_invite_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for item: Control in [_invite_code, _invite_note, _invite_url, _copy]:
+	_listing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for item: Control in [_invite_code, _listing, _invite_note, _invite_url, _copy]:
 		_invite.add_child(item)
 	_invite.visible = false
 
