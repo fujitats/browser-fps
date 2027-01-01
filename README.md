@@ -145,8 +145,11 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 Windows と Microsoft Edge があれば、作った `_site/` を画面なしの Edge で開き、一通りの動作を確かめられます（約1分）。ゲームを変えたら、先に `_site/` を作り直してください。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\check.ps1
+powershell -ExecutionPolicy Bypass -File tools\check.ps1          # relay 以外の5組
+powershell -ExecutionPolicy Bypass -File tools\check.ps1 -Relay   # relay も入れた6組。通信を変えたとき
 ```
+
+CPU を多く使うので、PC 全体で同時に1つしか動きません。ほかのフォルダーで動いていれば、終わるまで待ちます（待っている間は、そう表示します）。ポートは空いている所を自動で選びます。描くのは毎秒60コマまでにします（確認のときだけで、ゲームの設定は変わりません）。
 
 | 組（`-Part`） | 確かめること |
 | --- | --- |
@@ -155,7 +158,7 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 | `online` | 2つのブラウザでの部屋の作成と参加、選んだスキンを覚えていて相手に届くこと、移動・射撃・サーチなどの操作が互いに届くこと、退出 |
 | `room` | 満員、版の違い、サーチの結果の届き先、復活後の無敵、突然の切断、ない招待コード |
 | `list` | 開いている部屋の一覧に出る・消える、選んで入る、満員の部屋は選べない、「一覧に出す」を外した部屋は出ない |
-| `relay` | PeerJS の公開サーバー（部屋の一覧を含む）と中継サーバー |
+| `relay` | PeerJS の公開サーバー（部屋の一覧を含む）と中継サーバー。`-Relay` か `-Part relay` を付けたときと、CI（環境変数 `CI`）でだけ流れる |
 
 ルール・動き方・マップ・ボット・音の計算は、下の「テスト」で確かめます。画面のボタンは場所で押すので、メニューの並びを変えたら `tools\check.ps1` の `$buttons` も直します。
 
