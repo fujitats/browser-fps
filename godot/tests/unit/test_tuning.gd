@@ -413,7 +413,7 @@ func test_参加者の画面では見るだけで_出ると自分の値に戻る
 	TuningStore.save({"Rules.MAX_HP": 50})
 	var main: Main = _main(true)
 	Tuning.apply({"Rules.MAX_HP": 250}) # 同じ数値を共有しているので、親の分に戻す
-	main.menu.code = FakeNetwork.CODE
+	main.menu.online.code = FakeNetwork.CODE
 	main.join_room()
 	await wait_process_frames(4)
 	for i: int in 5:

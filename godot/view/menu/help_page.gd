@@ -1,0 +1,44 @@
+class_name HelpPage
+extends VBoxContainer
+## 操作方法。操作を足したら、ここの一覧にも足す。
+
+## 操作の一覧。[すること, キー…, 説明]。「~」で始まるものは、キーではなくつなぎの言葉。説明は、カーソルを合わせると出る
+const MOVES: Array[Array] = [
+	["移動", "W", "A", "S", "D", ""],
+	["視点を動かす", "マウス", ""],
+	["ダッシュ", "Shift", "~を押しながら前進", ""],
+	["ジャンプ", "Space", ""],
+	["ブリンク", "~空中で", "Space", "移動キーの向きへ一気に進みます。上を向くと高く上がります。"],
+	["しゃがむ", "C", "低い通路を通れます。撃つ弾も散りにくくなります。"],
+	["スライディング", "~ダッシュ中に", "C", ""],
+]
+const FIGHTS: Array[Array] = [
+	["撃つ", "左クリック", "撃ち続けると弾が散ります。止めると戻ります。"],
+	["スコープ", "右クリック", "~を押している間", ""],
+	["残りの弾を一発で撃つ", "~スコープ中に", "左クリック", "残っている弾をすべて使う、強力な一発です。"],
+	["リロード", "R", ""],
+	["サーチ", "E", "壁の向こうも含む相手全員の、押した瞬間の位置が3秒見えます。"],
+	["すぐに復活", "~倒された後に", "Space", "復活した直後は無敵です。撃つと終わります。"],
+]
+const OTHERS: Array[Array] = [["一時停止と設定", "Esc", ""]]
+const CLOSE_WARNING: String = "Ctrl でもしゃがめますが、Ctrl + W はブラウザーのタブを閉じます。"
+
+
+func _init() -> void:
+	var warning: Label = MenuParts.make_note(CLOSE_WARNING)
+	for item: Control in [MenuParts.make_heading("動く"), _keys(MOVES), MenuParts.make_gap(), MenuParts.make_heading("戦う"), _keys(FIGHTS), MenuParts.make_gap(), MenuParts.make_heading("そのほか"), _keys(OTHERS), warning]:
+		add_child(item)
+
+
+func _keys(list: Array[Array]) -> VBoxContainer:
+	var rows: Array[Control] = []
+	for each: Array in list:
+		var action: Label = MenuParts.make_text(each[0])
+		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var row: HBoxContainer = MenuParts.make_row([action])
+		row.theme_type_variation = "Keys"
+		row.tooltip_text = each[-1]
+		for part: String in each.slice(1, -1):
+			row.add_child(MenuParts.make_text(part.trim_prefix("~"), "Small" if part.begins_with("~") else "KeyCap"))
+		rows.append(row)
+	return MenuParts.make_column(rows)

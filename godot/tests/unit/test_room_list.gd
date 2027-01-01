@@ -143,11 +143,6 @@ func test_版が違う部屋は_上限やマップが違っていても_選べ�
 	assert_eq([card.humans, card.max_humans, card.can_enter()], [5, 8, false])
 
 
-func test_全部のマップに_一覧に出す名前がある() -> void:
-	for map: int in range(1, Arena.COUNT + 1):
-		assert_has(RoomBrowser.MAP_NAMES, map)
-
-
 # ---- 画面 ----
 
 func _main() -> Main:
@@ -175,7 +170,7 @@ func test_一覧から選ぶと_招待なしで入れる() -> void:
 	var host: HostSession = _host("あおい", "AAAAAA")
 	_host("みどり", "BBBBBB")
 	var main: Main = _main()
-	main.menu._browse.pressed.emit()
+	main.menu.online._browse.pressed.emit()
 	assert_eq(main.browser._message.text, "部屋を探しています…")
 	_step(main, 3)
 	assert_eq(main.browser._rows.size(), 2)
@@ -190,7 +185,7 @@ func test_一覧から選ぶと_招待なしで入れる() -> void:
 	assert_not_null(main.play)
 	assert_eq(main.play.session.code, "AAAAAA")
 	assert_eq(host._world.human_count(), 2)
-	assert_false(main.menu._listing.visible, "参加者には、一覧に出ているかを出さない")
+	assert_false(main.menu.invite._listing.visible, "参加者には、一覧に出ているかを出さない")
 	main.leave()
 
 
@@ -232,18 +227,18 @@ func test_つながらないときは理由を出し_自動でやり直す() -> 
 func test_知らない人とつながることを_押す前に知らせる() -> void:
 	var main: Main = _main()
 	await wait_process_frames(2)
-	for note: String in [Menu.BROWSE_NOTE, Menu.LISTED_NOTE]:
+	for note: String in [OnlineSection.BROWSE_NOTE, OnlineSection.LISTED_NOTE]:
 		assert_string_contains(note, "IP アドレス")
 		var shown: Array = main.menu.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == note and l.is_visible_in_tree())
 		assert_eq(shown.size(), 1, note)
-	assert_string_contains(Menu.LISTED_NOTE, "誰でも入れ")
+	assert_string_contains(OnlineSection.LISTED_NOTE, "誰でも入れ")
 
 
 func test_作る部屋は初めは一覧に出し_外すと招待だけになる() -> void:
 	var main: Main = _main()
-	assert_true(main.menu.listed)
+	assert_true(main.menu.online.listed)
 	for listed: bool in [true, false]:
-		main.menu._listed.button_pressed = listed
+		main.menu.online._listed.button_pressed = listed
 		main.create_room()
 		await wait_process_frames(4)
 		for i: int in 3:
@@ -251,6 +246,6 @@ func test_作る部屋は初めは一覧に出し_外すと招待だけになる
 		_watch()
 		_list.update(DT)
 		assert_eq(_list.cards.size(), int(listed))
-		assert_true(main.menu._listing.is_visible_in_tree())
-		assert_string_contains(main.menu._listing.text, "誰でも入れます" if listed else "招待した人だけ")
+		assert_true(main.menu.invite._listing.is_visible_in_tree())
+		assert_string_contains(main.menu.invite._listing.text, "誰でも入れます" if listed else "招待した人だけ")
 		main.leave()

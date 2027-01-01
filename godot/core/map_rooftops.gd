@@ -4,6 +4,9 @@ extends MapParts
 ## 真ん中の 44m 四方がもとのマップで、そのまわりに外側の区画を足し、面積を約2倍にしてある。
 ## 並び順は当たり判定の結果に効く。形か順を変えたら、tests/export_golden.gd で記録し直す。
 
+## 画面に出す名前
+const NAME: String = "屋上の町"
+
 const SPAWNS: Array[Vector2i] = [
 	Vector2i(-18, -18), Vector2i(18, 18), Vector2i(18, -18), Vector2i(-18, 18),
 	Vector2i(0, -18), Vector2i(0, 18), Vector2i(-18, 0), Vector2i(18, 0),

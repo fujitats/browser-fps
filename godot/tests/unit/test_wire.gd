@@ -2,19 +2,20 @@ extends GoldenTest
 ## 送り合う知らせの形。参加者から届いたものの検査は、正解の記録と比べる(test_golden.gd)。
 
 
-func test_版が_通信の形とマップの形と部屋の上限に合っている() -> void:
-	assert_eq(Wire.VERSION, "%s+z+round+points+heal+vote+rules+pellets+skin%d+maps%s+max%d" % [GoldenRecorder.version(), Skins.KEYS.size(), _other_maps(), Rules.MAX_HUMANS], "マップの形を変えたら、Wire.VERSION も新しい値に直してください")
+func test_版は_マップ1の形に合い_印とほかのマップの形とスキンの数と部屋の上限が入る() -> void:
+	assert_string_starts_with(Wire.VERSION, GoldenRecorder.version() + "+")
+	var others: Array[GDScript] = Arena.MAPS.slice(1)
+	assert_string_ends_with(Wire.VERSION, "+skin%d+maps%s+max%d" % [Skins.KEYS.size(), WireVersion.shape_of(others), Rules.MAX_HUMANS])
+	assert_ne(WireVersion.shape_of(others), WireVersion.shape_of(Arena.MAPS), "マップが増えれば変わる")
 
 
-## 2つ目からのマップの形を短くまとめたもの。形が違う版どうしは、同じ部屋に入れない。
-func _other_maps() -> String:
-	var shape: PackedStringArray = PackedStringArray()
-	for number: int in range(Arena.FIRST + 1, Arena.FIRST + Arena.COUNT):
-		Arena.use(number)
-		for b: MapBox in Arena.boxes:
-			shape.append("%.3f,%.3f,%.3f,%.3f,%.3f,%.3f" % [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1])
-	Arena.use(Arena.FIRST)
-	return "\n".join(shape).md5_text().left(6)
+## 印のファイルを足すだけで、版が変わる。
+func test_版には_印のファイルの名前が全部入る() -> void:
+	var files: PackedStringArray = DirAccess.get_files_at(WireVersion.MARKS_FOLDER)
+	var names: Array = Array(files).filter(func(f: String) -> bool: return f.ends_with(".gd")).map(func(f: String) -> String: return f.get_basename())
+	assert_gt(names.size(), 0)
+	for mark: String in names:
+		assert_has(Wire.VERSION.split("+"), mark)
 
 
 func test_マップの番号は_正しいものだけを読む() -> void:
@@ -23,7 +24,7 @@ func test_マップの番号は_正しいものだけを読む() -> void:
 	for number: int in range(2, Arena.COUNT + 1):
 		raw.map = float(number)
 		assert_eq(Wire.from_snapshot(Wire.to_snapshot(raw)).map, number)
-	for bad: Variant in [0, 7, 1.5, -1, "2", null]:
+	for bad: Variant in [0, Arena.COUNT + 1, 1.5, -1, "2", null]:
 		raw.map = bad
 		assert_null(Wire.to_snapshot(raw), str(bad))
 

@@ -68,12 +68,12 @@ func _ready() -> void:
 	hud.visible = false
 	menu.player_name = _settings.player_name
 	menu.start_pressed.connect(start)
-	menu.create_pressed.connect(create_room)
-	menu.join_pressed.connect(join_room)
-	menu.browse_pressed.connect(_open_browser)
+	menu.online.create_pressed.connect(create_room)
+	menu.online.join_pressed.connect(join_room)
+	menu.online.browse_pressed.connect(_open_browser)
 	browser.chosen.connect(_join_listed)
 	browser.closed.connect(_close_rooms)
-	menu.copy_pressed.connect(func() -> void: Browser.copy(Browser.invite_url(play.session.code), menu.show_copied))
+	menu.invite.copy_pressed.connect(func() -> void: Browser.copy(Browser.invite_url(play.session.code), menu.invite.show_copied))
 	menu.resume_pressed.connect(resume)
 	menu.leave_pressed.connect(leave)
 	menu.skin_pressed.connect(func() -> void:
@@ -82,19 +82,19 @@ func _ready() -> void:
 	skins.closed.connect(func() -> void: menu.covered = false)
 	menu.show_skin(_settings.skin)
 	skins.chosen.connect(_on_skin_chosen)
-	menu.reticle_pressed.connect(_toggle_reticle)
+	menu.display.reticle_pressed.connect(_toggle_reticle)
 	menu.fullscreen_pressed.connect(_toggle_fullscreen)
-	menu.volume_changed.connect(_on_volume_changed)
-	menu.volume_chosen.connect(sounds.play_name.bind(SoundCue.Name.SHOT)) # 決めた音量を聞かせる
-	menu.fov_changed.connect(_on_fov_changed)
-	menu.max_fps_changed.connect(_on_max_fps_changed)
-	menu.sensitivity_changed.connect(_on_sensitivity_changed)
+	menu.sound.volume_changed.connect(_on_volume_changed)
+	menu.sound.volume_chosen.connect(sounds.play_name.bind(SoundCue.Name.SHOT)) # 決めた音量を聞かせる
+	menu.display.fov_changed.connect(_on_fov_changed)
+	menu.display.max_fps_changed.connect(_on_max_fps_changed)
+	menu.sensitivity.changed.connect(_on_sensitivity_changed)
 	menu.bot_level_changed.connect(_on_bot_level_changed)
 	_show_reticle()
 	_show_volume()
 	_show_fov()
 	_show_max_fps()
-	menu.show_sensitivity(_settings.sensitivities)
+	menu.sensitivity.show_values(_settings.sensitivities)
 	_show_bot_level()
 	if first_time:
 		menu.open_page(Menu.Page.HELP) # 初めての人には、操作方法を開いて見せる
@@ -103,8 +103,8 @@ func _ready() -> void:
 	if Arena.has(chosen):
 		first_map = chosen
 		_testing_maps = true
-	menu.code = Network.normalize_code(Browser.invited_code())
-	if not menu.code.is_empty():
+	menu.online.code = Network.normalize_code(Browser.invited_code())
+	if not menu.online.code.is_empty():
 		menu.show_status("招待されています。名前を入れて「部屋に入る」を押してください。")
 
 
@@ -190,15 +190,15 @@ func start() -> void:
 
 func create_room() -> void:
 	_open("部屋を作っています…", func() -> Session:
-		var session: HostSession = HostSession.new(menu.player_name, Rules.ROOM_BOTS if menu.with_bots else 0, make_network.call(), null, first_map)
-		session.listed = menu.listed
-		menu.show_listing(session.listed, false)
-		session.listing_changed.connect(func(shown: bool) -> void: menu.show_listing(true, shown))
+		var session: HostSession = HostSession.new(menu.player_name, Rules.ROOM_BOTS if menu.online.with_bots else 0, make_network.call(), null, first_map)
+		session.listed = menu.online.listed
+		menu.invite.show_listing(session.listed, false)
+		session.listing_changed.connect(func(shown: bool) -> void: menu.invite.show_listing(true, shown))
 		return session)
 
 
 func join_room() -> void:
-	var code: String = Network.normalize_code(menu.code)
+	var code: String = Network.normalize_code(menu.online.code)
 	if code.is_empty():
 		menu.show_status("招待コードは6文字です。")
 		return
@@ -271,8 +271,8 @@ func _on_entered() -> void:
 	play.hurt.connect(_on_hurt)
 	hud.reset()
 	hud.show_room(session.code)
-	menu.show_invite(session.code, Browser.invite_url(session.code), session.is_host)
-	menu.show_bot_rule(not session.is_host)
+	menu.invite.show_room(session.code, Browser.invite_url(session.code), session.is_host)
+	menu.bots.show_rule(not session.is_host)
 	hud.visible = true
 	Browser.set_playing(true)
 	if tuning != null: # 用意をしている間に開いていたら、試合に移る
@@ -482,7 +482,7 @@ func _process(delta: float) -> void:
 		spread = arena.angle_to_pixels(Spread.angle(play.weapon.heat, play.body), hud.size.x)
 	hud.show_play(play, spread, delta)
 	var latest: Snapshot = play.buffer.latest()
-	menu.show_match(latest.find(play.session.my_id).hp, latest.clock)
+	menu.match_state.show_match(latest.find(play.session.my_id).hp, latest.clock)
 
 
 static func _now() -> float:
@@ -549,7 +549,7 @@ func _toggle_reticle() -> void:
 
 func _show_reticle() -> void:
 	hud.aim.cross = _settings.cross_reticle
-	menu.show_reticle(_settings.cross_reticle)
+	menu.display.show_reticle(_settings.cross_reticle)
 
 
 func _on_volume_changed(kind: Settings.Volume, value: int) -> void:
@@ -561,7 +561,7 @@ func _on_volume_changed(kind: Settings.Volume, value: int) -> void:
 func _show_volume() -> void:
 	var volumes: Dictionary[Settings.Volume, int] = _settings.volumes
 	sounds.mixer.set_volume(volumes[Settings.Volume.MASTER] / 100.0, volumes[Settings.Volume.EFFECTS] / 100.0)
-	menu.show_volume(volumes)
+	menu.sound.show_volume(volumes)
 
 
 func _on_fov_changed(value: float) -> void:
@@ -572,7 +572,7 @@ func _on_fov_changed(value: float) -> void:
 
 func _show_fov() -> void:
 	arena.fov = _settings.fov
-	menu.show_fov(_settings.fov)
+	menu.display.show_fov(_settings.fov)
 
 
 func _on_max_fps_changed(value: int) -> void:
@@ -584,13 +584,13 @@ func _on_max_fps_changed(value: int) -> void:
 ## 自動(0)では上限を付けない。描く回数はディスプレイの周期に合うので、その速さまで出る。
 func _show_max_fps() -> void:
 	Engine.max_fps = _settings.max_fps
-	menu.show_max_fps(_settings.max_fps)
+	menu.display.show_max_fps(_settings.max_fps)
 
 
 func _on_sensitivity_changed(kind: Settings.Sensitivity, value: float) -> void:
 	_settings.sensitivities[kind] = value
 	_settings.save()
-	menu.show_sensitivity(_settings.sensitivities)
+	menu.sensitivity.show_values(_settings.sensitivities)
 
 
 func _on_bot_level_changed(value: BotStrength.Level) -> void:

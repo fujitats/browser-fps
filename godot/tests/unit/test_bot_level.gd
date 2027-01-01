@@ -34,7 +34,7 @@ func _open() -> Main:
 ## タイトル(0)か一時停止(1)の「弱」「中」「強」を押す。
 func _press(main: Main, text: String, at: int) -> void:
 	var found: Array[Button] = []
-	for button: Button in main.menu._level_buttons:
+	for button: Button in main.menu._title_level._buttons.keys() + main.menu.bots.level._buttons.keys():
 		if button.text == text:
 			found.append(button)
 	assert_eq(found.size(), 2, "タイトルと一時停止の両方にある")
@@ -44,7 +44,7 @@ func _press(main: Main, text: String, at: int) -> void:
 
 func _chosen(main: Main) -> Array[String]:
 	var names: Array[String] = []
-	for button: Button in main.menu._level_buttons:
+	for button: Button in main.menu._title_level._buttons.keys() + main.menu.bots.level._buttons.keys():
 		if button.button_pressed:
 			names.append(button.text)
 	return names
@@ -142,7 +142,7 @@ func test_1人用では選んだ強さで始まり_一時停止で変えると�
 	main._physics_process(DT)
 	var world: GameWorld = _world(main.play.session)
 	assert_eq(world.bot_level, WEAK)
-	assert_false(main.menu._bot_rule.visible)
+	assert_false(main.menu.bots._rule.visible)
 	main.pause()
 	_press(main, "強", 1)
 	for p: Fighter in world.players.values():
@@ -154,17 +154,17 @@ func test_1人用では選んだ強さで始まり_一時停止で変えると�
 func test_オンラインでは_部屋を作った人の設定だけで決まる() -> void:
 	var host: Main = _open()
 	_press(host, "強", 0)
-	host.menu._with_bots.button_pressed = true
+	host.menu.online._with_bots.button_pressed = true
 	host.create_room()
 	await wait_process_frames(4)
 	host._physics_process(DT)
 	host._physics_process(DT)
 	var world: GameWorld = _world(host.play.session)
 	assert_eq(world.bot_level, STRONG)
-	assert_false(host.menu._bot_rule.visible, "作った人には断りを出さない")
+	assert_false(host.menu.bots._rule.visible, "作った人には断りを出さない")
 	var guest: Main = _open()
 	_press(guest, "弱", 0)
-	guest.menu.code = FakeNetwork.CODE
+	guest.menu.online.code = FakeNetwork.CODE
 	guest.join_room()
 	await wait_process_frames(4)
 	for i: int in 5:
@@ -172,7 +172,7 @@ func test_オンラインでは_部屋を作った人の設定だけで決まる
 		host._physics_process(DT)
 	assert_not_null(guest.play, "部屋に入れた")
 	guest.pause()
-	assert_true(guest.menu._bot_rule.visible, "参加者には、部屋の決まりを伝える")
+	assert_true(guest.menu.bots._rule.visible, "参加者には、部屋の決まりを伝える")
 	_press(guest, "中", 1)
 	for i: int in 5:
 		guest._physics_process(DT)

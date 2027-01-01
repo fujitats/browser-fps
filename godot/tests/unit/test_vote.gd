@@ -75,7 +75,7 @@ func test_誰も投票しなければ_全部のマップからランダムに選
 
 func test_登録されているすべてのマップに_名前がある() -> void:
 	for number: int in Arena.numbers():
-		assert_true(Arena.NAMES.has(number), "マップ %d の名前を、arena.gd の NAMES に足してください。投票の画面に出ます" % number)
+		assert_ne(Arena.name_of(number), "マップ %d" % number, "投票の画面と部屋の一覧に出す名前")
 
 
 # ---- 試合の中 ----

@@ -6,11 +6,18 @@ extends RefCounted
 
 ## 中心から端まで。もとのマップの 22 から広げてあり、面積は (31 / 22)² = 1.99 倍
 const HALF: float = 31.0
-## 最初のマップの番号と、マップの数
+## 最初のマップの番号
 const FIRST: int = 1
-const COUNT: int = 6
-## 画面に出すマップの名前。番号ごと
-const NAMES: Dictionary[int, String] = {1: "屋上の町", 2: "塩の段丘", 3: "織り路地", 4: "渦巻きの塔", 5: "千本柱の庭", 6: "割れ谷の渡し"}
+## 遊べるマップ。並びの1つ目が番号 1。足すときは、形のファイルを作って最後に1行足す。名前・箱・出る所・巡回地点は、それぞれのファイルが持つ
+const MAPS: Array[GDScript] = [
+	preload("map_rooftops.gd"),
+	preload("map_terraces.gd"),
+	preload("map_weave.gd"),
+	preload("map_spiral.gd"),
+	preload("map_pillars.gd"),
+	preload("map_ravine.gd"),
+]
+static var COUNT: int = MAPS.size()
 
 ## 近くの箱を引く升目(1m ごと)に、余分に含める幅。体の半径と、1回の更新で動く距離の合計より大きくする
 const NEAR_MARGIN: float = 1.5
@@ -82,8 +89,9 @@ static func numbers() -> Array[int]:
 	return all
 
 
+## 画面に出す名前。知らない番号(違う版の部屋など)なら、番号で出す。
 static func name_of(p_number: int) -> String:
-	return NAMES.get(p_number, "マップ %d" % p_number)
+	return MAPS[p_number - FIRST].NAME if has(p_number) else "マップ %d" % p_number
 
 
 static func has(p_number: int) -> bool:
@@ -97,31 +105,10 @@ static func after(p_number: int) -> int:
 
 static func _make(p_number: int) -> Layout:
 	var layout: Layout = Layout.new()
-	match p_number:
-		1:
-			layout.boxes = RooftopsMap.boxes()
-			layout.spawns = RooftopsMap.SPAWNS
-			layout.waypoints = RooftopsMap.waypoints()
-		2:
-			layout.boxes = TerracesMap.boxes()
-			layout.spawns = TerracesMap.SPAWNS
-			layout.waypoints = TerracesMap.waypoints()
-		3:
-			layout.boxes = WeaveMap.boxes()
-			layout.spawns = WeaveMap.SPAWNS
-			layout.waypoints = WeaveMap.waypoints()
-		4:
-			layout.boxes = SpiralMap.boxes()
-			layout.spawns = SpiralMap.SPAWNS
-			layout.waypoints = SpiralMap.waypoints()
-		5:
-			layout.boxes = PillarsMap.boxes()
-			layout.spawns = PillarsMap.SPAWNS
-			layout.waypoints = PillarsMap.waypoints()
-		6:
-			layout.boxes = RavineMap.boxes()
-			layout.spawns = RavineMap.SPAWNS
-			layout.waypoints = RavineMap.waypoints()
+	var map: GDScript = MAPS[p_number - FIRST]
+	layout.boxes = map.boxes()
+	layout.spawns = map.SPAWNS
+	layout.waypoints = map.waypoints()
 	layout.near = _build_cells(layout.boxes, SIZE, 1.0, NEAR_MARGIN)
 	# 境目を通る線を取りこぼさないよう、わずかに広げて入れる
 	layout.on_ray = _build_cells(layout.boxes, RAY_SIZE, RAY_CELL, 1e-3)

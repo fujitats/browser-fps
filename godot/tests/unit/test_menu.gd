@@ -41,11 +41,11 @@ func _key(code: Key) -> void:
 
 ## 招待の欄とボットの断りまで出る、いちばん長いとき。
 func _fill() -> void:
-	_menu.show_invite("ABC234", "https://example.com/?room=ABC234")
-	_menu._invite_url.visible = true
-	_menu.show_bot_rule(true)
-	_menu.show_volume({Settings.Volume.MASTER: 100, Settings.Volume.EFFECTS: 100})
-	_menu.show_fov(Settings.DEFAULT_FOV)
+	_menu.invite.show_room("ABC234", "https://example.com/?room=ABC234")
+	_menu.invite._url.visible = true
+	_menu.bots.show_rule(true)
+	_menu.sound.show_volume({Settings.Volume.MASTER: 100, Settings.Volume.EFFECTS: 100})
+	_menu.display.show_fov(Settings.DEFAULT_FOV)
 	_menu.show_status("相手と直接つながりませんでした。会社や学校の回線、一部の携帯回線では接続できないことがあります。別の回線で試してください。")
 
 
@@ -113,7 +113,7 @@ func test_低い窓でも_一時停止の全部の項目に届いて押せる() 
 func test_つまみの上でホイールを回すと_値は変わらず画面が動く() -> void:
 	_menu.show_pause()
 	await wait_process_frames(4)
-	var bar: HSlider = _menu._sliders[0].bar
+	var bar: HSlider = _menu.sound._sliders[0].bar
 	bar.set_value_no_signal(50.0)
 	var at: Vector2 = await _reach(bar)
 	var before: int = _menu._scroll.scroll_vertical
@@ -172,15 +172,15 @@ func test_狭い窓でも_横にはみ出さない() -> void:
 
 func test_視野角の桁が増えても_つまみの長さは変わらない() -> void:
 	_menu.show_pause()
-	_menu.show_fov(Settings.MIN_FOV)
+	_menu.display.show_fov(Settings.MIN_FOV)
 	await _resize(NORMAL)
-	assert_eq(_menu._fov_number.text, "80°")
-	var length: float = _menu._fov_bar.size.x
+	assert_eq(_menu.display._fov_number.text, "80°")
+	var length: float = _menu.display._fov_bar.size.x
 	for fov: float in [Settings.DEFAULT_FOV, Settings.MAX_FOV]:
-		_menu.show_fov(fov)
+		_menu.display.show_fov(fov)
 		await wait_process_frames(2)
-		assert_eq(_menu._fov_bar.size.x, length)
-	assert_eq(_menu._fov_number.text, "120°")
+		assert_eq(_menu.display._fov_bar.size.x, length)
+	assert_eq(_menu.display._fov_number.text, "120°")
 
 
 func test_設定と操作方法は_1つずつ開き_もう一度押すと閉じる() -> void:
@@ -210,24 +210,24 @@ func test_狭い窓では_押した設定が見える所まで動く() -> void:
 func test_ボットの強さは_タイトルでは始めるボタンの下_一時停止では設定にある() -> void:
 	_menu.show_title()
 	_menu.open_page(Menu.Page.SETTINGS)
-	var shown: Callable = func() -> int: return _menu._level_buttons.keys().filter(func(button: Button) -> bool: return button.is_visible_in_tree()).size()
-	assert_eq(shown.call(), 3, "同じものを2か所に出さない")
+	var shown: Callable = func() -> int: return [_menu._title_level, _menu.bots.level].filter(func(row: BotLevelRow) -> bool: return row.is_visible_in_tree()).size()
+	assert_eq(shown.call(), 1, "同じものを2か所に出さない")
 	_menu.show_pause()
-	assert_eq(shown.call(), 3)
+	assert_eq(shown.call(), 1)
 
 
 func test_照準は_選んでいないものを押したときだけ切り替わる() -> void:
 	_menu.show_pause()
-	_menu.show_reticle(false)
+	_menu.display.show_reticle(false)
 	await _resize(NORMAL)
-	watch_signals(_menu)
+	watch_signals(_menu.display)
 	for step: Array in [[false, 0], [true, 1], [true, 1], [false, 2]]:
-		var at: Vector2 = (_menu._reticle_buttons.find_key(step[0]) as Button).get_global_rect().get_center()
+		var at: Vector2 = (_menu.display._reticle_buttons.find_key(step[0]) as Button).get_global_rect().get_center()
 		_click(at, true)
 		_click(at, false)
-		assert_signal_emit_count(_menu, "reticle_pressed", step[1])
-		for button: Button in _menu._reticle_buttons:
-			assert_eq(button.button_pressed, _menu._reticle_buttons[button] == step[0])
+		assert_signal_emit_count(_menu.display, "reticle_pressed", step[1])
+		for button: Button in _menu.display._reticle_buttons:
+			assert_eq(button.button_pressed, _menu.display._reticle_buttons[button] == step[0])
 
 
 func test_キーボードだけで_選んで始められる() -> void:
@@ -272,20 +272,20 @@ func test_スキンを選んでいる間は_後ろのボタンをキーボード
 
 
 func test_招待コードがそろうと_部屋に入るボタンが目立つ() -> void:
-	_menu.code = "ABC23"
-	assert_eq(_menu._join.theme_type_variation, &"")
-	_menu.code = "ABC234"
-	assert_eq(_menu._join.theme_type_variation, &"Ready")
+	_menu.online.code = "ABC23"
+	assert_eq(_menu.online._join.theme_type_variation, &"")
+	_menu.online.code = "ABC234"
+	assert_eq(_menu.online._join.theme_type_variation, &"Ready")
 
 
 func test_コピーできなければ_自分でコピーできるようにURLを出す() -> void:
-	_menu.show_invite("ABC234", "https://example.com/?room=ABC234")
+	_menu.invite.show_room("ABC234", "https://example.com/?room=ABC234")
 	_menu.show_pause()
-	_menu.show_copied(true)
-	assert_false(_menu._invite_url.visible)
-	_menu.show_copied(false)
-	assert_true(_menu._invite_url.is_visible_in_tree())
-	assert_eq(_menu._invite_url.get_selected_text(), "https://example.com/?room=ABC234")
+	_menu.invite.show_copied(true)
+	assert_false(_menu.invite._url.visible)
+	_menu.invite.show_copied(false)
+	assert_true(_menu.invite._url.is_visible_in_tree())
+	assert_eq(_menu.invite._url.get_selected_text(), "https://example.com/?room=ABC234")
 
 
 func test_一時停止の間も_体力と残り時間が_何を開いていても見える() -> void:
@@ -304,20 +304,20 @@ func test_一時停止の間も_体力と残り時間が_何を開いていて�
 	latest.find(main.play.session.my_id).hp = 25
 	latest.clock.left = 9.2
 	main._process(0.0)
-	assert_eq([main.menu._health.text, main.menu._health_bar.value, main.menu._round.text, main.menu._left.text], ["25", 25.0, "ラウンド 1", "残り 0:10"])
+	assert_eq([main.menu.match_state._health.text, main.menu.match_state._health_bar.value, main.menu.match_state._round.text, main.menu.match_state._left.text], ["25", 25.0, "ラウンド 1", "残り 0:10"])
 	for page: Menu.Page in [Menu.Page.NONE, Menu.Page.SETTINGS, Menu.Page.HELP]:
 		main.menu.open_page(page)
 		await wait_process_frames(2)
-		for shown: Control in [main.menu._health, main.menu._health_bar, main.menu._left]:
+		for shown: Control in [main.menu.match_state._health, main.menu.match_state._health_bar, main.menu.match_state._left]:
 			assert_true(shown.is_visible_in_tree())
 			assert_false(main.menu._pane.visible and shown.get_global_rect().intersects(main.menu._pane.get_global_rect()), "右の柱に隠れない")
 	latest.clock.resting = true
 	latest.clock.left = 5.5
 	main._process(0.0)
-	assert_eq([main.menu._round.text, main.menu._left.text], ["次のマップの投票まで", "6秒"])
+	assert_eq([main.menu.match_state._round.text, main.menu.match_state._left.text], ["次のマップの投票まで", "6秒"])
 	latest.clock.voting = true
 	main._process(0.0)
-	assert_eq([main.menu._round.text, main.menu._left.text], ["投票の締め切りまで", "6秒"])
+	assert_eq([main.menu.match_state._round.text, main.menu.match_state._left.text], ["投票の締め切りまで", "6秒"])
 
 
 func test_操作方法に_視点の動かし方と_一時停止のしかたがある() -> void:
