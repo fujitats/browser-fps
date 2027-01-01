@@ -55,6 +55,10 @@ static func _common() -> Array[SoundCue]:
 			cue.floor_kind = kind
 			cue.strength = 0.3 # その場のジャンプの着地
 			cues.append(cue)
+	for stage: int in range(2, KillStreak.STAGES + 1): # 続けて倒したときの音
+		var kill: SoundCue = SoundCue.new(SoundCue.Name.KILL)
+		kill.stage = stage
+		cues.append(kill)
 	for sound: SoundCue.Name in FROM_OTHERS:
 		for kind: Footing.Kind in kinds if sound in ON_FLOOR else kinds.slice(0, 1):
 			for far: bool in [false, true] if sound in [SoundCue.Name.SHOT, SoundCue.Name.HEAVY_SHOT] else [false]:
