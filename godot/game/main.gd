@@ -67,7 +67,10 @@ func _ready() -> void:
 	menu.copy_pressed.connect(func() -> void: Browser.copy(Browser.invite_url(play.session.code), menu.show_copied))
 	menu.resume_pressed.connect(resume)
 	menu.leave_pressed.connect(leave)
-	menu.skin_pressed.connect(func() -> void: skins.open(_settings.skin))
+	menu.skin_pressed.connect(func() -> void:
+		menu.covered = true
+		skins.open(_settings.skin))
+	skins.closed.connect(func() -> void: menu.covered = false)
 	menu.show_skin(_settings.skin)
 	skins.chosen.connect(_on_skin_chosen)
 	menu.reticle_pressed.connect(_toggle_reticle)
