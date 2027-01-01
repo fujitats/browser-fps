@@ -3,11 +3,18 @@ extends Node
 ## 画面の組み立てと操作。キーとマウスを試合に伝え、起きたことを表示と音に振り分ける。
 
 const MOUSE_SPEED: float = 0.0022
+## マウスの固定を断られたとき、頼み直す間隔と、あきらめるまでの秒。Esc で外した直後の約1秒は、ブラウザが必ず断る
+const HOLD_RETRY: float = 1.0
+const HOLD_GIVE_UP: float = 4.5
+## これだけ待っても固定されなければ、クリックするように知らせる
+const HOLD_NOTICE: float = 0.5
 
 ## 参加中の試合。タイトル画面では null
 var play: Play = null
 ## オンラインの試合に使う通信。テストで差し替える
 var make_network: Callable = func() -> Network: return BrowserNetwork.new()
+## マウスが固定されているか。テストで差し替える
+var holds_mouse: Callable = func() -> bool: return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 ## つながるのを待っている試合
 var _joining: Session = null
 ## 相手の都合で終わった理由。更新の途中では片付けず、終わってから片付ける
@@ -33,6 +40,8 @@ var _testing_maps: bool = false
 var _held: Dictionary[int, Key] = {}
 ## マウスが一度でも固定されたか。固定が外れたら(Esc など)一時停止にする
 var _was_captured: bool = false
+## 遊び始めてから、まだ一度も固定されていない秒
+var _unheld_for: float = 0.0
 
 
 func _ready() -> void:
@@ -227,6 +236,7 @@ func resume() -> void:
 	paused = false
 	menu.visible = false
 	_was_captured = false
+	_unheld_for = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -274,7 +284,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		_on_button(event as InputEventMouseButton)
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event is InputEventMouseMotion and holds_mouse.call():
 		var speed: float = MOUSE_SPEED * (ArenaView.scope_sensitivity() if play.controls.scoping else 1.0)
 		var moved: Vector2 = (event as InputEventMouseMotion).relative
 		play.look(-moved.x * speed, -moved.y * speed)
@@ -325,8 +335,9 @@ func _on_key(event: InputEventKey) -> void:
 
 func _on_button(event: InputEventMouseButton) -> void:
 	var controls: Controls = play.controls
-	if event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		resume() # ブラウザが固定を断っていたら、クリックで取り直す
+	if event.pressed and not holds_mouse.call():
+		resume() # ブラウザが固定を断っていたら、クリックで取り直す。このクリックでは撃たず、覗かず、無敵も終えない
+		return
 	if event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		play.click()
 	if event.button_index == MOUSE_BUTTON_LEFT:
@@ -344,16 +355,31 @@ func _physics_process(delta: float) -> void:
 		return
 	if play == null:
 		return
-	if not paused:
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			_was_captured = true
-		elif _was_captured:
-			pause()
+	_watch_mouse(delta)
 	play.tick(delta, _now())
 	arena.follow(play)
 	soundscape.settle()
 	if not _ended.is_empty():
 		leave(_ended)
+
+
+## マウスの固定は、頼んだ後に断られたり、Esc やウィンドウの切り替えで外れたりする。外れたら一時停止にし、断られたら頼み直して知らせる。
+func _watch_mouse(delta: float) -> void:
+	var captured: bool = holds_mouse.call()
+	if paused:
+		if captured: # 頼んでいた固定が、一時停止の後に届いた
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif captured:
+		_was_captured = true
+		_unheld_for = 0.0
+	elif _was_captured:
+		pause()
+	else:
+		var before: float = _unheld_for
+		_unheld_for += delta
+		if _unheld_for < HOLD_GIVE_UP and floorf(before / HOLD_RETRY) != floorf(_unheld_for / HOLD_RETRY):
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	hud.show_unheld(not paused and not captured and _unheld_for >= HOLD_NOTICE)
 
 
 func _process(delta: float) -> void:
