@@ -263,9 +263,9 @@ func _footfall(sound: SoundCue.Name, at: Array[float] = [], strength: float = 0.
 
 func test_自分の足音は_銃声よりずっと小さい() -> void:
 	for sound: SoundCue.Name in [SoundCue.Name.STEP_CROUCH, SoundCue.Name.STEP_WALK, SoundCue.Name.STEP_SPRINT, SoundCue.Name.JUMP]:
-		assert_between(_footfall(sound)[1], 0.01, 0.15, SoundRecorder.name_of(sound))
-	assert_between(_footfall(SoundCue.Name.SLIDE)[1], 0.01, 0.25, "スライディング")
-	assert_between(_footfall(SoundCue.Name.LAND, [], 1.0)[1], 0.01, 0.45, "いちばん強い着地")
+		assert_between(_footfall(sound)[1], 0.003, 0.06, SoundRecorder.name_of(sound))
+	assert_between(_footfall(SoundCue.Name.SLIDE)[1], 0.003, 0.1, "スライディング")
+	assert_between(_footfall(SoundCue.Name.LAND, [], 1.0)[1], 0.003, 0.18, "いちばん強い着地")
 
 
 func test_近くの相手の足音は_自分の足音より大きく_銃声より小さい() -> void:

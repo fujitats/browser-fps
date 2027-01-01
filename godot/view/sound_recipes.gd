@@ -27,15 +27,17 @@ const REACH_LAND_SOFT: float = 10.0
 const REACH_LAND_HARD: float = 32.0
 const REACH_APPEAR: float = 20.0
 
-## 足元で鳴る音の大きさ。自分の音は移動中ずっと鳴るので、銃声や合図を邪魔しないよう控えめにする。相手の音は、近くで方向が分かるように残す
-const STEP_OWN: float = 0.18
+## 足元で鳴る音の大きさ。自分の音は移動中ずっと鳴るので、かすかに分かるだけにする。相手の音は、近くで方向が分かるように残す
+const STEP_OWN: float = 0.07
 const STEP_OTHER: float = 0.7
-const LAND_OWN: float = 0.22
+const LAND_OWN: float = 0.085
 const LAND_OTHER: float = 0.5
-const JUMP_OWN: float = 0.2
+const JUMP_OWN: float = 0.08
 const JUMP_OTHER: float = 0.55
-const SLIDE_OWN: float = 0.2
+const SLIDE_OWN: float = 0.08
 const SLIDE_OTHER: float = 0.65
+const CROUCH_OWN: float = 0.16
+const CROUCH_OTHER: float = 0.4
 ## 床の録音ごとの、耳に聞こえる大きさの違いをそろえる倍率。木は低い音が多くて小さく、金属は高く響いて大きく聞こえる
 const FLOOR_LEVEL: Dictionary[SoundClips.Kind, float] = {SoundClips.Kind.STEP_STONE: 1.0, SoundClips.Kind.STEP_WOOD: 1.55, SoundClips.Kind.STEP_METAL: 0.75}
 ## 金属の足音は、録音どうしでも大きさが違うので、1つずつそろえる
@@ -132,7 +134,7 @@ static func make(cue: SoundCue) -> SoundSpec:
 			_slide(s, cue)
 		SoundCue.Name.CROUCH:
 			_underfoot(s, cue, REACH_CROUCH)
-			s.volume *= 0.4
+			s.volume *= CROUCH_OWN if mine else CROUCH_OTHER
 			s.echo = 0.0
 			s.clip(SoundClips.Kind.CLOTH, cue.take, 0.4)
 			s.tone(SINE, 90 if cue.up else 120, 120 if cue.up else 70, 0.07, 0.12, 0.03)
