@@ -48,6 +48,7 @@ func _ready() -> void:
 	# 画素の細かい画面でも文字が小さくならないようにする
 	_fit_scale()
 	get_window().size_changed.connect(_fit_scale)
+	var first_time: bool = not FileAccess.file_exists(Settings.path)
 	_settings = Settings.read()
 	add_child(arena)
 	var layer: CanvasLayer = CanvasLayer.new()
@@ -75,6 +76,8 @@ func _ready() -> void:
 	_show_fov()
 	_show_max_fps()
 	_show_bot_level()
+	if first_time:
+		menu.open_page(Menu.Page.HELP) # 初めての人には、操作方法を開いて見せる
 	_prepare_tuning()
 	var chosen: int = _chosen_map()
 	if Arena.has(chosen):

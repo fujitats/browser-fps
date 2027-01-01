@@ -1,6 +1,6 @@
 class_name Menu
 extends Control
-## タイトルと一時停止の画面。どちらも、暗くした背景の中央に1枚の板を出す。
+## タイトルと一時停止の画面。左の柱に、始める・戻るなど今することを置き、設定と操作方法は右の柱に1つずつ開く。
 
 signal start_pressed
 signal create_pressed
@@ -17,55 +17,84 @@ signal fov_changed(value: float)
 signal max_fps_changed(value: int)
 signal bot_level_changed(value: BotStrength.Level)
 
-const TITLE_HELP: String = """WASD: 移動 / マウス: 視点 / 左クリック: 射撃 / R: リロード / E: サーチ / Space: ジャンプ / Esc: メニュー
-E: 遠くや壁の向こうも含む相手全員の、押した瞬間の位置を3秒表示(使うと12秒待つ)
-右クリックを押している間: スコープ(撃つと残弾をすべて使う強力な一発)
-空中で Space: ブリンク(WASD で向きを選び、上を向くと高く上がる)
-Shift + 前進: ダッシュ / C か Ctrl: しゃがみ / ダッシュ中に C か Ctrl: スライディング
-Ctrl + W はブラウザのタブを閉じる操作と重なります。前に進みながらしゃがむときは C を使ってください。
-パソコン用のゲームです。階段から屋上に上がれます。低い通路は、しゃがむかスライディングで通れます。
-撃ち続けると弾が散り、照準の輪や十字が広がります。止めると戻り、しゃがむと散りにくくなります。
-倒されたら Space ですぐリスポーン。直後の5秒間は無敵です(クリックで終わる)。"""
+## 右の柱に開くもの
+enum Page { NONE, SETTINGS, HELP }
+
 const BOT_LEVELS: Dictionary[BotStrength.Level, String] = {BotStrength.Level.WEAK: "弱", BotStrength.Level.NORMAL: "中", BotStrength.Level.STRONG: "強"}
 const COPY: String = "招待URLをコピー"
-## 板の高さの上限。窓の高さに対する割合
-const PANEL_HEIGHT: float = 0.97
-## 板の幅。1280×720 の窓で、タイトルの説明がスクロールなしで収まる。狭い窓では、窓の幅まで縮める
-const PANEL_WIDTH: float = 660.0
-const PAUSE_HELP: String = """E: サーチ(壁の向こうも含む、相手全員の位置を見る)
-Shift: ダッシュ / C か Ctrl: しゃがみ・スライディング(前進中は C がおすすめ)
-撃ち続けると弾が散ります。短く区切るか、しゃがんで撃つと当てやすくなります。"""
+## 操作の一覧。[すること, キー…, 説明]。「~」で始まるものは、キーではなくつなぎの言葉。説明は、カーソルを合わせると出る
+const MOVES: Array[Array] = [
+	["移動", "W", "A", "S", "D", ""],
+	["ダッシュ", "Shift", "~を押しながら前進", ""],
+	["ジャンプ", "Space", ""],
+	["ブリンク", "~空中で", "Space", "移動キーの向きへ一気に進みます。上を向くと高く上がります。"],
+	["しゃがむ", "C", "低い通路を通れます。撃つ弾も散りにくくなります。"],
+	["スライディング", "~ダッシュ中に", "C", ""],
+]
+const FIGHTS: Array[Array] = [
+	["撃つ", "左クリック", "撃ち続けると弾が散ります。止めると戻ります。"],
+	["スコープ", "右クリック", "~を押している間", ""],
+	["残りの弾を一発で撃つ", "~スコープ中に", "左クリック", "残っている弾をすべて使う、強力な一発です。"],
+	["リロード", "R", ""],
+	["サーチ", "E", "壁の向こうも含む相手全員の、押した瞬間の位置が3秒見えます。"],
+	["すぐに復活", "~倒された後に", "Space", "復活した直後は無敵です。撃つと終わります。"],
+]
+const CLOSE_WARNING: String = "Ctrl でもしゃがめますが、Ctrl + W はブラウザーのタブを閉じます。"
+
+## 1280×720 の窓での大きさ。大きな窓では、文字や余白と一緒に MAX_SCALE 倍まで広げる
+const BASE: Vector2 = Vector2(1280.0, 720.0)
+const MAX_SCALE: float = 2.0
+const RAIL_WIDTH: float = 420.0
+const PANE_WIDTH: float = 540.0
+const CAPTION_WIDTH: float = 104.0
+const NUMBER_WIDTH: float = 58.0 # 「107.5°」まで、つまみの長さが変わらない幅
+const MARK_SIZE: float = 48.0
 
 
-## 音量のつまみ1本。タイトルと一時停止の両方にある。
+## 音量のつまみ1本。
 class VolumeSlider extends RefCounted:
 	var kind: Settings.Volume
 	var bar: HSlider
 	var number: Label
 
 
-var _title: Control
-var _pause: Control
+var _shade: ColorRect = ColorRect.new()
+var _scroll: ScrollContainer = ScrollContainer.new()
+var _columns: BoxContainer = BoxContainer.new()
+var _rail: PanelContainer = PanelContainer.new()
+var _pane: PanelContainer = PanelContainer.new()
+var _heading: Label = _text("", "Title")
+var _title: VBoxContainer
+var _pause: VBoxContainer
+var _leave: Button
 var _name: LineEdit = LineEdit.new()
 var _start: Button
+var _resume: Button
 var _create: Button
 var _join: Button
 var _with_bots: CheckBox = CheckBox.new()
 var _code: LineEdit = LineEdit.new()
 var _invite: VBoxContainer = VBoxContainer.new()
-var _invite_code: Label = Label.new()
+var _invite_code: Label = _text("", "Code")
 var _invite_url: LineEdit = LineEdit.new()
-var _invite_note: Label = Label.new()
 var _copy: Button
-var _status: Label = Label.new()
-var _reticle_buttons: Array[Button] = []
+var _status: Label = _text("", "Status")
+var _reticle_buttons: Dictionary[Button, bool] = {}
 var _sliders: Array[VolumeSlider] = []
-var _fov_bars: Array[HSlider] = []
-var _fov_numbers: Array[Label] = []
+var _fov_bar: HSlider
+var _fov_number: Label
 var _fps_buttons: Dictionary[Button, int] = {}
 var _level_buttons: Dictionary[Button, BotStrength.Level] = {}
+## 一時停止でだけ出す、ボットの強さ。タイトルでは「1人で遊ぶ」の下にある
+var _pause_bots: VBoxContainer
 ## 参加者の一時停止にだけ出す、ボットの強さの断り
-var _bot_rule: Label
+var _bot_rule: Label = _text("今は、部屋を作った人が選んだ強さです。", "Small")
+var _page: Page = Page.NONE
+var _pages: Dictionary[Page, Control] = {}
+var _page_buttons: Dictionary[Page, Button] = {}
+var _scale: float = 0.0
+## 最小の大きさ(1280×720 の窓での値)を、窓の大きさに合わせて変えるもの
+var _sizes: Dictionary[Control, Vector2] = {}
 
 var player_name: String:
 	get:
@@ -83,65 +112,99 @@ var code: String:
 		return _code.text
 	set(value):
 		_code.text = value
+		_show_ready()
 
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	_name.placeholder_text = PlayerName.FALLBACK
-	_name.max_length = PlayerName.MAX_LENGTH
-	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var ring: StyleBoxFlat = _name.get_theme_stylebox("focus").duplicate()
-	ring.set_expand_margin_all(0.0) # 外にはみ出すと、スクロールの枠で端が欠ける
-	_name.add_theme_stylebox_override("focus", ring)
-	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status.add_theme_color_override("font_color", Shapes.color(0xffd27a))
-	_start = _button("1人で遊ぶ(ボット戦)", start_pressed)
-	var name_label: Label = Label.new()
-	name_label.text = "名前"
-	_title = _panel("ブロックアリーナ", [_row([name_label, _name]), _start, _online(), _status, _options(), _display(), _volumes(), _help(TITLE_HELP)])
-	var note: Label = Label.new()
-	note.text = "対戦は止まりません。"
-	_fill_invite()
-	_bot_rule = _help("この部屋のボットは、部屋を作った人が選んだ強さになります。")
-	_bot_rule.visible = false
-	_pause = _panel("一時停止", [note, _button("ゲームに戻る", resume_pressed), _invite, _options(), _bot_rule, _display(), _volumes(), _help(PAUSE_HELP), _button("退出してタイトルへ", leave_pressed)])
+	_shade.color = Color(0.0, 0.0, 0.0, 0.5)
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_shade)
+	_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true # キーボードで選んだものが、いつも見えるようにする
+	add_child(_scroll)
+	_columns.theme_type_variation = "Columns"
+	_columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_columns)
+	_fill_rail()
+	_fill_pane()
+	resized.connect(_fit)
+	_fit()
 	show_title()
 
 
+## 窓の大きさに合わせて、文字・余白・柱の幅を決め直す。2本の柱が横に並ばない窓では、縦に積む。
+func _fit() -> void:
+	var fitted: float = clampf(minf(size.x / BASE.x, size.y / BASE.y), 1.0, MAX_SCALE)
+	if fitted != _scale:
+		_scale = fitted
+		theme = MenuLook.theme(fitted)
+		for item: Control in _sizes:
+			item.custom_minimum_size = (_sizes[item] * fitted).round()
+	var stacked: bool = size.x < (RAIL_WIDTH + PANE_WIDTH) * fitted
+	_columns.vertical = stacked
+	_columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL if stacked else Control.SIZE_SHRINK_BEGIN
+	_rail.size_flags_vertical = Control.SIZE_FILL if stacked else Control.SIZE_EXPAND_FILL
+	_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_rail.custom_minimum_size.x = 0.0 if stacked else roundf(RAIL_WIDTH * fitted)
+	_pane.custom_minimum_size.x = 0.0 if stacked else roundf(PANE_WIDTH * fitted)
+
+
 func show_title() -> void:
-	visible = true
-	_title.visible = true
-	_pause.visible = false
+	_show_screen(true)
 	set_busy(false)
 
 
 func show_pause() -> void:
+	_show_screen(false)
+
+
+func _show_screen(title: bool) -> void:
 	visible = true
-	_title.visible = false
-	_pause.visible = true
+	_shade.visible = not title # タイトルでは、後ろのマップをそのまま見せる
+	_heading.text = "ブロックアリーナ" if title else "一時停止"
+	_title.visible = title
+	_pause.visible = not title
+	_leave.visible = not title
+	_pause_bots.visible = not title
+	_scroll.scroll_vertical = 0
+	open_page(Page.NONE if title else Page.SETTINGS)
+
+
+## 右の柱に開くものを決める。
+func open_page(page: Page) -> void:
+	_page = page
+	_pane.visible = page != Page.NONE
+	for each: Page in _pages:
+		_pages[each].visible = each == page
+		_page_buttons[each].set_pressed_no_signal(each == page)
 
 
 ## 始める準備をしている間は、もう一度押せないようにする。
 func set_busy(busy: bool, message: String = "") -> void:
 	for button: Button in [_start, _create, _join]:
 		button.disabled = busy
-	_status.text = message
+	show_status(message)
 
 
 func show_status(message: String) -> void:
 	_status.text = message
+	_status.visible = not message.is_empty()
 
 
 ## 一時停止の画面に、相手に送るものを出す。code が空なら、1人遊びなので出さない。
 func show_invite(room_code: String, url: String) -> void:
 	_invite.visible = not room_code.is_empty()
-	_invite_code.text = "招待コード " + room_code
+	_invite_code.text = room_code
 	_invite_url.text = url
+	_invite_url.visible = false
 
 
-## コピーできなければ、自分でコピーできるように選んでおく。
+## コピーできなければ、自分でコピーできるように URL を出して選んでおく。
 func show_copied(ok: bool) -> void:
-	_copy.text = "コピーしました" if ok else "選択しました。Ctrl+C でコピーしてください"
+	_copy.text = "コピーしました" if ok else "Ctrl + C でコピーしてください"
+	_invite_url.visible = not ok
 	if not ok:
 		_invite_url.grab_focus()
 		_invite_url.select_all()
@@ -149,11 +212,59 @@ func show_copied(ok: bool) -> void:
 	_copy.text = COPY
 
 
+## 何も選んでいないときに矢印キーを押したら、いちばん主なボタンから選び始める。
+## 先に選んでおくと、試合中に押していた Space で、一時停止した直後に押してしまう。
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or not event.is_pressed() or get_viewport().gui_get_focus_owner() != null:
+		return
+	for action: StringName in [&"ui_up", &"ui_down", &"ui_left", &"ui_right"]:
+		if event.is_action(action):
+			(_start if _title.visible else _resume).grab_focus()
+			get_viewport().set_input_as_handled()
+			return
+
+
+func _fill_rail() -> void:
+	_rail.theme_type_variation = "Rail"
+	_columns.add_child(_rail)
+	var mark: MenuMark = MenuMark.new()
+	_sizes[mark] = Vector2(MARK_SIZE, MARK_SIZE)
+	_start = _button("1人で遊ぶ", start_pressed, "Primary")
+	_resume = _button("ゲームに戻る", resume_pressed, "Primary")
+	_name.placeholder_text = PlayerName.FALLBACK
+	_name.max_length = PlayerName.MAX_LENGTH
+	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_title = _column([_row([_caption("名前"), _name]), _start, _bot_level("ボットの強さ"), _gap(), _section("友だちと遊ぶ"), _online(), _status])
+	_fill_invite()
+	_pause = _column([_resume, _text("開いている間も、試合は続きます。", "Small"), _invite])
+	var rest: Control = Control.new() # 下の2段を、柱の下に寄せる
+	rest.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_page_buttons = {Page.SETTINGS: _page_button("設定", Page.SETTINGS), Page.HELP: _page_button("操作方法", Page.HELP)}
+	_leave = _button("退出してタイトルへ", leave_pressed)
+	_rail.add_child(_column([_row([mark, _heading]), _gap(), _title, _pause, rest,
+		_row([_page_buttons[Page.SETTINGS], _page_buttons[Page.HELP], _button("全画面", fullscreen_pressed)]), _leave]))
+
+
+func _fill_pane() -> void:
+	_pane.theme_type_variation = "Pane"
+	_columns.add_child(_pane)
+	_bot_rule.visible = false
+	_pause_bots = _column([_gap(), _section("ボット"), _bot_level("強さ"), _bot_rule])
+	_pages[Page.SETTINGS] = _column([_section("画面"), _fov(), _reticle(), _max_fps(), _gap(), _section("音"),
+		_volume("全体の音量", Settings.Volume.MASTER), _volume("効果音", Settings.Volume.EFFECTS), _pause_bots])
+	var warning: Label = _text(CLOSE_WARNING, "Small")
+	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pages[Page.HELP] = _column([_section("動く"), _keys(MOVES), _gap(), _section("戦う"), _keys(FIGHTS), _gap(), warning])
+	for page: Page in _pages:
+		_pane.add_child(_pages[page])
+
+
 func _online() -> Control:
 	_create = _button("部屋を作る", create_pressed)
 	_join = _button("部屋に入る", join_pressed)
-	_with_bots.text = "部屋にボットも入れる"
-	_with_bots.focus_mode = Control.FOCUS_NONE
+	_with_bots.text = "ボットも入れる"
+	_with_bots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_code.placeholder_text = "招待コード"
 	_code.max_length = Network.CODE_LENGTH
 	_code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -161,12 +272,7 @@ func _online() -> Control:
 	_code.text_submitted.connect(func(_text: String) -> void:
 		if not _join.disabled:
 			join_pressed.emit())
-	var heading: Label = Label.new()
-	heading.text = "オンライン対戦"
-	var column: VBoxContainer = VBoxContainer.new()
-	for item: Control in [heading, _row([_create, _with_bots]), _row([_code, _join])]:
-		column.add_child(item)
-	return column
+	return _column([_row([_create, _with_bots]), _row([_join, _code])])
 
 
 ## 招待コードは大文字で見せる。
@@ -174,21 +280,25 @@ func _raise_code(text: String) -> void:
 	var caret: int = _code.caret_column
 	_code.text = text.to_upper()
 	_code.caret_column = caret
+	_show_ready()
+
+
+## 招待コードがそろったら、「部屋に入る」を主なボタンと同じ色にする。
+func _show_ready() -> void:
+	_join.theme_type_variation = "" if Network.normalize_code(_code.text).is_empty() else "Ready"
 
 
 func _fill_invite() -> void:
 	_copy = _button(COPY, copy_pressed)
 	_invite_url.editable = false
-	_invite_note.text = "相手には招待URLを送ってください。"
-	_invite_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for item: Control in [_invite_code, _invite_note, _invite_url, _copy]:
+	for item: Control in [_gap(), _section("友だちに招待URLかコードを送る"), _invite_code, _copy, _invite_url]:
 		_invite.add_child(item)
 	_invite.visible = false
 
 
 func show_reticle(cross: bool) -> void:
 	for button: Button in _reticle_buttons:
-		button.text = "照準: %s" % ("十字" if cross else "点")
+		button.set_pressed_no_signal(_reticle_buttons[button] == cross)
 
 
 func show_volume(volumes: Dictionary[Settings.Volume, int]) -> void:
@@ -198,10 +308,8 @@ func show_volume(volumes: Dictionary[Settings.Volume, int]) -> void:
 
 
 func show_fov(value: float) -> void:
-	for bar: HSlider in _fov_bars:
-		bar.set_value_no_signal(value)
-	for number: Label in _fov_numbers:
-		number.text = String.num(value, 1).trim_suffix(".0") + "°"
+	_fov_bar.set_value_no_signal(value)
+	_fov_number.text = String.num(value, 1).trim_suffix(".0") + "°"
 
 
 func show_max_fps(value: int) -> void:
@@ -218,50 +326,60 @@ func show_bot_rule(shown: bool) -> void:
 	_bot_rule.visible = shown
 
 
-func _button(text: String, pressed: Signal) -> Button:
+## look は MenuLook が決める見た目の名前。空なら、ふつうのボタン。
+func _button(text: String, pressed: Signal, look: String = "") -> Button:
 	var button: Button = Button.new()
 	button.text = text
+	button.theme_type_variation = look
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.focus_mode = Control.FOCUS_NONE # 試合中の Space で押されないようにする
 	button.pressed.connect(func() -> void: pressed.emit())
 	return button
 
 
-func _options() -> HBoxContainer:
-	var reticle: Button = _button("", reticle_pressed)
-	_reticle_buttons.append(reticle)
-	return _row([reticle, _button("全画面の切り替え", fullscreen_pressed)])
+## もう一度押すと閉じる。狭い窓では下に開くので、見える所まで動かす。
+func _page_button(text: String, page: Page) -> Button:
+	return _choice(text, func() -> void:
+		open_page(Page.NONE if _page == page else page)
+		if _columns.vertical and _page != Page.NONE:
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_scroll.scroll_vertical = int(_pane.position.y))
 
 
-func _display() -> VBoxContainer:
-	var bar: HSlider = _bar()
-	bar.min_value = Settings.MIN_FOV
-	bar.max_value = Settings.MAX_FOV
-	bar.step = Settings.FOV_STEP
-	bar.value_changed.connect(func(value: float) -> void: fov_changed.emit(value))
-	_fov_bars.append(bar)
-	var number: Label = _number()
-	_fov_numbers.append(number)
+func _fov() -> HBoxContainer:
+	_fov_bar = _bar()
+	_fov_bar.min_value = Settings.MIN_FOV
+	_fov_bar.max_value = Settings.MAX_FOV
+	_fov_bar.step = Settings.FOV_STEP
+	_fov_bar.value_changed.connect(func(value: float) -> void: fov_changed.emit(value))
+	_fov_number = _number()
+	return _row([_caption("視野角"), _fov_bar, _fov_number])
+
+
+func _reticle() -> HBoxContainer:
+	for cross: bool in [false, true]:
+		var button: Button = _choice("十字" if cross else "点", func() -> void:
+			var changed: bool = (_reticle_buttons.find_key(cross) as Button).button_pressed # 選ばれていたものを押すと、外れた形で届く
+			show_reticle(cross)
+			if changed:
+				reticle_pressed.emit())
+		_reticle_buttons[button] = cross
+	return _row([_caption("照準"), _reticle_buttons.find_key(false), _reticle_buttons.find_key(true)])
+
+
+func _max_fps() -> HBoxContainer:
 	var choices: Array[Control] = [_caption("最大FPS")]
 	for fps: int in Settings.FPS_CHOICES:
-		choices.append(_fps_button(fps))
-	var column: VBoxContainer = VBoxContainer.new()
-	column.add_child(_bot_level())
-	column.add_child(_row([_caption("視野角"), bar, number]))
-	column.add_child(_row(choices))
-	return column
+		var button: Button = _choice("自動" if fps == Settings.AUTO_FPS else str(fps), func() -> void:
+			show_max_fps(fps)
+			max_fps_changed.emit(fps))
+		_fps_buttons[button] = fps
+		choices.append(button)
+	return _row(choices)
 
 
-func _fps_button(fps: int) -> Button:
-	var button: Button = _choice("自動" if fps == Settings.AUTO_FPS else str(fps), func() -> void:
-		show_max_fps(fps)
-		max_fps_changed.emit(fps))
-	_fps_buttons[button] = fps
-	return button
-
-
-func _bot_level() -> HBoxContainer:
-	var choices: Array[Control] = [_caption("ボットの強さ")]
+func _bot_level(caption: String) -> HBoxContainer:
+	var choices: Array[Control] = [_caption(caption)]
 	for level: BotStrength.Level in BOT_LEVELS:
 		var button: Button = _choice(BOT_LEVELS[level], func() -> void:
 			show_bot_level(level)
@@ -276,24 +394,9 @@ func _choice(text: String, chosen_by_user: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text
 	button.toggle_mode = true
-	button.focus_mode = Control.FOCUS_NONE # 試合中の Space で押されないようにする
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.add_theme_font_size_override("font_size", 14)
-	var chosen: StyleBoxFlat = (button.get_theme_stylebox("pressed") as StyleBoxFlat).duplicate()
-	chosen.bg_color = Shapes.color(0xe0793d)
-	for state: String in ["pressed", "hover_pressed"]:
-		button.add_theme_stylebox_override(state, chosen)
-	for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(state, Shapes.color(0x1a2130))
 	button.pressed.connect(chosen_by_user)
 	return button
-
-
-func _volumes() -> VBoxContainer:
-	var column: VBoxContainer = VBoxContainer.new()
-	column.add_child(_volume("全体の音量", Settings.Volume.MASTER))
-	column.add_child(_volume("効果音", Settings.Volume.EFFECTS))
-	return column
 
 
 func _volume(text: String, kind: Settings.Volume) -> HBoxContainer:
@@ -310,36 +413,59 @@ func _volume(text: String, kind: Settings.Volume) -> HBoxContainer:
 	return _row([_caption(text), slider.bar, slider.number])
 
 
-func _caption(text: String) -> Label:
+func _keys(list: Array[Array]) -> VBoxContainer:
+	var rows: Array[Control] = []
+	for each: Array in list:
+		var action: Label = _text(each[0])
+		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var row: HBoxContainer = _row([action])
+		row.theme_type_variation = "Keys"
+		row.tooltip_text = each[-1]
+		for part: String in each.slice(1, -1):
+			row.add_child(_text(part.trim_prefix("~"), "Small" if part.begins_with("~") else "KeyCap"))
+		rows.append(row)
+	return _column(rows)
+
+
+func _text(text: String, look: String = "") -> Label:
 	var label: Label = Label.new()
 	label.text = text
-	label.custom_minimum_size.x = 84.0
-	label.add_theme_font_size_override("font_size", 14)
+	label.theme_type_variation = look
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return label
+
+
+func _caption(text: String) -> Label:
+	var label: Label = _text(text)
+	_sizes[label] = Vector2(CAPTION_WIDTH, 0.0)
 	return label
 
 
 func _number() -> Label:
-	var label: Label = Label.new()
-	label.custom_minimum_size.x = 48.0 # 「107.5°」まで、つまみの長さが変わらない幅
+	var label: Label = _text("")
+	_sizes[label] = Vector2(NUMBER_WIDTH, 0.0)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	label.add_theme_font_size_override("font_size", 14)
 	return label
 
 
 func _bar() -> HSlider:
 	var bar: HSlider = HSlider.new()
 	bar.scrollable = false
-	bar.focus_mode = Control.FOCUS_NONE # 試合中の矢印キーで動かないようにする
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	for part: String in ["grabber_area", "grabber_area_highlight"]:
-		var fill: StyleBoxFlat = StyleBoxFlat.new()
-		fill.bg_color = Shapes.color(0xe0793d)
-		fill.set_corner_radius_all(3)
-		fill.content_margin_top = 3.0
-		fill.content_margin_bottom = 3.0
-		bar.add_theme_stylebox_override(part, fill)
 	return bar
+
+
+## まとまりの見出し。右へ線を引く。
+func _section(text: String) -> HBoxContainer:
+	var line: HSeparator = HSeparator.new()
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return _row([_text(text, "Heading"), line])
+
+
+## まとまりの間の空き。
+func _gap() -> Control:
+	return Control.new()
 
 
 func _row(items: Array[Control]) -> HBoxContainer:
@@ -349,49 +475,8 @@ func _row(items: Array[Control]) -> HBoxContainer:
 	return row
 
 
-func _help(text: String) -> Label:
-	var label: Label = Label.new()
-	label.text = text
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size", 12)
-	label.add_theme_color_override("font_color", Shapes.color(0x9fb0cc))
-	return label
-
-
-func _panel(title: String, items: Array[Control]) -> Control:
-	var shade: ColorRect = ColorRect.new()
-	shade.color = Color(0.04, 0.055, 0.086, 0.72)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(shade)
-	var center: CenterContainer = CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.add_child(center)
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Shapes.color(0x1a2130)
-	style.border_color = Shapes.color(0x34415c)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(10)
-	style.set_content_margin_all(20)
-	var panel: PanelContainer = PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", style)
-	center.add_child(panel)
+func _column(items: Array[Control]) -> VBoxContainer:
 	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8) # 1280×720 の窓で、タイトルがスクロールなしで収まる間隔
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var scroll: ScrollContainer = ScrollContainer.new() # 低い窓でも、全部の項目に届くようにする
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.add_child(column)
-	panel.add_child(scroll)
-	var fit: Callable = func() -> void:
-		panel.custom_minimum_size.x = minf(PANEL_WIDTH, shade.size.x)
-		scroll.custom_minimum_size.y = minf(column.get_combined_minimum_size().y, shade.size.y * PANEL_HEIGHT - style.get_minimum_size().y)
-	shade.resized.connect(fit)
-	column.minimum_size_changed.connect(fit)
-	var heading: Label = Label.new()
-	heading.text = title
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 28)
-	column.add_child(heading)
 	for item: Control in items:
 		column.add_child(item)
-	return shade
+	return column

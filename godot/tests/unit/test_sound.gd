@@ -404,7 +404,7 @@ func test_音量の設定は残り_壊れた値は初めに戻る() -> void:
 	var main: Main = (load("res://main.tscn") as PackedScene).instantiate()
 	add_child_autofree(main)
 	main.menu._sliders[0].bar.value = 50.0
-	assert_eq(main.menu._sliders[2].number.text, "50", "一時停止の画面にも映る")
+	assert_eq(main.menu._sliders[0].number.text, "50")
 	assert_almost_eq(db_to_linear(AudioServer.get_bus_volume_db(0)), 0.25, 1e-4)
 	assert_eq(Settings.read().volumes[Settings.Volume.MASTER], 50)
 	main.menu.volume_chosen.emit()
