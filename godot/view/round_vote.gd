@@ -3,17 +3,9 @@ extends Control
 ## 次のマップを選ぶ投票の画面。登録されているすべてのマップを、真上から見た絵・名前・今の票の数で並べる。
 ## 試合中はマウスを固定しているので、矢印もここで描いて動かす。票を送るのは Main。
 
-## 灰色のブロックの見た目。白いものは自分が選んだマップで、赤い輪郭線は矢印を合わせたものにだけ付ける
-const BACK: int = 0x121212
-const BLOCK: int = 0x3d3d3d
-const BLOCK_SIDE: int = 0x262626
-const LIT: int = 0xececec
-const LIT_SIDE: int = 0x9a9a9a
-const TEXT: int = 0xf0f0f0
-const SOFT: int = 0xb4b4b4
-const DARK_TEXT: int = 0x141414
+## 色はホーム画面と同じ(MenuLook)。白いものは自分が選んだマップで、赤い輪郭線は矢印を合わせたものにだけ付ける。
+## これは、白いカードの上の補足の文字の色
 const DARK_SOFT: int = 0x4a4a4a
-const OUTLINE: int = 0xff1414
 
 ## 1280×720 の窓での大きさ。ほかの窓では、文字も余白も同じ割合で変える
 const BASE: Vector2 = Vector2(1280.0, 720.0)
@@ -142,8 +134,8 @@ static func reason(snapshot: Snapshot) -> String:
 
 static func news_style() -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(Shapes.color(BACK), 0.85)
-	style.border_color = Shapes.color(LIT)
+	style.bg_color = Color(Shapes.color(MenuLook.BACK), 0.85)
+	style.border_color = Shapes.color(MenuLook.LIT)
 	style.border_width_left = 4
 	style.anti_aliasing = false
 	style.content_margin_left = 20.0
@@ -171,19 +163,19 @@ static func picture_of(number: int) -> Image:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(Shapes.color(BACK), 0.82))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(Shapes.color(MenuLook.BACK), 0.82))
 	if _cards.is_empty():
 		return
 	var k: float = _scale
 	var top: float = _cards[0].rect.position.y - HEAD * k
-	_line("次のマップに投票", top + 34.0 * k, 30.0, TEXT)
-	_line("締め切りまで %d秒" % _seconds, top + 68.0 * k, 22.0, Hud.WARM_COLOR if _seconds <= HURRY_SECONDS else TEXT)
-	_line("%d人中 %d人が投票しました" % [_people, _voted], top + 94.0 * k, 15.0, SOFT)
+	_line("次のマップに投票", top + 34.0 * k, 30.0, MenuLook.TEXT)
+	_line("締め切りまで %d秒" % _seconds, top + 68.0 * k, 22.0, Hud.WARM_COLOR if _seconds <= HURRY_SECONDS else MenuLook.TEXT)
+	_line("%d人中 %d人が投票しました" % [_people, _voted], top + 94.0 * k, 15.0, MenuLook.SOFT)
 	for card: Card in _cards:
 		_draw_card(card)
 	var bottom: float = _cards[-1].rect.end.y
-	_line("クリックか数字キーで選びます。締め切りまで、何度でも選び直せます。", bottom + 34.0 * k, 16.0, TEXT)
-	_line("いちばん票の多いマップになります。同じ票数のときと、投票がないときは、ランダムに決まります。", bottom + 60.0 * k, 14.0, SOFT)
+	_line("クリックか数字キーで選びます。締め切りまで、何度でも選び直せます。", bottom + 34.0 * k, 16.0, MenuLook.TEXT)
+	_line("いちばん票の多いマップになります。同じ票数のときと、投票がないときは、ランダムに決まります。", bottom + 60.0 * k, 14.0, MenuLook.SOFT)
 	if _draws_pointer:
 		_draw_pointer()
 
@@ -191,21 +183,21 @@ func _draw() -> void:
 func _draw_card(card: Card) -> void:
 	var k: float = _scale
 	var mine: bool = card.number == _mine
-	draw_rect(card.rect, Shapes.color(LIT if mine else BLOCK))
+	draw_rect(card.rect, Shapes.color(MenuLook.LIT if mine else MenuLook.BLOCK))
 	var depth: float = 5.0 * k
-	draw_rect(Rect2(card.rect.position.x, card.rect.end.y - depth, card.rect.size.x, depth), Shapes.color(LIT_SIDE if mine else BLOCK_SIDE))
+	draw_rect(Rect2(card.rect.position.x, card.rect.end.y - depth, card.rect.size.x, depth), Shapes.color(MenuLook.LIT_SIDE if mine else MenuLook.BLOCK_SIDE))
 	var side: float = card.rect.size.y - PAD * 2.0 * k - depth
 	var at: Vector2 = card.rect.position + Vector2(PAD, PAD) * k
 	draw_texture_rect(card.picture, Rect2(at, Vector2(side, side)), false)
-	var strong: int = DARK_TEXT if mine else TEXT
-	var soft: int = DARK_SOFT if mine else SOFT
+	var strong: int = MenuLook.DARK_TEXT if mine else MenuLook.TEXT
+	var soft: int = DARK_SOFT if mine else MenuLook.SOFT
 	var x: float = at.x + side + 16.0 * k
 	var right: float = card.rect.end.x - PAD * k
 	var name_x: float = x
 	if card.number <= 9:
 		var cap: Rect2 = Rect2(x, at.y + 2.0 * k, 26.0 * k, 26.0 * k)
-		draw_rect(cap, Shapes.color(BLOCK_SIDE))
-		_text(str(card.number), Vector2(cap.position.x, cap.position.y + 19.0 * k), cap.size.x, 16.0, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		draw_rect(cap, Shapes.color(MenuLook.BLOCK_SIDE))
+		_text(str(card.number), Vector2(cap.position.x, cap.position.y + 19.0 * k), cap.size.x, 16.0, MenuLook.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 		name_x = cap.end.x + 8.0 * k
 	_text(Arena.name_of(card.number), Vector2(name_x, at.y + 22.0 * k), right - name_x, 20.0, strong)
 	if card.number == _now_map:
@@ -215,7 +207,7 @@ func _draw_card(card: Card) -> void:
 		_text("あなたが選んだマップ", Vector2(x, at.y + 134.0 * k), right - x, 14.0, soft)
 	if card.number == pointed():
 		var thick: float = maxf(1.0, roundf(3.0 * k))
-		draw_rect(card.rect.grow(-thick / 2.0), Shapes.color(OUTLINE), false, thick)
+		draw_rect(card.rect.grow(-thick / 2.0), Shapes.color(MenuLook.OUTLINE), false, thick)
 
 
 func _line(text: String, baseline: float, font_size: float, rgb: int) -> void:
