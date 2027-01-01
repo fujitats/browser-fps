@@ -66,11 +66,25 @@ func test_明るさの差で_役目を見分けられる() -> void:
 		"織り路地: 南北の床と入れない壁": [WeaveMap.WARP, WeaveMap.INDIGO],
 		"織り路地: 南北の床と地面": [WeaveMap.WARP, MapLook.of(3).ground],
 		"織り路地: 反物の山と地面": [WeaveMap.BALE, MapLook.of(3).ground],
+		"渦巻きの塔: 地面と1段目の回廊": [MapLook.of(4).ground, SpiralMap.GALLERY[0]],
+		"渦巻きの塔: 地面と風車の壁": [MapLook.of(4).ground, SpiralMap.FIN],
+		"渦巻きの塔: 階段と3段目の回廊": [MapParts.STAIR, SpiralMap.GALLERY[2]],
+		"千本柱の庭: 暗い柱と地面": [PillarsMap.DARK, MapLook.of(5).ground],
+		"千本柱の庭: 明るい柱と地面": [PillarsMap.PALE, MapLook.of(5).ground],
+		"千本柱の庭: 倒れた柱と地面": [PillarsMap.FALLEN, MapLook.of(5).ground],
+		"千本柱の庭: 渡り廊下と地面": [PillarsMap.WALKWAY, MapLook.of(5).ground],
+		"割れ谷の渡し: 崖と谷底": [RavineMap.CLIFF, MapLook.of(6).ground],
+		"割れ谷の渡し: 台地の上と谷底": [RavineMap.CAP_COLOR, MapLook.of(6).ground],
+		"割れ谷の渡し: 台地の上と橋": [RavineMap.CAP_COLOR, RavineMap.BRIDGE],
+		"割れ谷の渡し: 階段と台地の上": [MapParts.STAIR, RavineMap.CAP_COLOR],
+		"割れ谷の渡し: 岩と谷底": [RavineMap.ROCK, MapLook.of(6).ground],
 	}
 	for what: String in pairs:
 		assert_gte(absi(_look(pairs[what][0]).r8 - _look(pairs[what][1]).r8), APART, what)
 	for i: int in range(1, TerracesMap.STRATA.size()):
 		assert_gte(_look(TerracesMap.STRATA[i]).r8 - _look(TerracesMap.STRATA[i - 1]).r8, APART, "塩の段丘は、上の段ほど明るい")
+	for i: int in range(1, SpiralMap.GALLERY.size()):
+		assert_gte(_look(SpiralMap.GALLERY[i]).r8 - _look(SpiralMap.GALLERY[i - 1]).r8, APART, "渦巻きの塔は、上の階ほど明るい")
 
 
 func test_人と弾とスキルと銃の色は_どのマップでも変わらない() -> void:

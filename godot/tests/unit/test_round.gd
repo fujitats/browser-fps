@@ -158,7 +158,7 @@ func test_ラウンドが変わるたびに_投票で決まったマップで_1�
 
 func _check_rounds(plays: Array[Play]) -> void:
 	_step(plays, 20)
-	for want: Array in [[1, 1], [2, 2], [3, 3], [4, 1]]:
+	for want: Array in [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 6], [7, 1]]:
 		for play: Play in plays:
 			assert_eq([play.buffer.latest().clock.number, play.map, play.life], [want[0], want[1], want[0]], "ラウンド・マップ・life")
 			assert_has(Arena.spawns, Vector2i(roundi(play.body.x), roundi(play.body.z)), "いまのマップの出現地点に出る")
@@ -344,7 +344,7 @@ func test_ラウンドごとに_投票で決まったマップになり_参加�
 	var plays: Array[Play] = [_join(host)]
 	host.set_round_seconds(1.0)
 	plays.append(_join(GuestSession.new("参加者", FakeNetwork.CODE, FakeNetwork.new(_rooms))))
-	for want: Array in [[1, 1], [2, 2], [3, 3], [4, 1], [5, 2]]:
+	for want: Array in [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 6], [7, 1], [8, 2]]:
 		_step(plays, 20)
 		for play: Play in plays:
 			assert_eq([play.buffer.latest().clock.number, play.map, play.alive, play.resting], [want[0], want[1], true, false])

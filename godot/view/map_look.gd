@@ -46,6 +46,42 @@ static func of(number: int) -> MapLook:
 			look.edge = 0x1e1e1e
 			look.fog_begin = 35.0
 			look.fog_end = 120.0
+		4: # 渦巻きの塔。日の傾いた、影の長い夕方
+			look.sky = 0x8c8c8c
+			look.ambient = 0xd2d2d2
+			look.ambient_energy = 0.66
+			look.sun = 0xf6f6f6
+			look.sun_energy = 0.6
+			look.sun_at = Vector3(-20.0, 15.0, -7.0)
+			look.ground = 0x727272
+			look.grid = 0x626262
+			look.edge = 0x1c1c1c
+			look.fog_begin = 50.0
+			look.fog_end = 118.0
+		5: # 千本柱の庭。もやのかかった朝
+			look.sky = 0xc6c6c6
+			look.ambient = 0xe4e4e4
+			look.ambient_energy = 0.68
+			look.sun = 0xececec
+			look.sun_energy = 0.45
+			look.sun_at = Vector3(8.0, 22.0, -14.0)
+			look.ground = 0x969696
+			look.grid = 0x868686
+			look.edge = 0x2a2a2a
+			look.fog_begin = 30.0
+			look.fog_end = 115.0
+		6: # 割れ谷の渡し。日が谷底まで届かない、薄曇り
+			look.sky = 0xa0a0a0
+			look.ambient = 0xd6d6d6
+			look.ambient_energy = 0.7
+			look.sun = 0xffffff
+			look.sun_energy = 0.5
+			look.sun_at = Vector3(16.0, 24.0, 10.0)
+			look.ground = 0x7a7a7a
+			look.grid = 0x6a6a6a
+			look.edge = 0x222222
+			look.fog_begin = 45.0
+			look.fog_end = 115.0
 		_: # 屋上の町。曇りのない昼
 			look.sky = 0xb1b1b1
 			look.ambient = 0xc9c9c9

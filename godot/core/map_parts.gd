@@ -25,6 +25,8 @@ const STEP_RISE: float = FLOOR / 10.0
 ## いちばん高い所は、立つと下から撃たれるように低くする
 const HIGH_RAIL: float = 0.6
 const TUNNEL_TOP: float = 1.7
+## 上に乗らせない柱や壁は、そばのいちばん高い足場(箱や手すりも含む)より、これだけ高くする。跳んで頂点で真上にブリンクすると、約4.9m 上がれる
+const OUT_OF_REACH: float = 5.3
 
 ## 階段が上る向き
 enum Toward { X_PLUS, X_MINUS, Z_PLUS, Z_MINUS }
