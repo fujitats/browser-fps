@@ -1,5 +1,5 @@
 extends SceneTree
-## 3つのマップのボットの道を作り、assets/roads/ に書き出す。マップの形か、歩く・跳ぶ動きを変えたときに流す。
+## すべてのマップのボットの道を作り、assets/roads/ に書き出す。マップの形か、歩く・跳ぶ動きを変えたときに流す。
 ## 使い方: godot --headless --path godot -s tests/export_roads.gd
 
 

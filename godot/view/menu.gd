@@ -17,6 +17,7 @@ signal volume_changed(kind: Settings.Volume, value: int)
 signal volume_chosen
 signal fov_changed(value: float)
 signal max_fps_changed(value: int)
+signal sensitivity_changed(kind: Settings.Sensitivity, value: float)
 signal bot_level_changed(value: BotStrength.Level)
 
 ## 右の柱に開くもの
@@ -52,6 +53,7 @@ const RAIL_WIDTH: float = 420.0
 const PANE_WIDTH: float = 540.0
 const CAPTION_WIDTH: float = 104.0
 const NUMBER_WIDTH: float = 58.0 # 「107.5°」まで、つまみの長さが変わらない幅
+const FIELD_WIDTH: float = 68.0 # 感度の数字の欄
 const MARK_SIZE: float = 48.0
 
 
@@ -60,6 +62,13 @@ class VolumeSlider extends RefCounted:
 	var kind: Settings.Volume
 	var bar: HSlider
 	var number: Label
+
+
+## マウスの感度1つ。つまみでも、数字を打っても変えられる。
+class SensitivitySlider extends RefCounted:
+	var kind: Settings.Sensitivity
+	var bar: HSlider
+	var field: LineEdit
 
 
 var _shade: ColorRect = ColorRect.new()
@@ -98,6 +107,7 @@ var _sliders: Array[VolumeSlider] = []
 var _fov_bar: HSlider
 var _fov_number: Label
 var _fps_buttons: Dictionary[Button, int] = {}
+var _sensitivities: Array[SensitivitySlider] = []
 var _level_buttons: Dictionary[Button, BotStrength.Level] = {}
 ## 一時停止でだけ出す、ボットの強さ。タイトルでは「1人で遊ぶ」の下にある
 var _pause_bots: VBoxContainer
@@ -291,7 +301,9 @@ func _fill_pane() -> void:
 	_columns.add_child(_pane)
 	_bot_rule.visible = false
 	_pause_bots = _column([_gap(), _section("ボット"), _bot_level("強さ"), _bot_rule])
-	_pages[Page.SETTINGS] = _column([_section("画面"), _fov(), _reticle(), _max_fps(), _gap(), _section("音"),
+	_pages[Page.SETTINGS] = _column([_section("画面"), _fov(), _reticle(), _max_fps(), _gap(), _sensitivity_heading(),
+		_sensitivity("ふだん", Settings.Sensitivity.NORMAL), _sensitivity("スコープ中", Settings.Sensitivity.SCOPE),
+		_text("「ふだん」を変えると、スコープ中も同じ割合で変わります。", "Small"), _gap(), _section("音"),
 		_volume("全体の音量", Settings.Volume.MASTER), _volume("効果音", Settings.Volume.EFFECTS), _pause_bots])
 	var warning: Label = _text(CLOSE_WARNING, "Small")
 	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -388,6 +400,17 @@ func show_max_fps(value: int) -> void:
 		button.set_pressed_no_signal(_fps_buttons[button] == value)
 
 
+func show_sensitivity(values: Dictionary[Settings.Sensitivity, float]) -> void:
+	for slider: SensitivitySlider in _sensitivities:
+		slider.bar.set_value_no_signal(values[slider.kind])
+		if not slider.field.has_focus(): # 打っている途中の数字は書き換えない
+			_write_sensitivity(slider)
+
+
+func _write_sensitivity(slider: SensitivitySlider) -> void:
+	slider.field.text = "%.2f" % slider.bar.value
+
+
 func show_bot_level(level: BotStrength.Level) -> void:
 	for button: Button in _level_buttons:
 		button.set_pressed_no_signal(_level_buttons[button] == level)
@@ -447,6 +470,59 @@ func _max_fps() -> HBoxContainer:
 		_fps_buttons[button] = fps
 		choices.append(button)
 	return _row(choices)
+
+
+func _sensitivity_heading() -> HBoxContainer:
+	var row: HBoxContainer = _section("マウスの感度")
+	var reset: Button = Button.new()
+	reset.text = "既定に戻す"
+	reset.pressed.connect(func() -> void:
+		for slider: SensitivitySlider in _sensitivities:
+			sensitivity_changed.emit(slider.kind, Settings.DEFAULT_SENSITIVITY))
+	row.add_child(reset)
+	return row
+
+
+func _sensitivity(caption: String, kind: Settings.Sensitivity) -> HBoxContainer:
+	var slider: SensitivitySlider = SensitivitySlider.new()
+	slider.kind = kind
+	slider.bar = _bar()
+	slider.bar.min_value = Settings.MIN_SENSITIVITY
+	slider.bar.max_value = Settings.MAX_SENSITIVITY
+	slider.bar.step = Settings.SENSITIVITY_STEP
+	slider.bar.value_changed.connect(func(value: float) -> void: sensitivity_changed.emit(kind, snappedf(value, Settings.SENSITIVITY_STEP)))
+	slider.field = LineEdit.new()
+	slider.field.max_length = 5
+	slider.field.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	slider.field.select_all_on_focus = true
+	slider.field.add_theme_constant_override("minimum_character_width", 0)
+	_sizes[slider.field] = Vector2(FIELD_WIDTH, 0.0)
+	slider.field.text_changed.connect(func(text: String) -> void:
+		var value: float = _typed_number(text)
+		if value >= Settings.MIN_SENSITIVITY and value <= Settings.MAX_SENSITIVITY: # 範囲の外は、打っている途中かもしれないので待つ
+			slider.bar.value = value)
+	slider.field.text_submitted.connect(func(_text: String) -> void: _settle_sensitivity(slider))
+	slider.field.focus_exited.connect(_settle_sensitivity.bind(slider))
+	_sensitivities.append(slider)
+	return _row([_caption(caption), slider.bar, slider.field])
+
+
+## 打ち終えた数字を決める。範囲の外は端に寄せ、数字でなければ今の値に戻す。
+func _settle_sensitivity(slider: SensitivitySlider) -> void:
+	var value: float = _typed_number(slider.field.text)
+	if not is_nan(value):
+		slider.bar.value = value # つまみが、範囲の端に寄せる
+	_write_sensitivity(slider)
+
+
+## 全角でも読む。数字でなければ NAN。
+static func _typed_number(text: String) -> float:
+	var half: String = ""
+	for letter: String in text.strip_edges():
+		var code: int = letter.unicode_at(0)
+		half += String.chr(code - 0xfee0) if code >= 0xff01 and code <= 0xff5e else letter
+	half = half.replace("。", ".").replace(",", ".")
+	return half.to_float() if half.is_valid_float() else NAN
 
 
 func _bot_level(caption: String) -> HBoxContainer:
