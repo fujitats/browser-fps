@@ -2,6 +2,8 @@ extends GutTest
 ## 音の鳴らし方・波形・きっかけ。音の中身の数値と、試合の中でいつどこで鳴るかは、正解の記録と比べる(test_golden.gd)。
 
 const AT: Array[float] = [1.0, 2.0, 3.0]
+## 種類の違う音の大きさを比べるとき、これより低い音(Hz)は耳に小さく聞こえるので、あまり数えない
+const EAR_LOW: float = 500.0
 
 var _recorder: SoundRecorder
 var _ears: Soundscape
@@ -183,8 +185,11 @@ func test_遠くの録音に替わっても_銃声は大きくならない() -> 
 
 
 ## 耳に届く大きさの目安。初めの 0.2 秒の、平均の大きさ。
-func _loudness(spec: SoundSpec) -> float:
+## above より低い音は、耳に小さく聞こえる分だけ数えない。
+func _loudness(spec: SoundSpec, above: float = 0.0) -> float:
 	var x: PackedFloat32Array = SoundSynth.render(spec.layers).slice(0, SoundSynth.RATE / 5)
+	if above > 0.0:
+		SoundSynth._filter(x, x.size(), SoundSpec.Wave.HIGHPASS, above, above, 0.0)
 	var power: float = 0.0
 	for v: float in x:
 		power += v * v
@@ -234,6 +239,50 @@ func test_足音は_床の材質で変わる() -> void:
 		cue.floor_kind = kind
 		made[SoundRecipes.make(cue).contents()] = true
 	assert_eq(made.size(), Footing.Kind.size())
+
+
+## どの床・どの録音でもの、足元の音の大きさ。自分の銃声を 1 とした倍率で、[いちばん小さいもの, いちばん大きいもの] を返す。
+func _footfall(sound: SoundCue.Name, at: Array[float] = [], strength: float = 0.5) -> Array[float]:
+	var shot: float = _loudness(_spec(SoundCue.Name.SHOT), EAR_LOW)
+	var found: Array[float] = [INF, 0.0]
+	for kind: Footing.Kind in Footing.Kind.values():
+		for take: int in 6:
+			var cue: SoundCue = SoundCue.new(sound, PackedFloat64Array(at))
+			cue.floor_kind = kind
+			cue.take = take
+			cue.strength = strength
+			var spec: SoundSpec = SoundRecipes.make(cue)
+			var loud: float = _loudness(spec, EAR_LOW) / shot
+			if not at.is_empty():
+				var far: float = Vector3(at[0], at[1], at[2]).length() # 聞く人は原点にいる
+				loud *= SoundMixer.distance_gain(far, spec.near) * SoundMixer.reach_gain(far, spec)
+			found[0] = minf(found[0], loud)
+			found[1] = maxf(found[1], loud)
+	return found
+
+
+func test_自分の足音は_銃声よりずっと小さい() -> void:
+	for sound: SoundCue.Name in [SoundCue.Name.STEP_CROUCH, SoundCue.Name.STEP_WALK, SoundCue.Name.STEP_SPRINT, SoundCue.Name.JUMP]:
+		assert_between(_footfall(sound)[1], 0.003, 0.06, SoundRecorder.name_of(sound))
+	assert_between(_footfall(SoundCue.Name.SLIDE)[1], 0.003, 0.1, "スライディング")
+	assert_between(_footfall(SoundCue.Name.LAND, [], 1.0)[1], 0.003, 0.18, "いちばん強い着地")
+
+
+func test_近くの相手の足音は_自分の足音より大きく_銃声より小さい() -> void:
+	assert_gt(_footfall(SoundCue.Name.STEP_WALK, [5.0, 0.0, 0.0])[0], _footfall(SoundCue.Name.STEP_WALK)[1], "5m の歩き")
+	assert_gt(_footfall(SoundCue.Name.STEP_SPRINT, [5.0, 0.0, 0.0])[0], _footfall(SoundCue.Name.STEP_SPRINT)[1], "5m のダッシュと、自分のダッシュ")
+	assert_lt(_footfall(SoundCue.Name.STEP_SPRINT, [1.0, 0.0, 0.0])[1], 0.7, "すぐ隣のダッシュ")
+
+
+func test_足音は_強さの順に大きく_床や録音ではあまり変わらない() -> void:
+	var last: float = 0.0
+	for sound: SoundCue.Name in [SoundCue.Name.STEP_CROUCH, SoundCue.Name.STEP_WALK, SoundCue.Name.STEP_SPRINT]:
+		var found: Array[float] = _footfall(sound)
+		assert_gt(found[0], last, SoundRecorder.name_of(sound) + " は、どの床でも前より大きい")
+		assert_lt(found[1], found[0] * 1.6, SoundRecorder.name_of(sound) + " の床と録音の差")
+		last = found[1]
+	assert_gt(_footfall(SoundCue.Name.LAND, [], 0.9)[0], _footfall(SoundCue.Name.LAND, [], 0.3)[1], "高い所からの着地")
+	assert_eq(SoundRecipes.METAL_TAKES.size(), SoundClips.count(SoundClips.Kind.STEP_METAL), "録音を増やしたら、そろえる倍率も足す")
 
 
 func test_前もって作っていないこもり具合は_近いもので代え_次までに作る() -> void:
