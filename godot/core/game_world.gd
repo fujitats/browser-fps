@@ -16,6 +16,14 @@ class PastFrame extends RefCounted:
 	var poses: Dictionary[int, Pose] = {}
 
 
+## 弾1発が届いた所。
+class Impact extends RefCounted:
+	var to: PackedFloat64Array
+	var dist: float
+	var victim: Fighter = null
+	var head: bool = false
+
+
 class Fall extends RefCounted:
 	var pose: Pose
 	## この倒された分の得点が入る前の順位。出す分身の数になる
@@ -372,6 +380,7 @@ func _pose_at(player: Fighter, at: float) -> Pose:
 
 
 ## scoped なら残弾をすべて使い、その威力を合わせた1発を撃つ(弾1発の威力は、通常の射撃より低い)。
+## 通常の射撃は、連射で広がるほど同時に出る弾が増え、威力をその数で分ける。
 ## view_time は撃った人の画面に映っていた時刻。相手をその時点の位置と姿勢に戻して判定する。
 func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: bool) -> bool:
 	if not shooter.alive:
@@ -383,37 +392,78 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	if bullets == 0:
 		return false
 	var origin: PackedFloat64Array = PackedFloat64Array([shooter.x, shooter.eye_height(), shooter.z])
-	var dir: PackedFloat64Array = Spread.scatter(yaw, pitch, Spread.angle(shooter.weapon.shot_heat, shooter), random)
 	var rewound: float = maxf(time - MAX_REWIND, minf(time, view_time))
-	var dist: float = BodyPhysics.ray_map(origin, dir)
-	var victim: Fighter = null
-	var head: bool = false
+	var targets: Dictionary[Fighter, Pose] = {}
 	for p: Fighter in players.values():
 		if p == shooter or not p.alive or (shooter.owner != 0 and p.is_ally(shooter)): # 分身の弾は、持ち主と、同じ持ち主の分身をすり抜ける
 			continue
 		if p.owner != 0 and view_time < p.born_at: # 撃った人の画面には、まだいなかった。遅れが MAX_REWIND を超える人もいるので、切り詰める前の時刻で見る
 			continue
-		var past: Pose = _pose_at(p, rewound)
-		var hit: BodyPhysics.PlayerHit = BodyPhysics.ray_player(origin, dir, past.x, past.y, past.z, past.crouch)
-		if p.owner == shooter.id and hit.dist == 0.0: # 持ち主の目が分身の体の中にある。中からは体が見えないので、弾もすり抜ける
-			continue
-		if hit.dist < dist:
-			dist = hit.dist
-			victim = p
-			head = hit.head
+		targets[p] = _pose_at(p, rewound)
+	var pellets: int = 1 if scoped else Spread.pellets(shooter.weapon.shot_heat)
+	var angle: float = Spread.angle(shooter.weapon.shot_heat, shooter)
+	var impacts: Array[Impact] = []
+	var lead: int = 0
+	for i: int in pellets:
+		var impact: Impact = _trace(shooter, origin, Spread.scatter(yaw, pitch, angle, random), targets)
+		impacts.append(impact)
+		var best: Impact = impacts[lead]
+		if (impact.victim != null and best.victim == null) or ((impact.victim == null) == (best.victim == null) and impact.dist < best.dist):
+			lead = i
 	var shot: GameEvent = GameEvent.new(GameEvent.Kind.SHOT)
 	shot.by = shooter.id
 	shot.from = origin
-	shot.to = PackedFloat64Array([origin[0] + dir[0] * dist, origin[1] + dir[1] * dist, origin[2] + dir[2] * dist])
+	shot.to = impacts[lead].to
+	for i: int in pellets:
+		if i != lead:
+			shot.more.append(impacts[i].to)
 	shot.scoped = scoped
 	shot.bullets = bullets
 	_events.append(shot)
-	if victim != null:
-		_damage(shooter, victim, head, Rules.bullet_damage(head, dist, scoped) * bullets)
+	var victims: Array[Fighter] = []
+	var sums: Array[int] = []
+	var hits: Array[int] = []
+	var landed: int = 0
+	var heads: int = 0
+	for impact: Impact in impacts:
+		if impact.victim == null:
+			continue
+		var at: int = victims.find(impact.victim)
+		if at < 0:
+			at = victims.size()
+			victims.append(impact.victim)
+			sums.append(0)
+			hits.append(0)
+		sums[at] += Rules.bullet_damage(impact.head, impact.dist, scoped) * (bullets if scoped else 1)
+		hits[at] += 1
+		if guard_left(impact.victim) <= 0.0: # 無敵の相手に当たった弾は効かず、知らせも出ないので数えない
+			landed += 1
+			heads += int(impact.head)
+	var shares: Array[int] = Rules.share_damage(sums, pellets)
+	var head: bool = heads * 2 >= landed # 射撃全体で、当たった弾の半分以上が頭なら、頭に当てたことにする(表示と音だけに使う)
+	for i: int in victims.size(): # 何発当たっても、知らせは1人に1つ
+		_damage(shooter, victims[i], head, shares[i], hits[i])
 	return true
 
 
-func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int) -> void:
+## 弾1発の行き先。targets は、撃てる相手と、その時点の位置と姿勢。
+func _trace(shooter: Fighter, origin: PackedFloat64Array, dir: PackedFloat64Array, targets: Dictionary[Fighter, Pose]) -> Impact:
+	var impact: Impact = Impact.new()
+	impact.dist = BodyPhysics.ray_map(origin, dir)
+	for p: Fighter in targets:
+		var past: Pose = targets[p]
+		var hit: BodyPhysics.PlayerHit = BodyPhysics.ray_player(origin, dir, past.x, past.y, past.z, past.crouch)
+		if p.owner == shooter.id and hit.dist == 0.0: # 持ち主の目が分身の体の中にある。中からは体が見えないので、弾もすり抜ける
+			continue
+		if hit.dist < impact.dist:
+			impact.dist = hit.dist
+			impact.victim = p
+			impact.head = hit.head
+	impact.to = PackedFloat64Array([origin[0] + dir[0] * impact.dist, origin[1] + dir[1] * impact.dist, origin[2] + dir[2] * impact.dist])
+	return impact
+
+
+func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: int = 1) -> void:
 	if guard_left(victim) > 0.0:
 		return
 	victim.hp = maxi(0, victim.hp - amount)
@@ -422,6 +472,7 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int) -> void
 	hit.target = victim.id
 	hit.head = head
 	hit.amount = amount
+	hit.hits = hits
 	hit.from = PackedFloat64Array([shooter.x, shooter.eye_height(), shooter.z])
 	_events.append(hit)
 	if victim.hp > 0:

@@ -141,5 +141,18 @@ func _storm(copies: int) -> Array[GameEvent]:
 			e.target_name = LONG_NAME
 			e.from = PackedFloat64Array([random.next() * 30.0, random.next() * 7.0, random.next() * 30.0])
 			e.to = PackedFloat64Array([random.next() * 30.0, random.next() * 7.0, random.next() * 30.0])
+			if kind == GameEvent.Kind.SHOT: # 全員が、最も広がったところで撃つ。弾は本物と同じ散り方で飛ばす
+				var yaw: float = random.next() * TAU
+				var pitch: float = (random.next() - 0.5) * 0.4
+				for n: int in Rules.PELLETS_MAX:
+					var dir: PackedFloat64Array = Spread.scatter(yaw, pitch, Rules.SPREAD_MAX * Rules.SPREAD_AIR, random)
+					var far: float = BodyPhysics.ray_map(e.from, dir)
+					var at: PackedFloat64Array = PackedFloat64Array([e.from[0] + dir[0] * far, e.from[1] + dir[1] * far, e.from[2] + dir[2] * far])
+					if n == 0:
+						e.to = at
+					else:
+						e.more.append(at)
+			elif kind == GameEvent.Kind.HIT:
+				e.hits = Rules.PELLETS_MAX
 			events.append(e)
 	return events

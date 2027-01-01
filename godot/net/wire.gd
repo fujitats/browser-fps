@@ -3,9 +3,9 @@ extends RefCounted
 ## 部屋の人どうしが送り合う知らせの形。
 ## 欄の名前を知っているのはこのファイルだけ。
 
-## 部屋に入るときに比べる版。通信の形・地形・部屋の上限から作り、違う版の人は入るときに断る。z は親の知らせを詰めて送ること(pack)、points は順位をポイントで決めること、heal は倒すと体力が戻ること、skin の後はスキンの数、maps の後は2つ目からのマップの形、max の後は部屋に入れる人の数。
+## 部屋に入るときに比べる版。通信の形・地形・部屋の上限から作り、違う版の人は入るときに断る。z は親の知らせを詰めて送ること(pack)、points は順位をポイントで決めること、heal は倒すと体力が戻ること、pellets は連射で同時に出る弾が増えること、skin の後はスキンの数、maps の後は2つ目からのマップの形、max の後は部屋に入れる人の数。
 ## 地形を変えて合わなくなれば、テストが失敗する
-const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+round+points+heal+rules+skin%d+maps32b395+max%d" % [Skins.COUNT, Rules.MAX_HUMANS]
+const VERSION: String = "4+scan+hitfrom+guard+map10iu51w+z+round+points+heal+rules+pellets+skin%d+mapsc029b6+max%d" % [Skins.COUNT, Rules.MAX_HUMANS]
 ## 欄に入るべきもの。ID は1以上、COUNT は0以上の整数、POINT は3つの数。数はどれも有限
 enum Is { ID, COUNT, NUMBER, FLAG, TEXT, POINT }
 
@@ -27,6 +27,9 @@ const EVENT_FIELDS: Dictionary[String, Dictionary] = {
 	"joined": {"name": Is.TEXT},
 	"left": {"name": Is.TEXT},
 }
+## 1つの知らせに載せる、連射で増えた分の着弾点の上限。人・ボット・分身の全員が同時に撃っても、知らせの大きさの上限を超えないようにする。
+## 既定の数値では届かない。デバッグで人数や弾を大きく増やして超えた分は、弾の線だけを省く(命中と体力は変わらない)
+const MORE_LIMIT: int = 300
 const MARK_FIELDS: Dictionary[String, Is] = {"id": Is.ID, "life": Is.ID, "x": Is.NUMBER, "y": Is.NUMBER, "z": Is.NUMBER, "crouch": Is.NUMBER}
 ## 桁落ちせずに表せる整数の上限
 const LARGEST_WHOLE: float = 9007199254740991.0
@@ -165,7 +168,21 @@ static func can_respawn(m: Dictionary) -> bool:
 
 
 static func state_of_match(snapshot: Snapshot, events: Array[GameEvent]) -> Dictionary:
-	return {"type": "snapshot", "snapshot": from_snapshot(snapshot), "events": events.map(from_event)}
+	return {"type": "snapshot", "snapshot": from_snapshot(snapshot), "events": _from_events(events)}
+
+
+static func _from_events(events: Array[GameEvent]) -> Array:
+	var left: int = MORE_LIMIT
+	var made: Array = []
+	for event: GameEvent in events:
+		var row: Dictionary = from_event(event)
+		if row.has("more"):
+			row.more = (row.more as Array).slice(0, left * 3)
+			left -= roundi((row.more as Array).size() / 3.0)
+			if (row.more as Array).is_empty():
+				row.erase("more")
+		made.append(row)
+	return made
 
 
 ## 試合のようすと入室の返事を、小さく詰める。人数が増えても、1つの知らせの上限(PeerJS は約16KB で、超えると接続が切れる)と、親の回線に収めるため。
@@ -205,6 +222,34 @@ static func _short(value: Variant) -> Variant:
 			made[key] = value[key] if key == "time" else _short(value[key])
 		return made
 	return value
+
+
+## 一覧を見ている人に知らせる、部屋のようす。この形を変えても、VERSION の印は変えなくてよい(部屋の中の通信には使わない)。
+static func card(code: String, name: String, humans: int, map: int, clock: RoundClock) -> Dictionary:
+	return {"type": "room", "version": VERSION, "code": code, "name": name, "humans": humans, "max": Rules.MAX_HUMANS,
+		"map": map, "resting": clock.resting, "left": snappedf(clock.left, 0.1)}
+
+
+## 相手の画面は信用しない。一覧に出せないものは null。
+static func to_card(m: Dictionary) -> RoomCard:
+	if m.get("type") != "room" or not m.get("code") is String or not m.get("name") is String or not m.get("version") is String \
+			or not _is(m.get("humans"), Is.ID) or not _is(m.get("max"), Is.ID) or not _is(m.get("map"), Is.ID) or m.humans > m.max \
+			or not m.get("resting") is bool or not _within(m.get("left"), 0.0, 86400.0):
+		return null
+	var made: RoomCard = RoomCard.new()
+	made.code = Network.normalize_code(m.code)
+	if made.code.is_empty():
+		return null
+	made.name = PlayerName.clean(m.name)
+	made.same_version = m.version == VERSION
+	if made.same_version and (m.max != Rules.MAX_HUMANS or not Arena.has(int(m.map))): # 同じ版なら、上限とマップも同じはず
+		return null
+	made.humans = int(m.humans)
+	made.max_humans = int(m.max)
+	made.map = int(m.map)
+	made.resting = m.resting
+	made.left = m.left
+	return made
 
 
 static func single_event(event: GameEvent) -> Dictionary:
@@ -310,9 +355,18 @@ static func to_snapshot(value: Variant) -> Snapshot:
 static func from_event(e: GameEvent) -> Dictionary:
 	match e.kind:
 		GameEvent.Kind.SHOT:
-			return {"type": "shot", "by": e.by, "from": Array(e.from), "to": Array(e.to), "scoped": e.scoped, "bullets": e.bullets}
+			var shot: Dictionary = {"type": "shot", "by": e.by, "from": Array(e.from), "to": Array(e.to), "scoped": e.scoped, "bullets": e.bullets}
+			if not e.more.is_empty(): # 弾が2発以上出たときだけに付ける欄。数が多いので、to からのずれを 1cm 単位の整数にし、x, y, z の順に並べて小さくする
+				shot.more = []
+				for at: PackedFloat64Array in e.more:
+					for axis: int in 3:
+						(shot.more as Array).append(roundi((at[axis] - e.to[axis]) * 100.0))
+			return shot
 		GameEvent.Kind.HIT:
-			return {"type": "hit", "by": e.by, "target": e.target, "head": e.head, "amount": e.amount, "from": Array(e.from)}
+			var hit: Dictionary = {"type": "hit", "by": e.by, "target": e.target, "head": e.head, "amount": e.amount, "from": Array(e.from)}
+			if e.hits > 1: # 2発以上当たったときだけに付ける欄
+				hit.hits = e.hits
+			return hit
 		GameEvent.Kind.KILL:
 			var kill: Dictionary = {"type": "kill", "by": e.by, "target": e.target, "byName": e.by_name, "targetName": e.target_name}
 			if e.target_clone: # 分身を倒したときだけに付ける欄
@@ -357,6 +411,15 @@ static func to_event(value: Variant) -> GameEvent:
 	e.wait = _number(d, "wait")
 	e.from = _point(d.get("from"))
 	e.to = _point(d.get("to"))
+	if d.has("more"):
+		if not d.more is Array or (d.more as Array).size() > MORE_LIMIT * 3 or (d.more as Array).size() % 3 != 0 or not (d.more as Array).all(_is.bind(Is.NUMBER)):
+			return null
+		for i: int in range(0, (d.more as Array).size(), 3):
+			e.more.append(PackedFloat64Array([e.to[0] + d.more[i] / 100.0, e.to[1] + d.more[i + 1] / 100.0, e.to[2] + d.more[i + 2] / 100.0]))
+	if d.has("hits"):
+		if not _is(d.hits, Is.ID):
+			return null
+		e.hits = int(d.hits)
 	if e.kind == GameEvent.Kind.SCAN and not (d.has("marks") and (d.marks == null or d.marks is Array)):
 		return null
 	e.accepted = d.get("marks") is Array

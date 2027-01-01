@@ -394,6 +394,8 @@ func test_着弾は_壁と体と頭と空で分かれる() -> void:
 	assert_eq(_heard([_shot(1)]), "impactWall")
 	assert_eq(_heard([_shot(1), _hit(1, 2, false)]), "hit impactBody")
 	assert_eq(_heard([_shot(1), _hit(1, 2, true)]), "hit impactHead")
+	assert_eq(_heard([_shot(1), _hit(1, 2, false), _hit(1, 3, false)]), "hit impactBody", "1回の射撃で2人に当てても、命中の合図は1つ")
+	assert_eq(_heard([_shot(1), _hit(1, 2, false), _shot(1), _hit(1, 2, false)]), "hit hit impactBody impactBody", "2回の射撃なら2つ")
 	assert_eq(_heard([_shot(1, [0.0, 101.0, 0.0])]), "")
 	assert_eq(_heard([_shot(2), _hit(2, 1, true)]), "shot", "自分が受けた弾")
 	assert_eq(_heard([_shot(3), _hit(3, 2, false), _shot(3)]), "shot shot impactBody impactWall")

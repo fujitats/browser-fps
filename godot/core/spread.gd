@@ -1,6 +1,6 @@
 class_name Spread
 extends RefCounted
-## 連射の拡散。広がりの大きさと、弾の向きの散らし方。
+## 連射の拡散。広がりの大きさと、同時に出る弾の数、弾の向きの散らし方。
 ## 乱数を引くのは試合の判定(GameWorld)だけ。撃つ人の画面は、同じ式で広がりの輪を描くだけ。
 
 
@@ -12,6 +12,12 @@ static func angle(heat: float, body: Body) -> float:
 	elif body.sliding:
 		stance = 1.0
 	return Rules.SPREAD_MAX * heat * stance
+
+
+## 通常の射撃1回で同時に出る弾の数。連射で広がった度合い(heat)に比例して、1 から Rules.PELLETS_MAX まで増える。
+## しゃがみや空中による散りの違いでは変わらない。
+static func pellets(heat: float) -> int:
+	return 1 + roundi(heat * (Rules.PELLETS_MAX - 1))
 
 
 ## 狙った向きを中心とする半径 radius(ラジアン)の円の中へ、均等に散らした向き。

@@ -23,6 +23,7 @@ jobs:
           key: godot-${{ hashFiles('tools/ci/setup-godot.sh') }}
       - run: bash tools/ci/setup-godot.sh
       - run: bash tools/ci/test-godot.sh "$HOME/godot/godot"
+      - run: node --test tools/ci/test-web.mjs
 
   cleanup:
     name: 自動確認がプロセスと一時フォルダーを残さないか
