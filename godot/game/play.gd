@@ -7,6 +7,7 @@ signal shot(scoped: bool)
 signal reload_started
 ## 体と武器を1回進めた後。体の動きの変わり目を読む音のために知らせる
 signal moved(dt: float)
+## 撃たれて体力が減った。体力の上限を変えて減っただけのときは出ない
 signal hurt
 ## マップが決まったか、変わった。当たり判定のマップ(Arena)は、もう切り替わっている
 signal map_changed(number: int)
@@ -47,6 +48,7 @@ func _init(p_session: Session, now: float = 0.0) -> void:
 	_now = now
 	session.snapshot_ready.connect(_on_snapshot)
 	session.event_happened.connect(_on_event)
+	session.rules_changed.connect(_fit_rules)
 
 
 ## now は画面の時計(秒)。
@@ -169,11 +171,17 @@ func _on_snapshot(snapshot: Snapshot) -> void:
 		controls.firing = false
 		controls.scoping = false
 		_jump_spent = controls.jump # 復活に使った Space で跳ばない
-	elif me.hp < hp:
-		hurt.emit()
 	hp = me.hp
 	alive = me.alive
 	guarded = me.guard > 0.0
+
+
+## 決まりの数値が変わった。体と武器の途中の状態を合わせる。
+func _fit_rules() -> void:
+	body.fit_rules()
+	weapon.fit_rules()
+	scan_wait = minf(scan_wait, Rules.SCAN_INTERVAL)
+	scan_left = minf(scan_left, Rules.SCAN_SHOW_TIME)
 
 
 func _on_event(event: GameEvent) -> void:
@@ -183,6 +191,9 @@ func _on_event(event: GameEvent) -> void:
 			return
 		_marks = event.marks
 		scan_left = Rules.SCAN_SHOW_TIME
+	elif event.kind == GameEvent.Kind.HIT:
+		if event.target == session.my_id and event.amount > 0:
+			hurt.emit()
 	elif event.kind == GameEvent.Kind.KILL:
 		kill_log.add(event.by_name, event.target_name)
 		if event.by == session.my_id: # サーチの分は、判定する側から別に届く

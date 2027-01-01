@@ -32,6 +32,12 @@ func refill() -> void:
 	since_shot = INF
 
 
+## 決まりの数値が変わったとき、弾の数とリロードの残りを新しい上限に収める。
+func fit_rules() -> void:
+	ammo = mini(ammo, Rules.MAGAZINE)
+	reload_left = minf(reload_left, Rules.RELOAD_TIME)
+
+
 func update(dt: float) -> void:
 	credit = minf(burst, credit + dt / Rules.FIRE_INTERVAL)
 	since_shot += dt

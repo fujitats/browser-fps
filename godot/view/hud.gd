@@ -51,6 +51,8 @@ var _unheld: Label = make_text(20, WARM_COLOR)
 var _kills: VBoxContainer = VBoxContainer.new()
 ## ラウンドの番号と残り時間
 var _clock: Label = make_text(18)
+## デバッグの画面で、既定から変えた数値で遊んでいる印。部屋の全員に出す
+var _tuned: Label = make_text(12, WARM_COLOR)
 var _result: RoundResult = RoundResult.new()
 ## 結果を見せている間は隠すもの
 var _playing: Control = Control.new()
@@ -101,10 +103,11 @@ func _init() -> void:
 	_place(_kills, Vector4(0, 1, 1, 1), Vector4.ZERO)
 	_place(_scores, Vector4(1, 0, 1, 0), Vector4(-16, 12, -16, 12))
 	_place(_clock, Vector4(0, 0, 1, 0), Vector4(0, 8, 0, 8))
+	_place(_tuned, Vector4(0, 0, 1, 0), Vector4(0, 34, 0, 34))
+	_tuned.text = "デバッグの値で遊んでいます"
 	add_child(_result)
 	_unheld.reparent(self, false) # ラウンドの結果を見せている間も、上に重ねて出す
 	_health_bar.show_percentage = false
-	_health_bar.max_value = Rules.MAX_HP
 	_health_bar.add_theme_stylebox_override("background", _bar_style(Color(0.0, 0.0, 0.0, 0.5)))
 	_health_bar.add_theme_stylebox_override("fill", _bar_style(Shapes.color(0x5fd17a)))
 	_kills.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -308,7 +311,9 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	hurt_from.faint = not me.alive
 	hurt_from.update(PackedFloat64Array([play.body.x, play.body.eye_height(), play.body.z]), play.yaw, dt)
 	_health.text = "体力 %d" % me.hp
+	_health_bar.max_value = Rules.MAX_HP
 	_health_bar.value = me.hp
+	_tuned.visible = Tuning.is_changed()
 	_ammo.text = "%d / %d" % [play.weapon.ammo, Rules.MAGAZINE]
 	_reloading.visible = play.weapon.reloading
 	if not _reloading.visible:

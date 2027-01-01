@@ -70,19 +70,24 @@ static func num(v: float) -> Variant:
 # ---- 数値とマップ ----
 
 static func _constants(names: Array[String], prefix: String) -> Dictionary:
-	var all: Dictionary = (Rules as Script).get_script_constant_map()
 	var made: Dictionary = {}
 	for name: String in names:
-		made[name.trim_prefix(prefix).to_lower().to_camel_case()] = all[name]
+		made[name.trim_prefix(prefix).to_lower().to_camel_case()] = (Rules as Script).get(name)
 	return made
 
 
 static func _rules() -> Dictionary:
 	var names: Array[String] = []
-	for name: String in (Rules as Script).get_script_constant_map():
+	for name: String in _rule_names():
 		if name not in BODY and name not in SCAN and name not in SCOPED:
 			names.append(name)
 	return _constants(names, "")
+
+
+## const と static var の、すべての数値の名前。
+static func _rule_names() -> Array:
+	var variables: Array = (Rules as Script).get_property_list().map(func(p: Dictionary) -> String: return p.name)
+	return (Rules as Script).get_script_constant_map().keys() + variables.filter(func(name: String) -> bool: return name == name.to_upper())
 
 
 static func _spawns() -> Array:

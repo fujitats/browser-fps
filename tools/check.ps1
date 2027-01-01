@@ -252,6 +252,7 @@ function Send-Mouse($page, [string]$type, $x, $y, [string]$button = 'left') {
 $keyInfo = @{ KeyW = @('w', 87); KeyA = @('a', 65); KeyS = @('s', 83); KeyD = @('d', 68); KeyR = @('r', 82); Space = @(' ', 32); Escape = @('Escape', 27)
   KeyC = @('c', 67); ShiftLeft = @('Shift', 16); ControlLeft = @('Control', 17) }
 $keyInfo.KeyE = @('e', 69)
+$keyInfo.F2 = @('F2', 113)
 function Send-Key($page, [string]$code, [string]$type, [int]$modifiers = 0) {
   Send-Cdp $page 'Input.dispatchKeyEvent' @{ type = $type; code = $code; key = $keyInfo[$code][0]; windowsVirtualKeyCode = $keyInfo[$code][1]; modifiers = $modifiers } | Out-Null
 }
@@ -589,6 +590,23 @@ try {
   Start-Sleep -Milliseconds 300
   Invoke-Click $a 'leave'
   Assert-That '退出するとタイトルに戻る' (Wait-Js $a 'window.__playing === false' 3)
+
+  Write-Host '--- 開発者向けの、数値を変える画面 ---'
+  foreach ($query in '?debug=1', '?debug=0') {
+    Open-Game $a $query
+    Invoke-Click $a 'solo'
+    Test-Playing $a | Out-Null
+    Wait-Js $a '!!document.pointerLockElement' 3 | Out-Null
+    Send-Key $a 'F2' 'keyDown'; Send-Key $a 'F2' 'keyUp'
+    $opened = Wait-Js $a '!document.pointerLockElement' 2 # 開くと、マウスの固定が外れる
+    if ($query -eq '?debug=1') {
+      Assert-That '?debug=1 なら F2 で開く' $opened
+      Start-Sleep -Milliseconds 300
+      Save-Shot $a '5-debug-rules'
+      Send-Key $a 'F2' 'keyDown'; Send-Key $a 'F2' 'keyUp'
+      Assert-That 'もう一度 F2 を押すと、続きを遊べる' (Wait-Js $a '!!document.pointerLockElement && window.__playing' 3)
+    } else { Assert-That '?debug=1 がなければ F2 でも開かない' (-not $opened) }
+  }
   }
 
   if ($Part -eq 'online') {

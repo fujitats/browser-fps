@@ -33,6 +33,8 @@ var bot_level: BotStrength.Level = BotStrength.DEFAULT
 ## ボットがスキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を使うか。
 ## false にするのは、正解の記録(tests/golden/golden.json)との突き合わせだけ。記録の試合は、スキルを使わない基本の動きで行う
 var bots_use_skills: bool = true
+## いまの体力が、いくつ満タンのときのものか
+var _max_hp: int = Rules.MAX_HP
 var _events: Array[GameEvent] = []
 var _history: Array[PastFrame] = []
 var _next_id: int = 1
@@ -110,11 +112,40 @@ func _add_clone(owner: Fighter, at: Body) -> void:
 	clone.y = at.y
 	clone.z = at.z
 	clone.yaw = atan2(at.x, at.z) # 復活と同じく、マップの中心を向く
-	clone.hp = Clone.HP
+	clone.hp = Rules.MAX_HP
 	clone.life = 1
 	_give_guard(clone)
 	clone.brain = BotBrain.new()
 	players[clone.id] = clone
+
+
+## 通常のボットを count 体にする。減らすときは、後から入ったボットから外す。
+func set_bot_count(count: int) -> void:
+	var bots: Array[Fighter] = players.values().filter(func(p: Fighter) -> bool: return p.bot and p.owner == 0)
+	while bots.size() > count:
+		remove((bots.pop_back() as Fighter).id)
+	while bots.size() < count:
+		bots.append(add("ボット%d" % (bots.size() + 1), true))
+
+
+## 決まりの数値(Rules など)が変わったとき、試合の途中の状態を新しい決まりに合わせる。
+## 体力は満タンに対する割合を保ち、待ち時間の残りは新しい長さまでにし、多すぎる分身は古いものから消す。
+func fit_rules() -> void:
+	clock.fit_rules()
+	for p: Fighter in players.values():
+		if p.alive:
+			p.fit_hp(_max_hp)
+		p.respawn_at = minf(p.respawn_at, time + Rules.RESPAWN_DELAY)
+		p.guard_until = minf(p.guard_until, time + Rules.GUARD_TIME)
+		p.scan_ready_at = minf(p.scan_ready_at, time + Rules.SCAN_INTERVAL)
+		p.weapon.fit_rules()
+		if p.brain != null:
+			p.brain.fit_rules()
+		if p.owner == 0:
+			var clones: Array[Fighter] = clones_of(p.id)
+			for i: int in clones.size() - Clone.LIMIT:
+				players.erase(clones[i].id)
+	_max_hp = Rules.MAX_HP
 
 
 func human_count() -> int:

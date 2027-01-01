@@ -99,7 +99,7 @@ func test_視野角は両方の画面に映り_次に開いても残る() -> voi
 func test_視野角を保存する前の設定でも_初めの視野で開く() -> void:
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value("player", "name", "テスト")
-	file.save(Settings.PATH)
+	file.save(Settings.path)
 	assert_eq(Settings.read().fov, Settings.DEFAULT_FOV)
 	assert_eq(Settings.read().player_name, "テスト")
 
@@ -119,7 +119,7 @@ func test_前に保存した上下の角度は_横の角度に読み替える() 
 	for pair: Array in [[75, 107.5], [60, 91.5], [50, 80.0], [85, 117.0], [90, 120.0], [110, 120.0], ["abc", 107.5], [200, 107.5]]:
 		var file: ConfigFile = ConfigFile.new()
 		file.set_value("display", "fov", pair[0])
-		file.save(Settings.PATH)
+		file.save(Settings.path)
 		var settings: Settings = Settings.read()
 		assert_eq(settings.fov, float(pair[1]), "上下%s度" % pair[0])
 		settings.save()

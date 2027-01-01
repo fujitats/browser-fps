@@ -93,7 +93,7 @@ func test_見通しの長さが_マップごとに大きく違う() -> void:
 
 ## 段丘の段は、跳べばどこからでも上がれ、跳ばずには上がれない。織り路地の壁と布の上には、いちばん高い床からブリンクしても届かない。
 func test_段と壁の高さは_跳べる高さに合っている() -> void:
-	assert_between(TerracesMap.TIER, Rules.STEP_HEIGHT + 0.1, Nav.JUMP_HEIGHT - 0.05)
+	assert_between(TerracesMap.TIER, Rules.STEP_HEIGHT + 0.1, Nav.jump_height() - 0.05)
 	var body: PlayerBody = PlayerBody.at(-18.0, WeaveMap.LEVEL2, -18.0)
 	Arena.use(3)
 	var input: MoveInput = MoveInput.new()

@@ -6,6 +6,8 @@ const SNAPSHOT_INTERVAL: float = 1.0 / 30.0
 
 var _world: GameWorld
 var _since_snapshot: float = SNAPSHOT_INTERVAL
+## 決まりのボットの数。変わったときだけ、試合のボットを増減する
+var _ruled_bots: int = 0
 
 
 func _init(name: String, bots: int = Rules.SOLO_BOTS, random: RandomSource = null, first_map: int = Arena.FIRST) -> void:
@@ -13,8 +15,8 @@ func _init(name: String, bots: int = Rules.SOLO_BOTS, random: RandomSource = nul
 	Nav.prepare_all() # 試合中に、分身が出たりマップが替わったりしても止まらないよう、先に読んでおく
 	_world = GameWorld.new(random)
 	my_id = _world.add(PlayerName.clean(name)).id
-	for i: int in bots:
-		_world.add("ボット%d" % (i + 1), true)
+	_world.set_bot_count(bots)
+	_ruled_bots = _bots_in_rules()
 
 
 func tick(dt: float) -> void:
@@ -74,6 +76,19 @@ func respawn(life: int) -> void:
 
 func set_bot_level(level: BotStrength.Level) -> void:
 	_world.bot_level = level
+
+
+func change_rules(values: Dictionary) -> void:
+	Tuning.apply(values)
+	_world.fit_rules()
+	if _ruled_bots != _bots_in_rules():
+		_ruled_bots = _bots_in_rules()
+		_world.set_bot_count(_ruled_bots)
+	rules_changed.emit()
+
+
+func _bots_in_rules() -> int:
+	return Rules.SOLO_BOTS
 
 
 func set_round_seconds(seconds: float) -> void:

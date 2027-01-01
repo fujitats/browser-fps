@@ -2,7 +2,8 @@ class_name Settings
 extends RefCounted
 ## 次に開いたときも使う設定。Web ではブラウザの中に残る。保存できない環境でも、覚えられないだけで遊べる。
 
-const PATH: String = "user://settings.cfg"
+## 保存先。変えるのは、手元の設定を守るためのテスト(tests/use_test_folder.gd)だけ
+static var path: String = "user://settings.cfg"
 const SECTION: String = "player"
 const VOLUME_SECTION: String = "volume"
 const DEFAULT_VOLUME: int = 80
@@ -34,7 +35,7 @@ var bot_level: BotStrength.Level = BotStrength.DEFAULT
 static func read() -> Settings:
 	var settings: Settings = Settings.new()
 	var file: ConfigFile = ConfigFile.new()
-	if file.load(PATH) == OK:
+	if file.load(path) == OK:
 		settings.player_name = str(file.get_value(SECTION, "name", ""))
 		settings.cross_reticle = str(file.get_value(SECTION, "reticle", "dot")) == "cross"
 		for kind: Volume in settings.volumes:
@@ -57,7 +58,7 @@ func save() -> void:
 		file.set_value(VOLUME_SECTION, _key(kind), volumes[kind])
 	file.set_value(DISPLAY_SECTION, "horizontal_fov", fov)
 	file.set_value(DISPLAY_SECTION, "max_fps", max_fps)
-	file.save(PATH)
+	file.save(path)
 
 
 static func _key(kind: Volume) -> String:
