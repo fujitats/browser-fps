@@ -2,7 +2,7 @@ class_name RoundResult
 extends Control
 ## ラウンドの後に出す結果。ラウンドの順位と、全体の順位を左右に並べる。
 
-const COLUMNS: int = 4
+const COLUMNS: int = 5
 
 var _title: Label = Hud.make_text(24, Hud.WARM_COLOR)
 var _next: Label = Hud.make_text(16)
@@ -58,10 +58,10 @@ func show_result(snapshot: Snapshot, my_id: int) -> void:
 	var total_ids: Array[int] = []
 	for p: Snapshot.PlayerView in Ranking.by_round(snapshot.players):
 		round_ids.append(p.id)
-		by_round.append_array(PackedStringArray([str(round_ids.size()), p.name, str(p.kills), str(p.deaths)]))
+		by_round.append_array(PackedStringArray([str(round_ids.size()), p.name, Points.text(p.round_points()), str(p.kills), str(p.deaths)]))
 	for p: Snapshot.PlayerView in Ranking.by_total(snapshot.players):
 		total_ids.append(p.id)
-		by_total.append_array(PackedStringArray([str(total_ids.size()), p.name, str(p.total_kills), str(p.total_deaths)]))
+		by_total.append_array(PackedStringArray([str(total_ids.size()), p.name, Points.text(p.total_points()), str(p.total_kills), str(p.total_deaths)]))
 	var key: String = "\n".join(by_round) + "\n\n" + "\n".join(by_total)
 	if key == _key:
 		return
@@ -76,7 +76,7 @@ static func _fill(table: GridContainer, cells: PackedStringArray, mine: int) -> 
 	for cell: Node in table.get_children():
 		table.remove_child(cell)
 		cell.queue_free()
-	var shown: PackedStringArray = PackedStringArray(["順位", "名前", "撃破", "被撃破"]) + cells
+	var shown: PackedStringArray = PackedStringArray(["順位", "名前", "ポイント", "撃破", "被撃破"]) + cells
 	for i: int in shown.size():
 		var cell: Label = Hud.make_text(16, Hud.WARM_COLOR if floori(i / float(COLUMNS)) == mine + 1 else 0xeef2f8)
 		cell.text = shown[i]
@@ -88,7 +88,7 @@ static func _fill(table: GridContainer, cells: PackedStringArray, mine: int) -> 
 ## 満員の7人でも、低い窓と狭い窓の中に収まる大きさにする。
 func _fit() -> void:
 	var lines: float = maxf(12.0, _round_table.get_child_count() / float(COLUMNS)) + 5.0
-	var font_size: int = clampi(floori(minf(size.y / lines / 1.5, size.x / 50.0)), 1, 16)
+	var font_size: int = clampi(floori(minf(size.y / lines / 1.5, size.x / 62.0)), 1, 16)
 	_title.add_theme_font_size_override("font_size", floori(font_size * 1.5))
 	for label: Label in [_next, _round_name, _total_name]:
 		label.add_theme_font_size_override("font_size", font_size)

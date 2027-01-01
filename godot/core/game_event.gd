@@ -33,6 +33,8 @@ var by_name: String = ""
 var target_name: String = ""
 ## 倒されたのが分身か
 var target_clone: bool = false
+## 倒した人の体力が、実際に戻った量
+var healed: int = 0
 ## 部屋に入った人・抜けた人
 var name: String = ""
 ## サーチを次に使えるまでの秒

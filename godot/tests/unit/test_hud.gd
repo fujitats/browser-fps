@@ -76,7 +76,7 @@ func test_低い画面でも_弧とアイコンがほかの表示に重ならな
 	for i: int in 3:
 		hud.add_kill("ながいなまえのプレイヤーの分身")
 	hud.show_play(play, 0.0, DT)
-	assert_eq(hud._scores.get_child_count(), 24, "見出しと7人。分身の行は出さない")
+	assert_eq(hud._scores.get_child_count(), (2 + 7) * 5, "見出し2行と7人。分身の行は出さない")
 	for window: Vector2 in [Vector2(800, 240), Vector2(800, 320), Vector2(800, 450), Vector2(1280, 360), Vector2(1280, 720), Vector2(1920, 1080), Vector2(1280, 720)]:
 		screen.size = window
 		hud.show_play(play, 0.0, 0.0)
