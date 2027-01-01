@@ -1,11 +1,13 @@
 ﻿# 開発用の通し確認。公開するページ(_site/)を画面なしの Edge で開き、キーとマウスの入力を送って確かめる。
 # ルール・動き方・マップ・ボット・音の計算は、Godot のテスト(README の「テスト」)で確かめる。ここで見るのは、書き出したゲームがブラウザで動き、操作と通信がつながっていること。
-# 何も付けないと、独立した5組(page / solo / online / room / relay)を同時に走らせる。-Part で1組だけにできる。
+# 何も付けないと、独立した4組(page / solo / online / room)を同時に走らせる。-Part で1組だけにできる。
+# relay の組(PeerJS の公開サーバー)は重く、外のサーバーの都合にも左右されるので、-Relay を付けたとき、-Part relay のとき、CI のときだけ流す。
+# 重いので、PC 全体で同時に1つしか動かない。ほかで動いていれば、終わるまで待つ。待つ時間は -Limit に数えない。
 # 使い方: 先に tools/ci/build-site.sh で _site/ を作ってから、powershell -ExecutionPolicy Bypass -File tools\check.ps1
-# オンラインの確認には、インターネットと PeerJS の公開サーバーが要る。
+# relay の組には、インターネットと PeerJS の公開サーバーが要る。
 # 1組が -Limit 秒で終わらなければ、時間切れとして止める。
-# -Profiles は、このスクリプトが組のプロセスを起動するときだけ使う。
-param([ValidateSet('all', 'page', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'), [int]$Limit = 300, [string]$Site = (Join-Path $PSScriptRoot '..\_site'), [string]$Profiles)
+# -Profiles は、このスクリプトが組のプロセスを起動するときだけ使う。-Gate は、自分で順番を取った check-cleanup.ps1 だけが使う。
+param([ValidateSet('all', 'page', 'solo', 'online', 'room', 'relay')][string]$Part = 'all', [int]$Port = 8123, [string]$Shots = (Join-Path $env:TEMP 'blockarena-check'), [int]$Limit = 300, [string]$Site = (Join-Path $PSScriptRoot '..\_site'), [string]$Profiles, [switch]$Relay, [string]$Gate)
 
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath (Join-Path $Site 'index.html'))) { throw "$Site に公開するものがありません。先に tools/ci/build-site.sh で作ってください。" }
@@ -97,14 +99,18 @@ public sealed class CheckJob : IDisposable {
 '@
   }
 
-  $names = if ($Part -eq 'all') { 'page', 'solo', 'online', 'room', 'relay' } else { $Part }
+  . (Join-Path $PSScriptRoot 'check-gate.ps1')
+  if (-not $Gate) { $Gate = $checkGateName }
+  $names = @(if ($Part -eq 'all') { 'page', 'solo', 'online', 'room'; if ($Relay -or $env:CI) { 'relay' } } else { $Part })
   $id = "$PID-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
   $profileRoot = Join-Path $env:TEMP "blockarena-edge-$id" # この回の Edge の一時フォルダーは、すべてこの中に作る
   $jobs = @()
   $failed = @()
+  $turn = $null
   $ready = New-Object Threading.EventWaitHandle $false, 'ManualReset', "blockarena-ready-$id"
   $finished = New-Object Threading.EventWaitHandle $false, 'ManualReset', "blockarena-finished-$id"
   try {
+    $turn = Enter-CheckGate $Gate
     # 強制終了されると、一時フォルダーは自分では消せない。代わりに消す係を、一緒に止められないように自分の子ではない所(WMI)から起動する。
     # 係は、見守る側が終わるか、終わりの合図を受けるまで待つ。いつ強制終了されても残らないように、フォルダーは係の準備ができてから作る。
     # 係は合図を開くだけで、作らない。もうなければ、準備の間に見守る側が終わっていて、フォルダーもない
@@ -128,18 +134,24 @@ for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath '$quoted'); `$i++) { Remov
       $partPort = if ($Part -eq 'all') { $n++; $Port + $n } else { $Port }
       $log = Join-Path $Shots "$name.log"
       $job = New-Object CheckJob "blockarena-$id"
-      $entry = [pscustomobject]@{ name = $name; process = $null; job = $job; log = $log }
+      $entry = [pscustomobject]@{ name = $name; process = $null; job = $job; log = $log; closed = $false }
       $jobs += $entry
       $entry.process = $job.Start("powershell -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Part $name -Port $partPort -Shots `"$Shots`" -Site `"$Site`" -Profiles `"$profileRoot`"", "blockarena-$id", $log, "$log.err")
     }
     $end = (Get-Date).AddSeconds($Limit)
-    foreach ($job in $jobs) {
-      while (-not $job.process.HasExited -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 } # WaitForExit で長く待つと、その間 Ctrl+C が効かない
-      if (-not $job.process.HasExited) { $failed += "$($job.name)(時間切れ)" }
-      elseif ($job.process.ExitCode -ne 0) { $failed += $job.name }
-      $job.job.Dispose() # 残っているサーバーと Edge を止める
-      Write-Host "===== $($job.name) ====="
-      Get-Content $job.log, "$($job.log).err" | ForEach-Object { Write-Host $_ }
+    # 終わった組から順に片付ける。残しておくと、ほかの組を待つ間も Edge が描き続ける
+    while ($open = @($jobs | Where-Object { -not $_.closed })) {
+      $late = (Get-Date) -ge $end
+      foreach ($job in $open) {
+        if ($job.process.HasExited) { if ($job.process.ExitCode -ne 0) { $failed += $job.name } }
+        elseif ($late) { $failed += "$($job.name)(時間切れ)" }
+        else { continue }
+        $job.job.Dispose() # 残っているサーバーと Edge を止める
+        $job.closed = $true
+        Write-Host "===== $($job.name) ====="
+        Get-Content $job.log, "$($job.log).err" | ForEach-Object { Write-Host $_ }
+      }
+      Start-Sleep -Milliseconds 200 # WaitForExit で長く待つと、その間 Ctrl+C が効かない
     }
   } finally {
     foreach ($job in $jobs) { $job.job.Dispose() }
@@ -150,9 +162,10 @@ for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath '$quoted'); `$i++) { Remov
     }
     $finished.Set() | Out-Null
     $ready.Dispose(); $finished.Dispose()
+    Exit-CheckGate $turn
   }
   if ($failed) { Write-Host "失敗した組: $($failed -join ', ')"; exit 1 }
-  if ($Part -eq 'all') { Write-Host "5組すべて成功 / 画面の写し: $Shots" }
+  if ($Part -eq 'all') { Write-Host "$($names.Count)組すべて成功$(if ($names -notcontains 'relay') { '(relay は流していません。流すなら -Relay)' }) / 画面の写し: $Shots" }
   exit 0
 }
 
@@ -190,6 +203,7 @@ function New-Page($edge, [string]$label) {
   # 前面にないタブは描画とマウスの固定が止まるので、前面にあるものとして動かす
   Send-Cdp $page 'Page.bringToFront' | Out-Null
   Send-Cdp $page 'Emulation.setFocusEmulationEnabled' @{ enabled = $true } | Out-Null
+  Add-Script $page $limitFrames | Out-Null
   $page
 }
 
@@ -347,6 +361,25 @@ $pretendLock = @'
     return Promise.resolve();
   };
   Document.prototype.exitPointerLock = () => set(null);
+})();
+'@
+
+# 画面なしの Edge は、この PC の画面に合わせて毎秒 200 コマ前後で描き、CPU を使いすぎる。確認のときだけ、描くのを毎秒 60 コマまでにする。ゲームの設定は変えない
+$limitFrames = @'
+(() => {
+  const native = window.requestAnimationFrame.bind(window), step = 1000 / 60;
+  let waiting = new Map(), last = 0, due = 0, armed = false;
+  const arm = () => { if (!armed) { armed = true; native(tick); } };
+  const tick = (time) => {
+    armed = false;
+    if (time < due - 1) return arm();
+    due = Math.max(due + step, time); // 遅れた分を、後からまとめて描かない
+    const runs = waiting;
+    waiting = new Map();
+    for (const run of runs.values()) run(time);
+  };
+  window.requestAnimationFrame = (run) => { waiting.set(++last, run); arm(); return last; };
+  window.cancelAnimationFrame = (id) => { waiting.delete(id); };
 })();
 '@
 

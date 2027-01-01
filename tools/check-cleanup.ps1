@@ -1,9 +1,12 @@
-﻿# check.ps1 の後始末の回帰テスト。どう終わっても、起動したプロセスと一時フォルダーが残らず、呼び出したシェルで後から始めた作業は止まらないことを確かめる。
+﻿# check.ps1 の後始末の回帰テスト。どう終わっても、起動したプロセスと一時フォルダーが残らず、呼び出したシェルで後から始めた作業は止まらないことを確かめる。同時に1つしか動かないことも確かめる。
 # 使い方: powershell -ExecutionPolicy Bypass -File tools\check-cleanup.ps1   (Windows と Microsoft Edge が要る。約1分)
 param([int]$Port = 8723)
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'check-gate.ps1')
 $check = Join-Path $PSScriptRoot 'check.ps1'
+$gate = "Global\blockarena-cleanup-$PID" # 本来の順番はこのテストが取るので、ここから起動する確認には別の順番を使わせる
+$turn = $null
 $work = Join-Path $env:TEMP "check-cleanup-$PID"
 New-Item -ItemType Directory $work, "$work\site" | Out-Null
 Set-Content "$work\site\index.html" '<title>stub</title>' # ゲームの代わり。起動を待ち続けるので、途中で止められる。ゲームを作らずに確かめられる
@@ -80,6 +83,7 @@ function Test-Other($shell, [string]$name) {
 function Get-OtherWork([string]$name) { "(Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile -Command Start-Sleep 120').Id | Set-Content '$work\$name.pid'" }
 
 try {
+  $turn = Enter-CheckGate
   Write-Host '--- 子孫の見分け方 ---'
   $t = Get-Date
   $table = @(@(100, 1, 10), @(200, 100, 11), @(201, 200, 12), @(300, 100, 0), @(301, 300, 20)) | ForEach-Object { [pscustomobject]@{ ProcessId = $_[0]; ParentProcessId = $_[1]; CreationDate = $t.AddSeconds($_[2]) } }
@@ -87,15 +91,27 @@ try {
   Assert-That 'PID を使い回した親の、前からいた子は数えない' ($found -eq '200,201') $found
 
   # Edge を2つ起動する組を使う
-  $run = "& '$check' -Part online -Site '$work\site' -Shots '$work\shots'"
+  $run = "& '$check' -Part online -Site '$work\site' -Shots '$work\shots' -Gate '$gate'"
 
-  Test-Case 'killed' "$run -Port $Port" { param($shell) Stop-Process -Id $shell.Id -Force } | Out-Null
+  # 動いている間に2つ目を始め、待つことと、1つ目が強制終了されても順番が回ることも見る
+  Test-Case 'killed' "$run -Port $Port" {
+    param($shell)
+    $second = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$work\second.txt" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command $run -Port $($Port + 6)"
+    $null = $second.Handle
+    $told = Wait-Until { (Get-Item "$work\second.txt").Length -gt 0 } 30
+    Start-Sleep 2
+    Assert-That '2つ目は、待っていると知らせて始めない' ($told -and -not $second.HasExited -and (Get-Folders $second.Id).Count -eq 0)
+    Stop-Process -Id $shell.Id -Force
+    Assert-That '1つ目が強制終了されたら、2つ目が始まる' (Wait-Until { (Get-Folders $second.Id).Count -eq 1 } 30)
+    Stop-Process -Id $second.Id -Force
+    Assert-That '2つ目の一時フォルダーも残らない' (Wait-Until { (Get-Folders $second.Id).Count -eq 0 } 30)
+  } | Out-Null
 
   Test-Case 'killed-tree' "$run -Port $($Port + 1)" { param($shell) @(Get-Descendants @(Get-CimInstance Win32_Process) $shell.Id | ForEach-Object ProcessId) + $shell.Id | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue } } | Out-Null
 
   # 一時フォルダーができた直後、まだ何も起動していないところで止める
   Write-Host '--- killed-early ---'
-  $shell = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$check`" -Part online -Port $($Port + 4) -Site `"$work\site`" -Shots `"$work\shots`""
+  $shell = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$check`" -Part online -Port $($Port + 4) -Site `"$work\site`" -Shots `"$work\shots`" -Gate `"$gate`""
   $null = $shell.Handle
   $end = (Get-Date).AddSeconds(60)
   while (-not [IO.Directory]::GetDirectories($env:TEMP, "blockarena-edge-$($shell.Id)-*") -and (Get-Date) -lt $end) { [Threading.Thread]::Sleep(2) }
@@ -137,6 +153,7 @@ try {
 } finally {
   $script:others | Where-Object { $_ } | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
   Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+  Exit-CheckGate $turn
 }
 if ($script:failed) { Write-Host "失敗 $($script:failed) 件"; exit 1 }
 Write-Host 'すべて成功'
