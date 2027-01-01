@@ -102,7 +102,6 @@ func _fit() -> void:
 
 func open() -> void:
 	visible = true
-	_close.grab_focus() # 矢印キーでも選べるようにする
 
 
 func close() -> void:
@@ -138,3 +137,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if visible and event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		close()
+	elif visible and event.is_pressed() and get_viewport().gui_get_focus_owner() == null:
+		for action: StringName in [&"ui_up", &"ui_down", &"ui_left", &"ui_right"]:
+			if event.is_action(action): # 何も選んでいなければ、入れる部屋から選び始める
+				_first().grab_focus()
+				get_viewport().set_input_as_handled()
+				return
+
+
+func _first() -> Button:
+	for row: Row in _rows.values():
+		if not row.enter.disabled:
+			return row.enter
+	return _close

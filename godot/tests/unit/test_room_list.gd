@@ -192,6 +192,7 @@ func test_満員の部屋と_版が違う部屋は_選べない() -> void:
 	var other: RoomBrowser.Row = _row(main, "別の版 の部屋")
 	assert_eq([other.enter.text, other.enter.disabled], ["入れません", true])
 	assert_string_contains(other.detail.text, "再読み込み")
+	assert_eq(main.browser._first(), main.browser._close, "キーボードでも、入れない部屋は飛ばす")
 
 
 func test_部屋がなければ_ないと分かり_閉じると探すのをやめる() -> void:
