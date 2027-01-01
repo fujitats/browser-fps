@@ -424,6 +424,8 @@ func _on_event(e: GameEvent) -> void:
 		GameEvent.Kind.KILL:
 			if mine:
 				hud.add_kill(e.target_name)
+				if e.healed > 0:
+					hud.show_heal(e.healed)
 			if e.target == play.session.my_id:
 				hud.set_killer(e.by_name)
 		GameEvent.Kind.SCANNED:

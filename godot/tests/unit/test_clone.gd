@@ -269,9 +269,9 @@ func test_分身は_ほかの人とその分身を撃つ() -> void:
 	assert_gt(_shots(clone), 0)
 
 
-## 満員の7人の試合で、得点の表(ラウンドの順位)のとおりの数が出る。試合全体の合計は、順位が逆になるようにしておく。4位から下は、何位でも4体。撃破の数、倒された数、入った順の順に比べる。
+## 満員の7人の試合で、得点の表(ラウンドの順位)のとおりの数が出る。試合全体の合計は、順位が逆になるようにしておく。4位から下は、何位でも4体。
 func test_倒されたときの順位と同じ数の分身が_4体まで出る() -> void:
-	# [撃破, 倒された数]。入った順に並べる。3位と4位は倒された数で、5位と6位は入った順で決まる
+	# [撃破, 倒された数]。入った順に並べる。ポイントは 0.5、9、3.5、0.5、4、4.5、0。5位と6位は入った順で決まる
 	var scores: Array[Vector2i] = [Vector2i(2, 3), Vector2i(9, 0), Vector2i(4, 1), Vector2i(2, 3), Vector2i(4, 0), Vector2i(7, 5), Vector2i(0, 0)]
 	var places: Array[int] = [5, 1, 4, 6, 3, 2, 7]
 	var counts: Array[int] = [4, 1, 4, 4, 3, 2, 4]
@@ -286,7 +286,7 @@ func test_倒されたときの順位と同じ数の分身が_4体まで出る()
 		var fallen: Fighter = _world.players.values()[i]
 		var shown: Hud = add_child_autofree(Hud.new())
 		shown._show_scores(_world.snapshot().players, fallen.id)
-		assert_eq((shown._scores.get_child(places[i] * 3) as Label).text, fallen.name, "画面の表でも %d 番目" % places[i])
+		assert_eq((shown._scores.get_child((places[i] + 1) * 5) as Label).text, fallen.name, "画面の表でも %d 番目" % places[i])
 		_kill(_world.players.values()[(i + 1) % scores.size()], fallen)
 		_run(1)
 		assert_eq(_world.clones_of(fallen.id).size(), counts[i], "%s は %d 位" % [fallen.name, places[i]])
