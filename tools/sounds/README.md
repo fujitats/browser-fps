@@ -50,6 +50,21 @@ godot --headless --path godot --import
 godot --headless --path godot -s tests/export_heavy_shot.gd -- <書き出すフォルダー>
 ```
 
+## 体を吸収する音
+
+`eat_1`〜`eat_3`（かじり、噛みちぎり、ぐちゃぐちゃと噛んで飲み込む音）は、`make_eat_sounds.py` が波とノイズの計算だけで合成した、このリポジトリの自作の音です。録音や、ほかの人の素材は使っていません。**CC0 1.0** とし、商用でも、表記なしで使えます。
+
+```bash
+python tools/sounds/make_eat_sounds.py godot/assets/sounds
+godot --headless --path godot --import
+```
+
+噛む合間には、近くの足音が聞こえるだけの間を空けています。変えたら `godot/tests/unit/test_absorb_sound.gd` で確かめ、次の行で聞き比べる wav を書き出します。
+
+```bash
+godot --headless --path godot -s tests/export_absorb_sound.gd -- <書き出すフォルダー>
+```
+
 ## スキンごとの足音と銃声
 
 新しい素材のファイルはありません。上の録音の高さを変えたものと、ゲームの中で波とノイズから作る短い音を重ねています（`godot/view/skin_sounds.gd`）。波とノイズの分は、このリポジトリの自作です。

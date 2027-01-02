@@ -114,7 +114,7 @@ static func _group(name: String, items_of_group: Array[Item]) -> Group:
 
 ## where は "Rules.WALK_SPEED" のような、コードでの場所。
 static func _item(where: String, label: String, unit: String, low: float, high: float, step: float, note: String = "") -> Item:
-	var owners: Dictionary[String, Script] = {"Rules": Rules, "Shotgun": Shotgun, "Clone": Clone, "RoundClock": RoundClock, "BotBrain": BotBrain}
+	var owners: Dictionary[String, Script] = {"Rules": Rules, "Shotgun": Shotgun, "Clone": Clone, "Corpse": Corpse, "RoundClock": RoundClock, "BotBrain": BotBrain}
 	return _item_of(owners[where.get_slice(".", 0)], where.get_slice(".", 1), where, label, unit, low, high, step, note)
 
 
@@ -172,7 +172,9 @@ static func _make_groups() -> Array[Group]:
 		]),
 		_group("体力・復活", [
 			_item("Rules.MAX_HP", "体力", "", 1, 1000, 1, "人・ボット・分身のすべて。今の体力は、割合を保って変わります"),
-			_item("Rules.KILL_HEAL", "相手を倒したときに戻る体力", "", 0, 1000, 1, "体力の上限は超えません"),
+			_item("Corpse.HEAL", "倒された人の体を吸収すると戻る体力", "", 0, 1000, 1, "体力の上限は超えません。弾はいつも満タンになります"),
+			_item("Corpse.SECONDS", "倒された人の体が残る時間", "秒", 1, 60, 1),
+			_item("Corpse.REACH", "体に触れたことになる距離", "m", 0.5, 5, 0.1),
 			_item("Rules.RESPAWN_DELAY", "自動で復活するまでの時間", "秒", 0, 30, 0.5),
 			_item("Rules.GUARD_TIME", "復活した後の無敵の時間", "秒", 0, 30, 0.5),
 		]),

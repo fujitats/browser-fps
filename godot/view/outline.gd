@@ -84,6 +84,11 @@ static func guarded_material(opacity: float) -> ShaderMaterial:
 	return _guarded
 
 
+## 敵の線ではない、別の色の線の素材。濃さ(opacity)を別々に変えられるよう、毎回新しく作る。
+static func colored(rgb: int) -> ShaderMaterial:
+	return _colored(material().shader, rgb)
+
+
 static func _colored(shader: Shader, rgb: int) -> ShaderMaterial:
 	var made: ShaderMaterial = ShaderMaterial.new()
 	made.shader = shader

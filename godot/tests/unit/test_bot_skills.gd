@@ -65,6 +65,8 @@ func _watch(level: BotStrength.Level, seconds: int, fixed: BotStrength = null) -
 		for e: GameEvent in world.take_events():
 			if e.kind == GameEvent.Kind.KILL: # 倒すと、人と同じで待ち時間が消える
 				before[e.by].forget_waits()
+			if e.kind == GameEvent.Kind.ABSORB: # 体を吸収すると、弾がすぐ満タンになる
+				before[e.by].emptied_at = -INF
 			if e.kind != GameEvent.Kind.SHOT:
 				continue
 			if world.players[e.by].brain._moves.dashing:
@@ -149,7 +151,7 @@ func test_強いほど多く使い_待ち時間と弾と速さの決まりを守
 	for tally: Tally in [weak, normal, strong]:
 		assert_eq(tally.broken, [] as Array[String])
 		assert_lt(tally.still, 180, "3秒以上、同じ場所で動けなくならない")
-	for i: int in 5:
+	for i: int in range(1, 5): # まとめ撃ちは1分に数回で、偶然で並ぶ。割合の違いは次の次のテストで見る
 		assert_lt(_uses(weak)[i] * 1.5, float(_uses(strong)[i]), "弱と強 %d" % i)
 	# サーチのようにめったに使わないものは、隣の強さとは偶然で並ぶことがあるので、合計で比べる
 	assert_lt(_total(weak) * 1.3, float(_total(normal)))

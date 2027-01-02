@@ -5,8 +5,6 @@ extends RefCounted
 ## static var のものは、デバッグの画面で遊びながら変えられる。変えてよいのは Tuning だけで、ここに書いた値が既定の値になる。
 
 static var MAX_HP: int = 100
-## 相手(人・ボット・分身)を自分で倒したときに戻る体力。MAX_HP は超えない
-static var KILL_HEAL: int = 50
 static var BODY_DAMAGE: int = 25
 static var HEAD_DAMAGE: int = 50
 ## スコープの一発の、弾1発の、0m での威力。使った弾の数だけ掛けるので、通常の射撃より低くする

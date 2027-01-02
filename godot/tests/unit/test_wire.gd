@@ -70,12 +70,6 @@ func test_分身の欄() -> void:
 	kill.targetClone = true
 	assert_true(Wire.to_event(kill).target_clone)
 	assert_eq(Wire.from_event(Wire.to_event(kill)), kill)
-	assert_eq(Wire.to_event(kill).healed, 0)
-	kill.healed = 50.0
-	_same_tree(Wire.from_event(Wire.to_event(kill)), kill, "体力が戻った知らせ")
-	for bad: Variant in ["50", -1.0, 1.5, null]:
-		kill.healed = bad
-		assert_eq(Wire.to_event(kill).healed, 0, str(bad))
 
 
 func test_読めない知らせは捨てる() -> void:
@@ -90,6 +84,8 @@ func test_欄が1つでも足りないか型が違えば読まない() -> void:
 	var raw: Dictionary = golden("hostMessages")
 	assert_not_null(Wire.to_snapshot(raw.snapshot))
 	for bad: Dictionary in _broken(raw.snapshot):
+		if not bad.has("corpses"): # 体が残っていない間は付けない欄
+			continue
 		assert_null(Wire.to_snapshot(bad), "試合のようす: " + str(bad.keys()))
 	for bad: Dictionary in _broken(raw.snapshot.round):
 		assert_null(Wire.to_snapshot(raw.snapshot.merged({"round": bad}, true)), "ラウンド: " + str(bad))

@@ -72,3 +72,12 @@ func sample(now: float) -> Array[Snapshot.PlayerView]:
 		mid.crouch = q.crouch + (p.crouch - q.crouch) * k
 		shown.append(mid)
 	return shown
+
+
+## 今の画面に映す、その場に残った体。倒れた人の体(sample)が消えるのと、同じ時に現れる。
+func corpses(now: float) -> Array[Snapshot.CorpseView]:
+	var t: float = view_time(now)
+	for s: Snapshot in _list:
+		if s.time >= t:
+			return s.corpses
+	return [] if _list.is_empty() else _list[-1].corpses

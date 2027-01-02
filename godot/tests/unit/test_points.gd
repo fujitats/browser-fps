@@ -1,5 +1,5 @@
 extends GutTest
-## ポイントの数え方と、ポイントで決まる順位・分身の数、倒すと戻る体力。画面の表は test_round.gd で確かめる。
+## ポイントの数え方と、ポイントで決まる順位・分身の数。画面の表は test_round.gd で確かめる。
 
 const DT: float = 1.0 / 60.0
 
@@ -69,56 +69,6 @@ func test_何度足し引きしても_小数の誤差が出ない() -> void:
 	# [撃破, 倒された数, 分身を倒した数]
 	assert_eq([[0, 0, 0], [1, 2, 0], [0, 1, 0], [3, 1, 0], [100, 203, 0], [2, 0, 3], [0, 1, 1], [0, 1, 6], [1, 3, 5], [0, 0, 10]].map(func(n: Array) -> String: return Points.text(Points.of(n[0], n[1], n[2]))),
 		["0.0", "0.0", "-0.5", "2.5", "-1.5", "2.3", "-0.4", "0.1", "0.0", "1.0"])
-
-
-# ---- 倒すと戻る体力 ----
-
-## 倒した知らせに載る、戻った量。
-func _healed(by: Fighter, target: Fighter) -> int:
-	_world.take_events()
-	_kill(by, target)
-	var kill: GameEvent = _world.take_events().filter(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.KILL)[0]
-	return kill.healed
-
-
-func test_本人か敵の分身を自分で倒すと体力が50戻り_上限は超えない_ボットも同じ() -> void:
-	assert_eq(Rules.KILL_HEAL, 50)
-	for p: Fighter in [_me, _bot]:
-		for row: Array in [[10, 60, 50], [50, 100, 50], [70, 100, 30], [100, 100, 0]]: # [前, 後, 戻った量]
-			_foe.alive = true
-			p.hp = row[0]
-			assert_eq([_healed(p, _foe), p.hp], [row[2], row[1]], "%s が本人を倒す %s" % [p.name, row])
-			var clone: Fighter = _clone_of(_foe)
-			p.hp = row[0]
-			assert_eq([_healed(p, clone), p.hp], [row[2], row[1]], "%s が分身を倒す %s" % [p.name, row])
-
-
-func test_自分の分身が倒しても_自分の分身を倒しても_倒れている間も_体力は戻らない() -> void:
-	_kill(_me, _foe)
-	_kill(_foe, _me)
-	var mine: Fighter = _clone_of(_me)
-	var theirs: Array[Fighter] = _world.clones_of(_foe.id)
-	assert_eq([_healed(_me, theirs[0]), _me.hp], [0, 0], "倒れている間")
-	_world.respawn(_me.id, _me.life)
-	_me.hp = 10
-	mine.hp = 10
-	for target: Fighter in [theirs[1], _bot]:
-		assert_eq([_healed(mine, target), _me.hp, mine.hp], [0, 10, 10], "分身が倒したとき %s" % target.name)
-	assert_eq([_healed(_me, mine), _me.hp], [0, 10], "自分の分身を倒したとき")
-
-
-func test_戻った量が_体力の横に少しの間だけ出る() -> void:
-	var hud: Hud = add_child_autofree(Hud.new())
-	var play: Play = Play.new(SoloSession.new("自分", 1, SeededRandom.new(1)))
-	play.tick(DT, 0.0)
-	hud.show_play(play, 0.0, DT)
-	assert_false(hud._heal.visible)
-	hud.show_heal(30)
-	hud.show_play(play, 0.0, DT)
-	assert_true(hud._heal.visible)
-	assert_eq(hud._heal.text, "+30")
-	hud.show_play(play, 0.0, Hud.HEAL_SECONDS)
-	assert_false(hud._heal.visible)
 
 
 func test_次のラウンドでは_ラウンドのポイントだけが0に戻る() -> void:
@@ -221,28 +171,21 @@ func test_分身の数は_ラウンドのポイントの順位と同じ() -> voi
 		assert_eq(_world.clones_of(fallen.id).size(), row[1], fallen.name)
 
 
-func test_オンラインでも_全員に同じポイントと順位と体力が見え_戻った量は本人に届く() -> void:
+func test_オンラインでも_全員に同じポイントと順位が見える() -> void:
 	var rooms: Dictionary = {}
 	var host: HostSession = HostSession.new("親", 0, FakeNetwork.new(rooms), SeededRandom.new(5))
 	_world = host._world
 	var plays: Array[Play] = [_join(host)]
 	plays.append(_join(GuestSession.new("参加者", FakeNetwork.CODE, FakeNetwork.new(rooms))))
 	_step(plays)
-	var healed: Array[int] = []
-	plays[1].session.event_happened.connect(func(e: GameEvent) -> void:
-		if e.kind == GameEvent.Kind.KILL and e.target_clone:
-			healed.append(e.healed))
 	_kill(_world.players[2], _world.players[1])
 	var clone: Fighter = _clone_of(_world.players[1])
-	_world.players[2].hp = 20
 	_kill(_world.players[2], clone)
 	plays.append(_join(GuestSession.new("途中から", FakeNetwork.CODE, FakeNetwork.new(rooms))))
 	_step(plays)
-	assert_eq(healed, [50])
 	var late: int = plays[2].session.my_id
 	for play: Play in plays:
 		var latest: Snapshot = play.buffer.latest()
-		assert_eq(latest.find(2).hp, 70)
 		for order: Array[Snapshot.PlayerView] in [Ranking.by_round(latest.players), Ranking.by_total(latest.players)]:
 			assert_eq(order.map(func(p: Snapshot.PlayerView) -> Array: return [p.id, Points.text(p.round_points()), Points.text(p.total_points())]),
 				[[2, "1.1", "1.1"], [late, "0.0", "0.0"], [1, "-0.5", "-0.5"]])

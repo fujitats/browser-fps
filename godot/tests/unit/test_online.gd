@@ -137,6 +137,7 @@ func test_撃つ_倒す_復活するが_両方の画面で同じ() -> void:
 	for attack: Array in [[seats[1], seats[0]], [seats[0], seats[1]]]:
 		var shooter: Seat = attack[0]
 		var victim: Seat = attack[1]
+		(seats[0].session as HostSession)._world.corpses.clear() # 1回目に倒した人の体の上に立つと、回復してしまう
 		_face(shooter, -5.0)
 		_face(victim, 5.0)
 		_run(seats, 30) # 過去の位置に戻して判定するので、置いた場所が映るまで待つ

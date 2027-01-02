@@ -25,11 +25,14 @@ const EVENT_FIELDS: Dictionary[String, Dictionary] = {
 	"scanned": {"only": Is.ID},
 	"joined": {"name": Is.TEXT},
 	"left": {"name": Is.TEXT},
+	"absorb": {"by": Is.ID, "corpse": Is.ID, "healed": Is.COUNT, "from": Is.POINT},
 }
 ## 1つの知らせに載せる、連射で増えた分の着弾点の上限。人・ボット・分身の全員が同時に撃っても、知らせの大きさの上限を超えないようにする。
 ## 既定の数値では届かない。デバッグで人数や弾を大きく増やして超えた分は、弾の線だけを省く(命中と体力は変わらない)
 const MORE_LIMIT: int = 300
 const MARK_FIELDS: Dictionary[String, Is] = {"id": Is.ID, "life": Is.ID, "x": Is.NUMBER, "y": Is.NUMBER, "z": Is.NUMBER, "crouch": Is.NUMBER}
+## その場に残った体の1つに必ずある欄
+const CORPSE_FIELDS: Dictionary[String, Is] = {"id": Is.ID, "x": Is.NUMBER, "y": Is.NUMBER, "z": Is.NUMBER, "yaw": Is.NUMBER, "color": Is.COUNT, "left": Is.NUMBER}
 ## 桁落ちせずに表せる整数の上限
 const LARGEST_WHOLE: float = 9007199254740991.0
 ## 詰めた知らせを開いた大きさの上限。相手がおかしなものを送ってきても、これ以上は開かない
@@ -79,7 +82,7 @@ static func fire(pose: Pose, view_time: float, scoped: bool, shotgun: bool = fal
 	return made
 
 
-## type は reload か unguard か respawn。
+## type は reload か unguard か respawn か refill。
 static func with_life(type: String, life: int) -> Dictionary:
 	return {"type": type, "life": life}
 
@@ -111,7 +114,7 @@ static func parse_guest(m: Dictionary) -> GuestMessage:
 				parsed.scoped = m.scoped
 				parsed.shotgun = m.get("shotgun", false)
 			return parsed
-		"reload", "unguard", "respawn":
+		"reload", "unguard", "respawn", "refill":
 			if not _whole(m.get("life")):
 				return null
 			parsed.life = int(m.life)
@@ -295,9 +298,18 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 		made.round.newsLeft = clock.news_left
 		made.round.wonVotes = snapshot.won_votes
 		made.round.tiedMaps = snapshot.tied_maps
+	if not snapshot.corpses.is_empty(): # 体が残っている間だけに付ける欄
+		made.corpses = snapshot.corpses.map(_from_corpse)
 	if snapshot.map != Arena.FIRST: # 最初のマップでないときだけに付ける欄
 		made.map = snapshot.map
 	return made
+
+
+static func _from_corpse(c: Snapshot.CorpseView) -> Dictionary:
+	var row: Dictionary = {"id": c.id, "x": c.x, "y": c.y, "z": c.z, "yaw": c.yaw, "color": c.color, "left": c.left}
+	if c.skin != Skins.PLAIN:
+		row.skin = c.skin
+	return row
 
 
 ## 人の番号。1以上の整数でなければ 0。
@@ -390,6 +402,22 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		p.clone_kills = int(_number(d, "cloneKills"))
 		p.total_clone_kills = int(_number(d, "totalCloneKills"))
 		snapshot.players.append(p)
+	if value.has("corpses"):
+		if not value.corpses is Array:
+			return null
+		for d: Variant in value.corpses:
+			if not _has(d, CORPSE_FIELDS) or (d.has("skin") and not _is_skin(d.skin)):
+				return null
+			var c: Snapshot.CorpseView = Snapshot.CorpseView.new()
+			c.id = int(d.id)
+			c.x = d.x
+			c.y = d.y
+			c.z = d.z
+			c.yaw = d.yaw
+			c.color = int(d.color)
+			c.skin = int(_number(d, "skin"))
+			c.left = d.left
+			snapshot.corpses.append(c)
 	return snapshot
 
 
@@ -414,8 +442,6 @@ static func from_event(e: GameEvent) -> Dictionary:
 			var kill: Dictionary = {"type": "kill", "by": e.by, "target": e.target, "byName": e.by_name, "targetName": e.target_name}
 			if e.target_clone: # 分身を倒したときだけに付ける欄
 				kill.targetClone = true
-			if e.healed > 0: # 体力が戻ったときだけに付ける欄
-				kill.healed = e.healed
 			return kill
 		GameEvent.Kind.SCAN:
 			var marks: Variant = null # まだ使えなかったときは null
@@ -425,6 +451,8 @@ static func from_event(e: GameEvent) -> Dictionary:
 			return {"type": "scan", "only": e.only, "wait": e.wait, "marks": marks}
 		GameEvent.Kind.SCANNED:
 			return {"type": "scanned", "only": e.only}
+		GameEvent.Kind.ABSORB:
+			return {"type": "absorb", "by": e.by, "corpse": e.corpse, "healed": e.healed, "from": Array(e.from)}
 		GameEvent.Kind.JOINED:
 			return {"type": "joined", "name": e.name}
 		_:
@@ -450,7 +478,8 @@ static func to_event(value: Variant) -> GameEvent:
 	e.by_name = _text(d, "byName")
 	e.target_name = _text(d, "targetName")
 	e.target_clone = _flag(d, "targetClone")
-	e.healed = int(d.healed) if _is(d.get("healed"), Is.COUNT) else 0
+	e.healed = int(_number(d, "healed"))
+	e.corpse = int(_number(d, "corpse"))
 	e.name = _text(d, "name")
 	e.wait = _number(d, "wait")
 	e.from = _point(d.get("from"))

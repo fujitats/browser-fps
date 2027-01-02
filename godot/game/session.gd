@@ -48,6 +48,11 @@ func reload(_life: int) -> void:
 	pass
 
 
+## 体を吸収した知らせを受けて、弾を込めた。
+func refill(_life: int) -> void:
+	pass
+
+
 ## 左右どちらかのクリックをしたので、復活後の無敵を終える。
 func unguard(_life: int) -> void:
 	pass

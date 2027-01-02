@@ -316,29 +316,6 @@ func _hits_in(events: Array[GameEvent]) -> Array[GameEvent]:
 	return events.filter(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.HIT)
 
 
-func test_2人を同時に倒すと_戻った体力の合計を出す() -> void:
-	var main: Main = await _make_main()
-	var other: Fighter = _place_pair(2.0)
-	assert_eq(_shooter.id, _play.session.my_id, "撃つ人の画面として見る")
-	var both: int = 0
-	for i: int in 30:
-		_shooter.weapon.refill()
-		_shooter.weapon.heat = Rules.SPREAD_PER_SHOT
-		_shooter.hp = 20
-		for p: Fighter in [_target, other]:
-			p.alive = true
-			p.hp = 1
-		var events: Array[GameEvent] = _fire_between(atan2(-0.7, 2.0))
-		for e: GameEvent in events:
-			main._on_event(e)
-		if _hits_in(events).size() == 2:
-			both += 1
-			assert_eq([_shooter.hp, main.hud._heal.text], [100, "+80"])
-		else: # 前の射撃の分は足さない
-			assert_eq([_shooter.hp, main.hud._heal.text], [70, "+50"])
-	assert_gt(both, 5, "2人を同時に倒した射撃を見ている")
-
-
 ## 1人目は頭2発・胴1発、2人目は胴3発。1人目だけなら頭が多いが、射撃全体では少ない。
 func test_頭の表示と命中音は_射撃全体で頭に当たった数で決まる() -> void:
 	var main: Main = await _make_main()

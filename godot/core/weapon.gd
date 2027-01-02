@@ -47,14 +47,14 @@ func update(dt: float) -> void:
 	if reload_left > 0.0:
 		reload_left -= dt
 		if reload_left <= 0.0:
-			_finish_reload()
+			fill()
 
 
 ## 撃てたら使った弾の数、撃てなければ 0 を返す。all なら残弾をすべて使う。
 ## grace 秒以内に終わるリロードは、終わったことにして撃つ。
 func try_fire(grace: float = 0.0, all: bool = false) -> int:
 	if reloading and reload_left <= grace:
-		_finish_reload()
+		fill()
 	if reloading or ammo <= 0 or credit < 1.0:
 		return 0
 	var bullets: int = ammo if all else 1
@@ -73,6 +73,7 @@ func start_reload() -> bool:
 	return true
 
 
-func _finish_reload() -> void:
+## 弾を満タンにし、リロードの途中ならその場で終える。
+func fill() -> void:
 	reload_left = 0.0
 	ammo = Rules.MAGAZINE
