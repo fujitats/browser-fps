@@ -1,7 +1,7 @@
 class_name BotBrain
 extends RefCounted
 ## ボットの考え方。世界の中の自分の体を動かし、撃てるときは世界に射撃を頼む。基本の判断の上に、
-## スキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を足す。
+## スキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ・シールド)を足す。
 ## 強さで変わる数値は BotStrength が、動き方の決まりは BotMoves が持つ。
 
 ## 動く相手への道を引き直す間隔
@@ -236,7 +236,7 @@ func _fight(world: GameWorld, dt: float) -> void:
 	var strength: BotStrength = world.strength_of(_bot)
 	if world.bots_use_skills:
 		_use_fight_skills(world, strength, dt)
-	if _aim_left <= 0.0 and not _moves.dashing and _seen > strength.reaction and random.next() < dt * strength.fire_rate:
+	if _aim_left <= 0.0 and not _moves.dashing and not world.is_shielded(_bot) and _seen > strength.reaction and random.next() < dt * strength.fire_rate:
 		var yaw: float = _bot.yaw + (random.next() - 0.5) * strength.aim_error * 2.0
 		var pitch: float = _bot.pitch + (random.next() - 0.5) * strength.aim_error
 		world.fire(_bot, yaw, pitch, world.time, false)
@@ -252,6 +252,11 @@ func _use_fight_skills(world: GameWorld, strength: BotStrength, dt: float) -> vo
 		_aim_left -= dt
 		if _aim_left <= 0.0 and _head_in_sight():
 			_full_shot(world, strength)
+		return
+	if world.is_shielded(_bot): # 撃つと盾が消えるので、消えるまでは撃たない
+		return
+	if weapon.reloading and world.time >= _bot.skill_ready_at and random.next() < dt * strength.shield_rate:
+		world.use_skill(_bot.id, Pose.of(_bot, _bot.yaw, _bot.pitch, _bot.life), Skill.Kind.SHIELD)
 		return
 	if _moves.busy:
 		return
@@ -392,7 +397,7 @@ func _seek_corpse(world: GameWorld) -> void:
 ## 相手を探して移動する間に使うもの。
 func _use_travel_skills(world: GameWorld, strength: BotStrength, dt: float) -> void:
 	var random: RandomSource = world.random
-	if _corpse_id == 0 and world.time >= _bot.scan_ready_at and random.next() < dt * strength.scan_rate:
+	if _corpse_id == 0 and world.time >= _bot.skill_ready_at and random.next() < dt * strength.scan_rate:
 		_scan(world)
 		return
 	if _moves.sliding:

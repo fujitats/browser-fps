@@ -7,7 +7,7 @@ const ON_FLOOR: Array[SoundCue.Name] = [SoundCue.Name.STEP_WALK, SoundCue.Name.J
 const FROM_OTHERS: Array[SoundCue.Name] = [
 	SoundCue.Name.SHOT, SoundCue.Name.STEP_WALK, SoundCue.Name.IMPACT_WALL, SoundCue.Name.IMPACT_BODY, SoundCue.Name.IMPACT_HEAD, SoundCue.Name.HEAVY_SHOT,
 	SoundCue.Name.BLINK, SoundCue.Name.LAND, SoundCue.Name.JUMP, SoundCue.Name.SLIDE, SoundCue.Name.CROUCH, SoundCue.Name.APPEAR,
-	SoundCue.Name.SHOTGUN, SoundCue.Name.ABSORB,
+	SoundCue.Name.SHOTGUN, SoundCue.Name.GRAPPLE, SoundCue.Name.GRAPPLE_OFF, SoundCue.Name.SHIELD, SoundCue.Name.BOOST, SoundCue.Name.SWAP, SoundCue.Name.ABSORB,
 ]
 
 var mixer: SoundMixer = SoundMixer.new()

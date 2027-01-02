@@ -34,7 +34,15 @@ var _hit_left: float = 0.0
 var _seen: Label = make_text(18, 0xff8a6b)
 var _seen_left: float = 0.0
 var _abilities: HBoxContainer = HBoxContainer.new()
-var _scan: AbilityIcon = AbilityIcon.new(AbilityIcon.Kind.SCAN)
+var _skill: AbilityIcon = AbilityIcon.new(AbilityIcon.Kind.SKILL)
+## スキルの名前と、替えるキー
+var _skill_name: Label = make_text(12)
+## 入れ替えを選んでいて、入れ替わる分身がいない
+var _no_target: bool = false
+## 入れ替えで飛んだ回数
+var _warp: int = 0
+## Tab で出る、スキルの選択
+var select: SkillSelect = SkillSelect.new()
 var _blink: AbilityIcon = AbilityIcon.new(AbilityIcon.Kind.BLINK)
 var _health: Label = make_text(30)
 var _health_bar: ProgressBar = ProgressBar.new()
@@ -100,7 +108,10 @@ func _init() -> void:
 	_abilities.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_abilities.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_abilities.add_theme_constant_override("separation", 10)
-	_abilities.add_child(_scan)
+	_skill_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_skill_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_abilities.add_child(_skill_name)
+	_abilities.add_child(_skill)
 	_abilities.add_child(_blink)
 	_place(_ammo_box, Vector4(1, 1, 1, 1), Vector4(-24, -20, -24, -20))
 	_ammo_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -135,6 +146,7 @@ func _init() -> void:
 	for line: Label in [_news_name, _news_reason]:
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lines.add_child(line)
+	_playing.add_child(select)
 	add_child(_result)
 	ballot.visible = false
 	add_child(ballot)
@@ -281,7 +293,8 @@ func reset() -> void:
 	hurt_from.clear()
 	kill_mark.clear()
 	absorb_note.clear()
-	_scan.reset()
+	_skill.reset()
+	select.close()
 	_blink.reset()
 	_killer = ""
 	_feed.text = ""
@@ -361,9 +374,7 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	if told != _feed.text:
 		_feed.text = told
 		_fit_feed()
-	# 影がなければ効果中にしない。相手を倒して待ち時間が消えたら、影が残っていても、使えることを先に見せる
-	var scan_left: float = play.scan_left if play.scan_wait > 0.0 and not play.shown_marks().is_empty() else 0.0
-	_scan.show_state(Ability.scan(play.alive, play.scan_wait, scan_left), dt)
+	_show_skill(play, dt)
 	_blink.show_state(Ability.blink(play.alive, play.body.blink_wait), dt)
 	if play.life != _life: # 復活したら、前の命で撃たれた向きは消す
 		_life = play.life
@@ -403,6 +414,39 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 		var way: String = "スペースでリスポーン(%d秒後に自動)" if play.session.can_respawn else "%d秒後にリスポーンします"
 		_dead.text = "%s倒されました\n%s" % ["" if _killer.is_empty() else _killer + " に", way % ceili(me.respawn_in)]
 	_show_round(latest, me.id)
+
+
+## 選んでいるスキル。相手を倒して待ち時間が消えたら、効果が残っていても、使えることを先に見せる。
+func _show_skill(play: Play, dt: float) -> void:
+	if _skill.skill != play.skill:
+		_skill.skill = play.skill
+		_skill.reset() # 替えただけで、使えるようになった光を出さない
+	var effect: float = 0.0
+	if play.skill_wait > 0.0:
+		match play.skill:
+			Skill.Kind.SCAN:
+				effect = 0.0 if play.shown_marks().is_empty() else play.scan_left # 影がなければ効果中にしない
+			Skill.Kind.GRAPPLE:
+				effect = play.body.grapple.left if play.body.grapple.pulling else 0.0
+			Skill.Kind.SHIELD:
+				effect = play.shield_left
+			Skill.Kind.BOOST:
+				effect = play.body.boost_left
+	var now: Ability = Ability.skill(play.alive, play.skill_wait, Skill.interval(play.cooling), effect, Skill.effect_time(play.skill))
+	var missing: bool = play.skill == Skill.Kind.SWAP and now.state == Ability.State.READY and play.swap_target() == null
+	if missing:
+		now.state = Ability.State.OFF
+	if missing != _no_target:
+		_no_target = missing
+		_skill.reset() # 分身が画面に出入りするたびに光らせない
+	_skill.show_state(now, dt)
+	var note: String = "Tab で変更" if not missing else "分身が画面にいません" if play.has_clone() else "分身がいません"
+	_skill_name.text = "%s\n%s" % [SkillArt.NAMES[play.skill], note]
+	aim.warped = 1.0 if play.body.warp > _warp else maxf(0.0, aim.warped - dt * 2.5)
+	_warp = play.body.warp
+	aim.in_reach = play.skill == Skill.Kind.GRAPPLE and play.skill_wait <= 0.0 and not Grapple.aim(play.body, play.yaw, play.pitch).is_empty()
+	if select.visible:
+		select.show_state(play.skill, play.skill_wait)
 
 
 static func time_text(seconds: int) -> String:

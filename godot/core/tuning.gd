@@ -114,7 +114,8 @@ static func _group(name: String, items_of_group: Array[Item]) -> Group:
 
 ## where は "Rules.WALK_SPEED" のような、コードでの場所。
 static func _item(where: String, label: String, unit: String, low: float, high: float, step: float, note: String = "") -> Item:
-	var owners: Dictionary[String, Script] = {"Rules": Rules, "Shotgun": Shotgun, "Clone": Clone, "Corpse": Corpse, "RoundClock": RoundClock, "BotBrain": BotBrain}
+	var owners: Dictionary[String, Script] = {"Rules": Rules, "Shotgun": Shotgun, "Clone": Clone, "Corpse": Corpse, "RoundClock": RoundClock, "BotBrain": BotBrain,
+		"Grapple": Grapple, "Shield": Shield, "Boost": Boost, "Swap": Swap}
 	return _item_of(owners[where.get_slice(".", 0)], where.get_slice(".", 1), where, label, unit, low, high, step, note)
 
 
@@ -179,8 +180,19 @@ static func _make_groups() -> Array[Group]:
 			_item("Rules.GUARD_TIME", "復活した後の無敵の時間", "秒", 0, 30, 0.5),
 		]),
 		_group("スキル", [
-			_item("Rules.SCAN_INTERVAL", "サーチを次に使えるまでの時間", "秒", 0.5, 60, 0.5),
+			_item("Rules.SCAN_INTERVAL", "サーチを使った後の待ち時間", "秒", 0.5, 60, 0.5),
 			_item("Rules.SCAN_SHOW_TIME", "サーチで位置が見える時間", "秒", 0.5, 30, 0.5),
+			_item("Grapple.INTERVAL", "グラップルを使った後の待ち時間", "秒", 0.5, 60, 0.5),
+			_item("Grapple.REACH", "グラップルが届く距離", "m", 5, 90, 1),
+			_item("Grapple.SPEED", "グラップルで引き寄せられる速さ", "m/秒", 5, 40, 0.5),
+			_item("Grapple.PULL", "グラップルの引く強さ", "m/秒²", 25, 200, 5, "大きいほど、すぐに速くなります"),
+			_item("Grapple.HOLD_TIME", "ワイヤーが自動で外れるまでの時間", "秒", 0.5, 10, 0.5),
+			_item("Shield.INTERVAL", "シールドを使った後の待ち時間", "秒", 0.5, 60, 0.5),
+			_item("Shield.TIME", "シールドが出ている時間", "秒", 0.5, 30, 0.5),
+			_item("Boost.INTERVAL", "スピードを使った後の待ち時間", "秒", 0.5, 60, 0.5),
+			_item("Boost.TIME", "スピードの続く時間", "秒", 0.5, 30, 0.5),
+			_item("Boost.SPEED", "スピードの間の速さ", "倍", 1, 3, 0.05),
+			_item("Swap.INTERVAL", "入れ替えを使った後の待ち時間", "秒", 0.5, 60, 0.5),
 			_item("Rules.BLINK_INTERVAL", "ブリンクを次に使えるまでの時間", "秒", 0.1, 30, 0.1),
 			_item("Rules.BLINK_SPEED", "ブリンクの速さ", "m/秒", 5, 60, 1),
 			_item("Rules.BLINK_TIME", "ブリンクで進む時間", "秒", 0.05, 0.5, 0.01),
@@ -211,6 +223,7 @@ static func _make_groups() -> Array[Group]:
 			["dash_rate", "ダッシュを使う回数の目安", "回/秒", 5.0, 0.01, "使える場面にいる間"],
 			["slide_rate", "スライディングを使う回数の目安", "回/秒", 5.0, 0.01, "使える場面にいる間。次に使えるまでの時間は人と同じ"],
 			["scan_rate", "サーチを使う回数の目安", "回/秒", 5.0, 0.01, "相手を探している間。次に使えるまでの時間は人と同じ"],
+			["shield_rate", "シールドを使う回数の目安", "回/秒", 5.0, 0.01, "撃ち合いで弾を込めている間。次に使えるまでの時間は人と同じ"],
 		]:
 			var note: String = row[5]
 			if level == BotStrength.Level.NORMAL and row[0] == "reaction":

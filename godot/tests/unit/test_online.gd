@@ -274,21 +274,21 @@ func test_復活すると_親の側でもサーチの待ち時間が消える() 
 			_run(seats, 5)
 			world._damage(killer, world.players[id], false, Rules.MAX_HP)
 			_run(seats, 5)
-			assert_gt(victim.play.scan_wait, 11.0)
+			assert_gt(victim.play.skill_wait, 11.0)
 			var told: int = other.kinds(GameEvent.Kind.SCAN).size()
 			if by_space:
 				victim.play.respawn()
 			_run(seats, 6 if by_space else 190)
 			assert_true(victim.play.alive)
-			assert_eq(victim.play.scan_wait, 0.0)
-			assert_lte(world.players[id].scan_ready_at, world.time)
-			assert_gt(other.play.scan_wait, 7.0, "ほかの人の待ち時間はそのまま")
-			assert_almost_eq(world.players[3 - id].scan_ready_at - world.time, other.play.scan_wait, 0.1)
+			assert_eq(victim.play.skill_wait, 0.0)
+			assert_lte(world.players[id].skill_ready_at, world.time)
+			assert_gt(other.play.skill_wait, 7.0, "ほかの人の待ち時間はそのまま")
+			assert_almost_eq(world.players[3 - id].skill_ready_at - world.time, other.play.skill_wait, 0.1)
 			assert_eq(other.kinds(GameEvent.Kind.SCAN).size(), told, "ほかの人には知らせない")
 			victim.play.scan()
 			_run(seats, 5)
 			assert_true(victim.kinds(GameEvent.Kind.SCAN)[-1].accepted, "親も断らない")
-			assert_almost_eq(victim.play.scan_wait, world.players[id].scan_ready_at - world.time, 0.1)
+			assert_almost_eq(victim.play.skill_wait, world.players[id].skill_ready_at - world.time, 0.1)
 
 
 ## 部屋の親でも参加者でも、自分で倒すと、親の側も本人の画面も使える状態にそろう。分身が倒しても、持ち主は変わらない。
@@ -320,18 +320,18 @@ func test_自分で倒すと_親の側でも本人の画面でも能力の待ち
 			world._damage(by, prey, false, Rules.MAX_HP)
 			_run(seats, 5)
 			assert_eq(shooter.kinds(GameEvent.Kind.KILL)[-1].by, by.id, label)
-			var waits: Array[float] = [shooter.play.scan_wait, shooter.play.body.blink_wait, shooter.play.body.slide_wait]
+			var waits: Array[float] = [shooter.play.skill_wait, shooter.play.body.blink_wait, shooter.play.body.slide_wait]
 			if by_clone:
 				for left: float in waits:
 					assert_gt(left, 0.3, label)
-				assert_gt(me.scan_ready_at, world.time + 11.0, label)
+				assert_gt(me.skill_ready_at, world.time + 11.0, label)
 			else:
 				assert_eq(waits, [0.0, 0.0, 0.0] as Array[float], label)
 				shooter.play.scan()
 				_run(seats, 5)
 				assert_true(shooter.kinds(GameEvent.Kind.SCAN)[-1].accepted, label + ": 親も断らない")
-				assert_almost_eq(shooter.play.scan_wait, me.scan_ready_at - world.time, 0.1, label)
-			assert_gt(other.play.scan_wait, 11.0, label + ": ほかの人の待ち時間はそのまま")
+				assert_almost_eq(shooter.play.skill_wait, me.skill_ready_at - world.time, 0.1, label)
+			assert_gt(other.play.skill_wait, 11.0, label + ": ほかの人の待ち時間はそのまま")
 			assert_gt(other.play.body.blink_wait, 1.5, label)
 			assert_eq(other.kinds(GameEvent.Kind.SCAN).size(), told, label + ": ほかの人には知らせない")
 			for clone: Fighter in world.clones_of(id):
@@ -352,13 +352,13 @@ func test_サーチの返事が遅れても_復活するとすぐに使える() 
 		guest.network.silent = true
 		_run(seats, 30)
 		guest.network.silent = false
-		var expires: float = me.scan_ready_at
+		var expires: float = me.skill_ready_at
 		_run(seats, 546 - 30) # 使ってから約9.1秒後に倒す
 		world._damage(world.players[1], me, false, Rules.MAX_HP)
 		while world.time <= expires + 0.05:
 			_run(seats, 1)
 		assert_false(guest.play.alive, label)
-		assert_gt(guest.play.scan_wait, 0.2, label + ": 親の期限が過ぎても、本人にはまだ残っている")
+		assert_gt(guest.play.skill_wait, 0.2, label + ": 親の期限が過ぎても、本人にはまだ残っている")
 		if by_space:
 			guest.play.respawn()
 		for i: int in 60:
@@ -366,11 +366,11 @@ func test_サーチの返事が遅れても_復活するとすぐに使える() 
 			if guest.play.alive:
 				break
 		assert_true(guest.play.alive, label)
-		assert_eq(guest.play.scan_wait, 0.0, label + ": 復活した最初のフレームで使える")
+		assert_eq(guest.play.skill_wait, 0.0, label + ": 復活した最初のフレームで使える")
 		guest.play.scan()
 		_run(seats, 5)
 		assert_true(guest.kinds(GameEvent.Kind.SCAN)[-1].accepted, label)
-		assert_gt(guest.play.scan_wait, 11.0, label + ": 使えた")
+		assert_gt(guest.play.skill_wait, 11.0, label + ": 使えた")
 
 
 ## 待ち時間を消すのは部屋の親だけ。消す知らせが届かないうちは、使えないのに使えると見せないよう、参加者の画面でも残す。
@@ -388,7 +388,7 @@ func test_親が消すまでは_復活してもサーチの待ち時間が残る
 	host.send(1, {"type": "snapshot", "snapshot": revived, "events": []})
 	_run([guest], 2)
 	assert_eq(guest.play.life, revived.players[1].life)
-	assert_almost_eq(guest.play.scan_wait, 12.0, 0.1)
+	assert_almost_eq(guest.play.skill_wait, 12.0, 0.1)
 
 
 ## 返事に canRespawn がなければ、押しても戻れないので、待つ秒数だけを出し、知らせも送らない。

@@ -12,6 +12,10 @@ var crouch: float = 0.0
 var sliding: bool = false
 ## 段差で一度に上下した分のうち、視点を滑らかに動かすためにまだ残しているずれ
 var step_offset: float = 0.0
+## グラップルのワイヤーの先 [x, y, z]。撃ち込んでいなければ空
+var hook: PackedFloat64Array = PackedFloat64Array()
+## この命の間に、入れ替え(Swap)で場所が飛んだ回数
+var warp: int = 0
 
 
 ## 姿勢に応じた、足元からの高さ。見た目・視点・衝突・当たり判定で共通に使う。

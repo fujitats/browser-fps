@@ -11,6 +11,8 @@ var y1: float
 var z1: float
 ## 0xRRGGBB
 var color: int
+## 上に乗らせない柱や壁か。体だけは、上面より高い所でも通さない(弾は通る)。マップの CLOSED から Arena が決める
+var closed: bool = false
 
 
 func _init(p_x0: float, p_x1: float, p_z0: float, p_z1: float, p_y0: float, p_y1: float, p_color: int) -> void:
@@ -36,4 +38,4 @@ func under(x: float, z: float) -> bool:
 ## 足元が (x, y, z)、背の高さが top の体と重なるか。
 func overlaps(x: float, y: float, z: float, top: float) -> bool:
 	return x + Rules.RADIUS > x0 and x - Rules.RADIUS < x1 and z + Rules.RADIUS > z0 and z - Rules.RADIUS < z1 \
-			and y + top > y0 and y < y1
+			and y + top > y0 and (y < y1 or closed)

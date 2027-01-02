@@ -35,6 +35,8 @@ var player_name: String = ""
 var skin: int = Skins.PLAIN
 ## 照準の形。false は点、true は真ん中の空いた十字
 var cross_reticle: bool = false
+## 選んでいるスキル
+var skill: Skill.Kind = Skill.Kind.SCAN
 ## 音量。0〜100
 var volumes: Dictionary[Volume, int] = {Volume.MASTER: DEFAULT_VOLUME, Volume.EFFECTS: DEFAULT_VOLUME}
 var fov: float = DEFAULT_FOV
@@ -49,6 +51,7 @@ static func read() -> Settings:
 	if file.load(path) == OK:
 		settings.player_name = str(file.get_value(SECTION, "name", ""))
 		settings.skin = Skins.from_key(str(file.get_value(SECTION, "skin", "")))
+		settings.skill = Skill.from_key(str(file.get_value(SECTION, "skill", "")))
 		settings.cross_reticle = str(file.get_value(SECTION, "reticle", "dot")) == "cross"
 		for kind: Volume in settings.volumes:
 			settings.volumes[kind] = _volume(file.get_value(VOLUME_SECTION, _key(kind), DEFAULT_VOLUME))
@@ -67,6 +70,7 @@ func save() -> void:
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value(SECTION, "name", player_name)
 	file.set_value(SECTION, "skin", Skins.KEYS[skin])
+	file.set_value(SECTION, "skill", Skill.KEYS[skill])
 	file.set_value(SECTION, "reticle", "cross" if cross_reticle else "dot")
 	file.set_value(SECTION, "bot_level", BOT_LEVEL_KEYS[bot_level])
 	for kind: Volume in volumes:

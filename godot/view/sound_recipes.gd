@@ -178,6 +178,8 @@ static func make(cue: SoundCue) -> SoundSpec:
 				var from: float = 554.0 if i == 1 else 740.0
 				s.tone(TRIANGLE, from, 0, 0.16, 0.45, 0.17 * i, 0.004)
 				s.tone(SAWTOOTH, from * 1.03, 0, 0.12, 0.1, 0.17 * i, 0.004)
+		SoundCue.Name.GRAPPLE, SoundCue.Name.GRAPPLE_OFF, SoundCue.Name.SHIELD, SoundCue.Name.BOOST, SoundCue.Name.SWAP:
+			SkillSounds.add_to(s, cue)
 		SoundCue.Name.BLINK_READY: # 待ち時間が終わった合図
 			_place(s, WORLD, 0.4, 0.2)
 			s.tone(SINE, 880, 1180, 0.12, 0.35, 0.0, 0.01)

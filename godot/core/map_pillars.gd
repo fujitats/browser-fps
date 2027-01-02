@@ -16,6 +16,8 @@ const STAGE: float = 1.1
 const STAGE_BOX: float = 1.0
 ## 柱の高さ。庭のどこからブリンクしても上に乗れない
 const PILLAR_TOP: float = STAGE * 2.0 + STAGE_BOX + OUT_OF_REACH
+## 上面がこの高さ以上のものには、グラップルを使っても乗れない
+const CLOSED: float = PILLAR_TOP
 
 const DARK: int = 0x4c4c4c
 const PALE: int = 0xdedede

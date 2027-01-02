@@ -189,14 +189,14 @@ static func _match(seed: int, bots: int, seconds: int, perch: Array = []) -> Dic
 		play.alive = me.alive
 		play.hp = me.hp
 		play.controls.scoping = shoot == 2
-		play.scan_wait = maxf(0.0, play.scan_wait - DT)
+		play.skill_wait = maxf(0.0, play.skill_wait - DT)
 		ears.own(play, DT)
 		world.update(DT)
 		for e: GameEvent in world.take_events():
 			if e.only == 0 or e.only == me.id:
 				ears.event(e, me.id)
 			if e.kind == GameEvent.Kind.SCAN and e.only == me.id:
-				play.scan_wait = e.wait
+				play.skill_wait = e.wait
 			clone_scored = clone_scored or (e.kind == GameEvent.Kind.KILL and not e.target_clone and e.by_name == Clone.NAME % HUMAN)
 			events.append([i, (GameEvent.Kind.find_key(e.kind) as String).to_lower()] + _numbers(e))
 		ears.settle()
