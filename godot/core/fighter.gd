@@ -8,6 +8,8 @@ var bot: bool
 var color: int
 ## 見た目(Skins)の番号
 var skin: int = Skins.PLAIN
+## 同じスキンの人と見分けるための、色違いの番号(Skins.free_tint)
+var tint: int = 0
 var yaw: float = 0.0
 var pitch: float = 0.0
 ## スコープを覗いているか(ボットなら、まとめ撃ちを構えているか)。見た目だけに使う

@@ -1,5 +1,5 @@
 extends GutTest
-## スキン。10個あり、変わるのは体の絵と銃の形だけ。保存でき、オンラインでは全員に同じものが見え、分身は持ち主と同じになる。
+## スキン。色違いは test_skin_tint.gd。10個あり、変わるのは体の絵と銃の形だけ。保存でき、オンラインでは全員に同じものが見え、分身は持ち主と同じになる。
 
 const DT: float = 1.0 / 60.0
 const ME: int = 1
@@ -177,7 +177,6 @@ func test_スキンが変わっても_銃の性能は同じ() -> void:
 func test_分身は_持ち主と同じスキンと銃になる() -> void:
 	var world: GameWorld = GameWorld.new(SeededRandom.new(1))
 	var me: Fighter = world.add("自分")
-	world.bot_skins = [4, 5]
 	var bot: Fighter = world.add("ボット1", true)
 	world.wear(me.id, 7)
 	for fallen: Fighter in [me, bot]:
@@ -194,19 +193,15 @@ func test_分身は_持ち主と同じスキンと銃になる() -> void:
 	assert_same(arena._avatars[3]._gun.mesh, arena._avatars[2]._gun.mesh)
 
 
-func test_ボットのスキンは_互いにも自分とも違う() -> void:
-	var seen: Dictionary[int, bool] = {}
+func test_ボットは_いつもの姿のもとの色だけ() -> void:
 	for skin: int in _all():
 		var session: SoloSession = SoloSession.new("自分", 3, SeededRandom.new(1))
 		session.wear(skin)
-		var worn: Dictionary[int, bool] = {}
 		for p: Fighter in session._world.players.values():
-			worn[p.skin] = true
-			seen[p.skin] = true
-			assert_true(not p.bot or p.skin != Skins.PLAIN)
-		assert_eq(worn.size(), 4)
-		assert_eq(session._world.players[session.my_id].skin, skin)
-	assert_gt(seen.size(), 5, "いつも同じ顔ぶれにはならない")
+			if p.bot:
+				assert_eq([p.skin, p.tint], [Skins.PLAIN, 0])
+		var me: Fighter = session._world.players[session.my_id]
+		assert_eq([me.skin, me.tint], [skin, int(skin == Skins.PLAIN)], "いつもの姿を選んだ人は、ボットと見分けられるように色違い")
 
 
 # ---- 保存 ----
@@ -286,16 +281,20 @@ func test_オンラインで_全員に同じスキンが見える() -> void:
 			else:
 				play.session.wait(DT)
 	var truth: Dictionary[int, int] = {}
+	var tints: Dictionary[int, int] = {}
 	for p: Fighter in (plays[0].session as SoloSession)._world.players.values():
 		truth[p.id] = p.skin
+		tints[p.id] = p.tint
 	assert_eq(plays.map(func(play: Play) -> int: return truth[play.session.my_id]), [2, 9, 9])
+	assert_eq(plays.map(func(play: Play) -> int: return tints[play.session.my_id]), [0, 0, 1], "後から入った人が色違い")
 	for play: Play in plays:
 		var shown: Dictionary[int, int] = {}
 		for p: Snapshot.PlayerView in play.buffer.latest().players:
 			shown[p.id] = p.skin
+			assert_eq(p.tint, tints[p.id])
 		assert_eq(shown, truth)
 		for p: Snapshot.PlayerView in play.buffer.sample(0.4):
-			assert_eq(p.skin, truth[p.id], "間を補った写しでも同じ")
+			assert_eq([p.skin, p.tint], [truth[p.id], tints[p.id]], "間を補った写しでも同じ")
 	for network: FakeNetwork in networks:
 		network._links.clear() # 互いに持ち合っているので、放すと消える
 	rooms.clear()

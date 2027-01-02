@@ -294,9 +294,9 @@ static func _short(value: Variant) -> Variant:
 
 
 ## 一覧を見ている人に知らせる、部屋のようす。この形を変えても、VERSION の印は変えなくてよい(部屋の中の通信には使わない)。
-static func card(code: String, name: String, humans: int, map: int, clock: RoundClock) -> Dictionary:
-	return {"type": "room", "version": VERSION, "code": code, "name": name, "humans": humans, "max": Rules.MAX_HUMANS,
-		"map": map, "resting": clock.resting, "left": snappedf(clock.until_change(), 0.1)}
+static func card(code: String, name: String, humans: int, map: int, clock: RoundClock, look: SkinLook = null) -> Dictionary:
+	return _with_looks({"type": "room", "version": VERSION, "code": code, "name": name, "humans": humans, "max": Rules.MAX_HUMANS,
+		"map": map, "resting": clock.resting, "left": snappedf(clock.until_change(), 0.1)}, {"look": look})
 
 
 ## 相手の画面は信用しない。一覧に出せないものは null。
@@ -311,6 +311,8 @@ static func to_card(m: Dictionary) -> RoomCard:
 		return null
 	made.name = PlayerName.clean(m.name)
 	made.same_version = m.version == VERSION
+	if made.same_version and (not m.has("look") or _is_look(m.look)): # いつもの姿は欄が省かれて届く。違う版のスキンの番号は、ここの一覧と合わないことがある
+		made.look = _to_look(m, "look")
 	if made.same_version and (m.max != Rules.MAX_HUMANS or not Arena.has(int(m.map))): # 同じ版なら、上限とマップも同じはず
 		return null
 	made.humans = int(m.humans)
@@ -335,6 +337,8 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 			row.owner = p.owner
 		if p.skin != Skins.PLAIN: # いつもの姿でないときだけに付ける欄
 			row.skin = p.skin
+		if p.tint != 0: # 色違いの人だけに付ける欄
+			row.tint = p.tint
 		if p.airborne: # 空中にいるときだけに付ける欄
 			row.airborne = true
 		if p.scoping: # スコープを覗いているときだけに付ける欄
@@ -377,6 +381,8 @@ static func _from_corpse(c: Snapshot.CorpseView) -> Dictionary:
 	var row: Dictionary = {"id": c.id, "x": c.x, "y": c.y, "z": c.z, "yaw": c.yaw, "color": c.color, "left": c.left}
 	if c.skin != Skins.PLAIN:
 		row.skin = c.skin
+	if c.tint != 0:
+		row.tint = c.tint
 	if c.headless: # 頭のない体だけに付ける欄
 		row.headless = true
 	return row
@@ -399,6 +405,24 @@ static func _has(value: Variant, fields: Dictionary) -> bool:
 
 static func _is_skin(v: Variant) -> bool:
 	return _is(v, Is.ID) and v < Skins.KEYS.size()
+
+
+static func _is_tint(v: Variant) -> bool:
+	return _is(v, Is.COUNT) and v < Skins.TINTS
+
+
+## [スキン, 色違い]。いつもの姿のもとの色なら空で、欄を付けない。
+static func _from_look(look: SkinLook) -> Array:
+	return [] if look == null or (look.skin == Skins.PLAIN and look.tint == 0) else [look.skin, look.tint]
+
+
+static func _is_look(v: Variant) -> bool:
+	return v is Array and (v as Array).size() == 2 and (_is_skin(v[0]) or _whole(v[0]) and v[0] == Skins.PLAIN) and _is_tint(v[1])
+
+
+## 欄がなければ、いつもの姿のもとの色。
+static func _to_look(d: Dictionary, key: String) -> SkinLook:
+	return SkinLook.new(int(d[key][0]), int(d[key][1])) if d.has(key) else SkinLook.new()
 
 
 static func _is_map(v: Variant) -> bool:
@@ -442,7 +466,7 @@ static func to_snapshot(value: Variant) -> Snapshot:
 			return null
 		snapshot.map = int(value.map)
 	for d: Variant in value.players:
-		if not _has(d, PLAYER_FIELDS) or (d.has("owner") and not _is(d.owner, Is.ID)) or (d.has("skin") and not _is_skin(d.skin)) or (d.has("vote") and not _is_map(d.vote)) \
+		if not _has(d, PLAYER_FIELDS) or (d.has("owner") and not _is(d.owner, Is.ID)) or (d.has("skin") and not _is_skin(d.skin)) or not _is_tint(d.get("tint", 0)) or (d.has("vote") and not _is_map(d.vote)) \
 				or ((d.has("cloneKills") or d.has("totalCloneKills")) and not _has(d, {"cloneKills": Is.COUNT, "totalCloneKills": Is.COUNT})) \
 				or ((d.has("bounties") or d.has("totalBounties")) and not _has(d, {"bounties": Is.COUNT, "totalBounties": Is.COUNT})) \
 				or not d.get("airborne", false) is bool or not d.get("scoping", false) is bool or not _within(d.get("reload", 0.0), 0.0, 1e3) or not _within(d.get("shield", 0.0), 0.0, 1e3) \
@@ -474,6 +498,7 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		p.respawn_in = d.respawnIn
 		p.owner = int(_number(d, "owner"))
 		p.skin = int(_number(d, "skin"))
+		p.tint = int(_number(d, "tint"))
 		p.vote = int(_number(d, "vote"))
 		p.clone_kills = int(_number(d, "cloneKills"))
 		p.total_clone_kills = int(_number(d, "totalCloneKills"))
@@ -488,7 +513,7 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		if not value.corpses is Array:
 			return null
 		for d: Variant in value.corpses:
-			if not _has(d, CORPSE_FIELDS) or (d.has("skin") and not _is_skin(d.skin)) or (d.has("headless") and not _is(d.headless, Is.FLAG)):
+			if not _has(d, CORPSE_FIELDS) or (d.has("skin") and not _is_skin(d.skin)) or not _is_tint(d.get("tint", 0)) or (d.has("headless") and not _is(d.headless, Is.FLAG)):
 				return null
 			var c: Snapshot.CorpseView = Snapshot.CorpseView.new()
 			c.id = int(d.id)
@@ -498,6 +523,7 @@ static func to_snapshot(value: Variant) -> Snapshot:
 			c.yaw = d.yaw
 			c.color = int(d.color)
 			c.skin = int(_number(d, "skin"))
+			c.tint = int(_number(d, "tint"))
 			c.headless = _flag(d, "headless")
 			c.left = d.left
 			snapshot.corpses.append(c)
@@ -525,7 +551,7 @@ static func from_event(e: GameEvent) -> Dictionary:
 			var kill: Dictionary = {"type": "kill", "by": e.by, "target": e.target, "byName": e.by_name, "targetName": e.target_name}
 			if e.target_clone: # 分身を倒したときだけに付ける欄
 				kill.targetClone = true
-			return kill
+			return _with_looks(kill, {"byLook": e.by_look, "targetLook": e.target_look})
 		GameEvent.Kind.SCAN:
 			var marks: Variant = null # まだ使えなかったときは null
 			if e.accepted:
@@ -544,9 +570,17 @@ static func from_event(e: GameEvent) -> Dictionary:
 				used.warp = e.warp
 			return used
 		GameEvent.Kind.JOINED:
-			return {"type": "joined", "name": e.name}
+			return _with_looks({"type": "joined", "name": e.name}, {"byLook": e.by_look})
 		_:
-			return {"type": "left", "name": e.name}
+			return _with_looks({"type": "left", "name": e.name}, {"byLook": e.by_look})
+
+
+## 見た目の欄を足す。いつもの姿のもとの色でないときだけに付ける。
+static func _with_looks(row: Dictionary, looks: Dictionary[String, SkinLook]) -> Dictionary:
+	for key: String in looks:
+		if not _from_look(looks[key]).is_empty():
+			row[key] = _from_look(looks[key])
+	return row
 
 
 ## 知らない出来事と、読めない形は null。
@@ -567,6 +601,13 @@ static func to_event(value: Variant) -> GameEvent:
 	e.amount = int(_number(d, "amount"))
 	e.by_name = _text(d, "byName")
 	e.target_name = _text(d, "targetName")
+	if e.kind in [GameEvent.Kind.KILL, GameEvent.Kind.JOINED, GameEvent.Kind.LEFT]:
+		for key: String in ["byLook", "targetLook"]:
+			if d.has(key) and not _is_look(d[key]):
+				return null
+		e.by_look = _to_look(d, "byLook")
+		if e.kind == GameEvent.Kind.KILL:
+			e.target_look = _to_look(d, "targetLook")
 	e.target_clone = _flag(d, "targetClone")
 	e.healed = int(_number(d, "healed"))
 	e.corpse = int(_number(d, "corpse"))

@@ -72,10 +72,13 @@ var _reloading: Label = make_text(14)
 var _scope_text: Label = make_text(16)
 ## 復活後の無敵の残り秒
 var _guard: Label = make_text(14, Shapes.GUARD_COLOR)
-var _dead: Label = make_text(26)
+var _dead: FaceLabel = make_text(26, MenuLook.TEXT, FaceLabel.new())
 var _killer: String = ""
+var _killer_look: SkinLook = null
 ## 誰が誰を倒したかの記録
-var _feed: Label = make_text(13)
+var _feed: FaceLabel = make_text(13, MenuLook.TEXT, FaceLabel.new())
+## _feed に出している記録。変わったときだけ書き直す
+var _told: Array = []
 var _room: Label = make_text(14)
 ## 通信のようす
 var _notice: Label = make_text(18)
@@ -204,8 +207,8 @@ func _place(node: Control, anchors: Vector4, offsets: Vector4, align: Horizontal
 	_playing.add_child(node)
 
 
-static func make_text(font_size: int, rgb: int = MenuLook.TEXT) -> Label:
-	var label: Label = Label.new()
+## label を渡すと、新しく作らずにその見た目を整える。
+static func make_text(font_size: int, rgb: int = MenuLook.TEXT, label: Label = Label.new()) -> Label:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_constant_override("outline_size", 4)
@@ -219,8 +222,8 @@ static func _tint(label: Label, rgb: int) -> void:
 
 
 ## 表の1マス。自分の行は、明るい帯に暗い文字で見せる。gap はマスの間で、帯がつながるように両側へ半分ずつ広げる。
-static func make_cell(font_size: int, mine: bool) -> Label:
-	var cell: Label = make_text(font_size, MenuLook.DARK_TEXT if mine else MenuLook.TEXT)
+static func make_cell(font_size: int, mine: bool, label: Label = Label.new()) -> Label:
+	var cell: Label = make_text(font_size, MenuLook.DARK_TEXT if mine else MenuLook.TEXT, label)
 	if mine:
 		cell.add_theme_constant_override("outline_size", 0)
 		cell.add_theme_stylebox_override("normal", StyleBoxFlat.new())
@@ -316,12 +319,15 @@ func _clock_room() -> float:
 
 ## 左上の記録は、長い名前が並んで右上の表に届くときだけ、手前で折り返す。
 func _fit_feed() -> void:
+	_feed.tell(_told) # 前の幅で入れた改行を除く
 	var font_size: int = _top_size()
 	_feed.add_theme_font_size_override("font_size", font_size)
 	var wide: float = ceilf(_feed.get_theme_font("font").get_multiline_string_size(_feed.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) + 1.0
 	var room: float = size.x + _scores.offset_right - _scores_width() - CLOCK_GAP - _feed.offset_left
 	_feed.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY if wide > room else TextServer.AUTOWRAP_OFF
 	_feed.offset_right = _feed.offset_left + minf(wide, room)
+	if wide > room:
+		_feed.keep_names()
 	_feed.offset_bottom = _feed.offset_top # 前の大きさが残らないようにする
 
 
@@ -359,7 +365,8 @@ func reset() -> void:
 	select.close()
 	_blink.reset()
 	_killer = ""
-	_feed.text = ""
+	_told = []
+	_feed.tell([])
 	_notice.text = ""
 	for line: Node in _kills.get_children():
 		line.queue_free()
@@ -404,9 +411,9 @@ func show_unheld(shown: bool) -> void:
 
 
 ## 自分が倒した相手。新しいものを下に足し、3人まで積む。
-func add_kill(target_name: String) -> void:
-	var line: Label = make_text(_kill_size())
-	line.text = "%s を撃破" % target_name
+func add_kill(target_name: String, look: SkinLook = null) -> void:
+	var line: FaceLabel = make_text(_kill_size(), MenuLook.TEXT, FaceLabel.new())
+	line.tell([look, "%s を撃破" % target_name])
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_kills.add_child(line)
 	while _kills.get_child_count() > KILL_LINES:
@@ -420,8 +427,9 @@ func add_kill(target_name: String) -> void:
 
 
 ## 自分を倒した相手。復活を待つ間の表示に出る。
-func set_killer(killer_name: String) -> void:
+func set_killer(killer_name: String, look: SkinLook = null) -> void:
 	_killer = killer_name
+	_killer_look = look
 
 
 ## spread は弾が散る範囲の半径(画面の長さ)。
@@ -432,9 +440,9 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	_hit.modulate.a = _hit_left
 	_seen_left = maxf(0.0, _seen_left - dt)
 	_seen.visible = _seen_left > 0.0
-	var told: String = "\n".join(play.kill_log.texts())
-	if told != _feed.text:
-		_feed.text = told
+	var told: Array = play.kill_log.parts()
+	if told != _told:
+		_told = told
 		_fit_feed()
 	_show_skill(play, dt)
 	_blink.show_state(Ability.blink(play.alive, play.body.blink_wait), dt)
@@ -474,7 +482,7 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 		_killer = "" # 次に倒されたとき、前の相手の名前を出さない
 	else:
 		var way: String = "スペースでリスポーン(%d秒後に自動)" if play.session.can_respawn else "%d秒後にリスポーンします"
-		_dead.text = "%s倒されました\n%s" % ["" if _killer.is_empty() else _killer + " に", way % ceili(me.respawn_in)]
+		_dead.tell([null if _killer.is_empty() else _killer_look, "%s倒されました\n%s" % ["" if _killer.is_empty() else _killer + " に", way % ceili(me.respawn_in)]])
 	_show_round(latest, me.id)
 
 
@@ -546,7 +554,7 @@ func _show_scores(players: Array[Snapshot.PlayerView], my_id: int) -> void:
 	for p: Snapshot.PlayerView in sorted:
 		cells.append_array(PackedStringArray([p.name, Points.text(p.round_points()), "%d / %d" % [p.kills, p.deaths], Points.text(p.total_points()), "%d / %d" % [p.total_kills, p.total_deaths]]))
 	var wanted: int = Bounty.shown(players)
-	var key: String = "%d\n%s" % [wanted, "\n".join(cells)]
+	var key: String = "\n".join(cells) + str(sorted.map(func(p: Snapshot.PlayerView) -> Array: return [p.skin, p.tint, p.id == wanted]))
 	if key == _score_key: # 変わったときだけ作り直す
 		return
 	_score_key = key
@@ -555,8 +563,12 @@ func _show_scores(players: Array[Snapshot.PlayerView], my_id: int) -> void:
 		cell.queue_free()
 	for i: int in cells.size():
 		var row: int = floori(i / float(SCORE_COLUMNS))
-		var cell: Label = make_cell(13, row > 1 and sorted[row - 2].id == my_id)
-		cell.text = cells[i]
+		var named: bool = row > 1 and i % SCORE_COLUMNS == 0
+		var cell: Label = make_cell(13, row > 1 and sorted[row - 2].id == my_id, FaceLabel.new() if named else Label.new())
+		if named:
+			(cell as FaceLabel).tell([SkinLook.seen(sorted[row - 2]), cells[i]])
+		else:
+			cell.text = cells[i]
 		if i % SCORE_COLUMNS != 0:
 			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		if row > 1 and i % SCORE_COLUMNS == 1 and sorted[row - 2].id == wanted:

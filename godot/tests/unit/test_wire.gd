@@ -91,6 +91,8 @@ func test_欄が1つでも足りないか型が違えば読まない() -> void:
 		assert_null(Wire.to_snapshot(raw.snapshot.merged({"round": bad}, true)), "ラウンド: " + str(bad))
 	for i: int in raw.snapshot.players.size(): # 本人だけでなく、誰の行が壊れていても読まない
 		for bad: Dictionary in _broken(raw.snapshot.players[i]):
+			if raw.snapshot.players[i].has("tint") and not bad.has("tint"): # 色違いの人だけに付ける欄
+				continue
 			var snapshot: Dictionary = raw.snapshot.duplicate(true)
 			snapshot.players[i] = bad
 			assert_null(Wire.to_snapshot(snapshot), str(bad))
@@ -98,6 +100,8 @@ func test_欄が1つでも足りないか型が違えば読まない() -> void:
 		assert_not_null(Wire.to_event(event), event.type)
 		for bad: Dictionary in _broken(event):
 			if event.type == "scan" and bad.has("marks") and bad.marks == null: # null は「まだ使えなかった」という正しい返事。欄が無いのは壊れた知らせ
+				continue
+			if ["byLook", "targetLook"].any(func(key: String) -> bool: return event.has(key) and not bad.has(key)): # いつもの姿のもとの色なら付けない欄
 				continue
 			assert_null(Wire.to_event(bad), str(bad))
 		if event.get("marks") is Array:

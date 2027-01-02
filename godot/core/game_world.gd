@@ -46,8 +46,6 @@ var bot_level: BotStrength.Level = BotStrength.DEFAULT
 ## ボットがスキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を使うか。
 ## false にするのは、正解の記録(tests/golden/golden.json)との突き合わせだけ。記録の試合は、スキルを使わない基本の動きで行う
 var bots_use_skills: bool = true
-## ボットに着せるスキンの順番。空なら、いつもの姿
-var bot_skins: Array[int] = []
 ## いまの体力が、本人の上限がいくつのときのものか
 var _max_hp: int = Rules.MAX_HP
 var _events: Array[GameEvent] = []
@@ -65,9 +63,8 @@ func _init(p_random: RandomSource = null) -> void:
 func add(name: String, bot: bool = false, strength: BotStrength = null) -> Fighter:
 	var player: Fighter = _make(name, bot, strength)
 	player.color = _free_color(player.id)
-	if bot:
-		player.skin = _free_skin()
 	players[player.id] = player
+	wear(player.id, Skins.PLAIN)
 	_spawn(player)
 	return player
 
@@ -126,6 +123,7 @@ func _add_clone(owner: Fighter, at: Body) -> void:
 	clone.born_at = time
 	clone.color = owner.color
 	clone.skin = owner.skin
+	clone.tint = owner.tint
 	clone.x = at.x
 	clone.y = at.y
 	clone.z = at.z
@@ -185,20 +183,24 @@ func _free_color(id: int) -> int:
 	return COLORS[id % COLORS.size()]
 
 
-## ボットに着せるスキン。ほかの人やボットが着ていないものから選ぶ。
-func _free_skin() -> int:
-	for skin: int in bot_skins:
-		if not players.values().any(func(p: Fighter) -> bool: return p.skin == skin):
-			return skin
-	return Skins.PLAIN if bot_skins.is_empty() else bot_skins[players.size() % bot_skins.size()]
-
-
-## 人がスキンを決める。試合を始める前なら、同じものを着ていたボットは着替える。
+## スキンを決める。同じスキンの人が先にいれば、後から着た人が色違いになる。
+## ボットは、いつもの姿のもとの色だけ。いつもの姿の人がもとの色なら、その人のほうを色違いにして、ボットと見分けられるようにする。
+## 決めるのはここだけで、結果を試合のようすに載せるので、全員の画面で同じ色になる。
 func wear(id: int, skin: int) -> void:
-	players[id].skin = skin
+	var player: Fighter = players[id]
+	player.skin = Skins.PLAIN if player.bot else skin
+	player.tint = 0
+	var used: Array[int] = []
 	for p: Fighter in players.values():
-		if p.bot and p.skin == skin and skin != Skins.PLAIN:
-			p.skin = _free_skin()
+		if p != player and p.owner == 0 and p.skin == player.skin:
+			used.append(p.tint)
+			if player.bot and not p.bot and p.tint == 0:
+				wear(p.id, p.skin)
+	if not player.bot:
+		player.tint = Skins.free_tint(used)
+	for clone: Fighter in clones_of(id): # 本人と見分けが付かないように、いまいる分身も同じ見た目にする
+		clone.skin = player.skin
+		clone.tint = player.tint
 
 
 ## ほかの人から最も遠い出現地点に出す。
@@ -612,6 +614,8 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 	kill.target = victim.id
 	kill.by_name = shooter.name
 	kill.target_name = victim.name
+	kill.by_look = SkinLook.of(shooter)
+	kill.target_look = SkinLook.of(victim)
 	kill.target_clone = victim.owner != 0
 	_events.append(kill)
 
@@ -692,6 +696,7 @@ func snapshot() -> Snapshot:
 		v.bot = p.bot
 		v.color = p.color
 		v.skin = p.skin
+		v.tint = p.tint
 		v.x = p.x
 		v.y = p.y
 		v.z = p.z
@@ -732,6 +737,7 @@ func snapshot() -> Snapshot:
 		c.yaw = corpse.yaw
 		c.color = corpse.color
 		c.skin = corpse.skin
+		c.tint = corpse.tint
 		c.headless = corpse.headless
 		c.left = corpse.left
 		s.corpses.append(c)
