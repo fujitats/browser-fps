@@ -42,6 +42,14 @@ class PlayerView extends RefCounted:
 	var guard: float = 0.0
 	## 分身なら、持ち主の番号。0 なら分身ではない
 	var owner: int = 0
+	## グラップルのワイヤーの先。撃ち込んでいなければ空
+	var hook: PackedFloat64Array = PackedFloat64Array()
+	## シールドの残り秒。0 なら出していない
+	var shield: float = 0.0
+	## スピードの効果中か
+	var boost: bool = false
+	## この命の間に、入れ替えで場所が飛んだ回数
+	var warp: int = 0
 
 	## このラウンドのポイント(0.1 点が 1)
 	func round_points() -> int:
@@ -81,6 +89,10 @@ class PlayerView extends RefCounted:
 		p.respawn_in = respawn_in
 		p.guard = guard
 		p.owner = owner
+		p.hook = hook
+		p.shield = shield
+		p.boost = boost
+		p.warp = warp
 		return p
 
 

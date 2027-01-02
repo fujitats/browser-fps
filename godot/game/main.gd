@@ -90,6 +90,7 @@ func _ready() -> void:
 	menu.display.max_fps_changed.connect(_on_max_fps_changed)
 	menu.sensitivity.changed.connect(_on_sensitivity_changed)
 	menu.bot_level_changed.connect(_on_bot_level_changed)
+	hud.select.chosen.connect(_on_skill_chosen)
 	_show_reticle()
 	_show_volume()
 	_show_fov()
@@ -157,6 +158,7 @@ func _open_tuning() -> void:
 	if play != null and not paused: # 一時停止と同じく操作は止めるが、試合は続くので、変えた様子が後ろに見える
 		paused = true
 		_release_all()
+		hud.select.close()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	tuning.show_message("")
 	_show_tuning()
@@ -260,6 +262,7 @@ func _on_entered() -> void:
 	_joining = null
 	_ended = ""
 	play = Play.new(session, _now())
+	play.skill = _settings.skill
 	session.status_changed.connect(hud.show_notice)
 	session.ended.connect(func(reason: String) -> void: _ended = reason)
 	session.snapshot_ready.connect(func(snapshot: Snapshot) -> void: soundscape.meet(snapshot.players, session.my_id))
@@ -295,6 +298,7 @@ func resume() -> void:
 
 func pause() -> void:
 	paused = true
+	hud.select.close()
 	_release_all()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	menu.show_pause()
@@ -333,6 +337,9 @@ func _input(event: InputEvent) -> void:
 	if play == null or paused:
 		return
 	if play.voting and _on_vote_input(event):
+		get_viewport().set_input_as_handled()
+		return
+	if hud.select.visible and hud.select.take(event, holds_mouse.call()):
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey:
@@ -407,11 +414,29 @@ func _on_key(event: InputEventKey) -> void:
 		KEY_R:
 			play.reload()
 		KEY_E:
-			play.scan()
+			play.use_skill()
+		KEY_TAB when not event.alt_pressed: # Alt + Tab は、窓の切り替え
+			_toggle_select()
 		KEY_M when _testing_maps:
 			play.session.next_map()
 		KEY_ESCAPE:
 			pause()
+
+
+## スキルの選択を開け閉めする。開いている間は矢印を動かすので、撃つのと覗くのはやめる。移動は続けられる。
+func _toggle_select() -> void:
+	if hud.select.visible or play.resting:
+		hud.select.close()
+		return
+	play.drop_triggers()
+	hud.select.open()
+	hud.select.show_state(play.skill, play.skill_wait)
+
+
+func _on_skill_chosen(kind: Skill.Kind) -> void:
+	play.skill = kind
+	_settings.skill = kind
+	_settings.save()
 
 
 func _on_button(event: InputEventMouseButton) -> void:
@@ -480,12 +505,15 @@ func _process(delta: float) -> void:
 	var players: Array[Snapshot.PlayerView] = play.buffer.sample(now)
 	sounds.mixer.listen(PackedFloat64Array([play.body.x, play.body.eye_height(), play.body.z]), play.yaw)
 	soundscape.others(players, play.session.my_id, now)
-	arena.show_players(players, play.session.my_id, not play.alive, now)
+	arena.show_players(play.drawn(players), play.session.my_id, not play.alive, now)
 	arena.show_marks(play.shown_marks(), minf(1.0, play.scan_left))
 	arena.show_play(play, delta)
+	play.sight = arena.sight(hud.size)
 	var spread: float = 0.0
 	if play.alive: # 視野の角度が決まった後に、輪の大きさを決める
 		spread = arena.angle_to_pixels(Spread.angle(play.weapon.heat, play.body), hud.size.x)
+	if play.resting:
+		hud.select.close()
 	hud.show_play(play, spread, delta)
 	var latest: Snapshot = play.buffer.latest()
 	menu.match_state.show_match(latest.find(play.session.my_id).hp, latest.clock)

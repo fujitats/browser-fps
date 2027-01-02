@@ -5,6 +5,8 @@ extends Node3D
 ## 設定した視野に対する、画面の端の広がりの倍率。上下の視野が75度のとき、スコープは25度、ブリンクは87度になる。横の角度にも同じ倍率で効く
 const SCOPE_SPREAD: float = tan(deg_to_rad(25.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
 const BLINK_SPREAD: float = tan(deg_to_rad(87.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
+## スピードの間と、ワイヤーに引かれている間
+const FAST_SPREAD: float = 1.07
 ## ショットガンの反動の強さ(通常の射撃が 1)、発射の光の筋の長さ、着弾の印の大きさ(m)
 const SHOTGUN_KICK: float = 3.2
 const SHOTGUN_FLASH: float = 0.36
@@ -49,6 +51,9 @@ var _marks: Array[GameEvent.Mark] = []
 var _ghosts: Node3D = Node3D.new()
 var _ghost_fill: StandardMaterial3D = Ghost.material(MARK_COLOR)
 var _ghost_edge: StandardMaterial3D = Ghost.material(MARK_COLOR)
+## 使っている間のスキルの見た目
+var _skills: SkillEffects = SkillEffects.new()
+var _shown_at: int = 0
 ## 自分の分身の影。分身の番号ごと
 var _own_clones: Dictionary[int, Ghost] = {}
 var _own_fill: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
@@ -66,6 +71,7 @@ var _rolled_for: float = 0.0
 var _eye_from: Vector3 = Vector3.ZERO
 var _eye_to: Vector3 = Vector3.ZERO
 var _eye_body: PlayerBody = null
+var _eye_warp: int = 0
 
 
 ## 覗いている間も、画面上で同じだけ視点が動いて見えるようにする倍率。
@@ -87,6 +93,7 @@ func _ready() -> void:
 	add_child(_camera)
 	_build_gun()
 	add_child(_ghosts)
+	add_child(_skills)
 	_own_fill.albedo_color.a = GHOST_FILL
 	_own_edge.albedo_color.a = 1.0
 	for material: StandardMaterial3D in [_own_fill, _own_edge]:
@@ -239,6 +246,9 @@ func _hold(skin: int) -> void:
 
 ## fallen は、自分が倒れているか。now は、players の位置を読んだ時刻(秒)。省くと、体の動きをつながない。
 func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool = false, now: float = -1.0) -> void:
+	var drawn_at: int = Time.get_ticks_usec()
+	_skills.show_others(players, my_id, (drawn_at - _shown_at) / 1e6)
+	_shown_at = drawn_at
 	var gone: Array[int] = _avatars.keys()
 	for p: Snapshot.PlayerView in players:
 		if p.id == my_id:
@@ -342,6 +352,7 @@ func _muzzle_of(shot: GameEvent) -> Vector3:
 func clear() -> void:
 	show_players([], 0)
 	show_marks([], 0.0)
+	_skills.clear()
 	for t: Tracer in _tracers:
 		t.node.queue_free()
 	_tracers.clear()
@@ -394,24 +405,31 @@ func show_title(time: float, dt: float) -> void:
 	_gun.visible = false
 
 
-## 体を1回進めるたびに呼ぶ。復活で別の場所に移ったときは、間をつながない。
+## 体を1回進めるたびに呼ぶ。復活と入れ替えで別の場所に移ったときは、間をつながない。
 func follow(play: Play) -> void:
 	var eye: float = play.body.eye_height() if play.alive else play.body.y + 0.4
 	_eye_from = _eye_to
 	_eye_to = Vector3(play.body.x, eye, play.body.z)
-	if play.body != _eye_body:
+	if _is_moved(play):
 		_eye_body = play.body
+		_eye_warp = play.body.warp
 		_eye_from = _eye_to
 
 
+func _is_moved(play: Play) -> bool:
+	return play.body != _eye_body or play.body.warp != _eye_warp
+
+
 func show_play(play: Play, dt: float) -> void:
-	if play.body != _eye_body:
+	if _is_moved(play):
 		follow(play)
 	var scoped: bool = play.alive and play.controls.scoping
-	var angle: float = _spread_fov(SCOPE_SPREAD) if scoped else _spread_fov(BLINK_SPREAD) if play.body.blink_left > 0.0 else fov
+	var angle: float = _spread_fov(SCOPE_SPREAD) if scoped else _spread_fov(BLINK_SPREAD) if play.body.blink_left > 0.0 \
+			else _spread_fov(FAST_SPREAD) if play.body.boost_left > 0.0 or play.body.grapple.pulling else fov
 	var eye: Vector3 = _eye_from.lerp(_eye_to, Engine.get_physics_interpolation_fraction())
 	_place_camera(eye, play.yaw, play.pitch, angle, dt)
 	_advance_bursts(dt)
+	_skills.show_own(play, eye - Vector3.UP * (play.body.eye_height() - play.body.y), _camera.global_transform * Vector3(-0.24, -0.2, -0.5), dt)
 	_kick = maxf(0.0, _kick - dt * 9.0)
 	var reloading: bool = play.weapon.reloading and _kick < 1.0 # ショットガンは撃つとすぐリロードに入るので、反動と光を見せてから銃を下げる
 	_gun.visible = play.alive and not scoped
@@ -433,6 +451,12 @@ func _place_camera(at: Vector3, yaw: float, pitch: float, angle: float, dt: floa
 	_camera.position = at
 	_camera.rotation = Vector3(pitch, yaw, 0.0)
 	_camera.fov = lerpf(_camera.fov, angle, 1.0 - exp(-dt * 25.0))
+
+
+## 画面の端までの広さ。奥行き 1 に対する、中心からの横と縦。
+func sight(window: Vector2) -> Vector2:
+	var wide: float = tan(deg_to_rad(_camera.fov) / 2.0)
+	return Vector2(wide, wide * window.y / maxf(1.0, window.x))
 
 
 ## 視線からの角度(ラジアン)が、幅 width の画面の中心からどれだけ離れるか。

@@ -62,6 +62,11 @@ func scan(_pose: Pose) -> void:
 	pass
 
 
+## サーチのほかのスキルを使う。使えたかは、SKILL の知らせで届く。target は、入れ替わる分身の番号。ask は頼みの番号で、答えに同じ番号が付いて戻る。
+func use_skill(_pose: Pose, _kind: Skill.Kind, _target: int = 0, _ask: int = 0) -> void:
+	pass
+
+
 ## 自分のスキンを決める。open() の前に呼ぶ。
 func wear(_skin: int) -> void:
 	pass

@@ -131,6 +131,8 @@ func _on_received(link: int, raw: Dictionary) -> void:
 				_world.respawn(guest.id, m.life)
 			"scan":
 				_world.scan_from(guest.id, m.pose)
+			"skill":
+				_world.use_skill(guest.id, m.pose, m.skill, m.target, m.ask)
 			"vote":
 				_world.vote(guest.id, m.map)
 

@@ -152,7 +152,9 @@ func fit_rules() -> void:
 			p.fit_hp(_max_hp)
 		p.respawn_at = minf(p.respawn_at, time + Rules.RESPAWN_DELAY)
 		p.guard_until = minf(p.guard_until, time + Rules.GUARD_TIME)
-		p.scan_ready_at = minf(p.scan_ready_at, time + Rules.SCAN_INTERVAL)
+		p.skill_ready_at = minf(p.skill_ready_at, time + Skill.interval(p.skill_used))
+		p.shield_until = minf(p.shield_until, time + Shield.TIME)
+		p.boost_until = minf(p.boost_until, time + Boost.TIME)
 		p.weapon.fit_rules()
 		if p.brain != null:
 			p.brain.fit_rules()
@@ -220,6 +222,8 @@ func _spawn(player: Fighter) -> void:
 	player.sliding = false
 	player.step_offset = 0.0
 	player.scoping = false
+	player.warp = 0
+	_end_effects(player)
 	player.hp = Rules.MAX_HP
 	player.alive = true
 	player.guard_until = 0.0
@@ -232,15 +236,22 @@ func _spawn(player: Fighter) -> void:
 	_reset_skills(player)
 
 
-## 復活した人と、自分で相手を倒した人の能力を、すべてすぐ使えるようにする。画面の待ち時間も消えるよう、サーチは本人に残り0秒を知らせる。
+## 出ているスキルの効果を消す。
+static func _end_effects(player: Fighter) -> void:
+	player.hook = PackedFloat64Array()
+	player.shield_until = 0.0
+	player.boost_until = 0.0
+
+
+## 復活した人と、自分で相手を倒した人の能力を、すべてすぐ使えるようにする。画面の待ち時間も消えるよう、スキルは本人に残り0秒を知らせる(使えなかった SCAN と同じ形)。
 ## 本人の待ち時間は返事が届いてから始まり、ここより後に終わる。期限が過ぎていても、使っていれば知らせる。
 ## 人のブリンクとスライディングの待ち時間は本人の画面の体が持つので、本人の側(Play)が、復活と撃破の知らせを受けて消す。
 func _reset_skills(player: Fighter) -> void:
 	if player.bot:
 		player.brain.reset_waits()
-	if player.scan_ready_at == 0.0: # 前に消してから使っていない
+	if player.skill_ready_at == 0.0: # 前に消してから使っていない
 		return
-	player.scan_ready_at = 0.0
+	player.skill_ready_at = 0.0
 	var ready: GameEvent = GameEvent.new(GameEvent.Kind.SCAN)
 	ready.only = player.id
 	_events.append(ready)
@@ -297,8 +308,11 @@ func respawn(id: int, life: int) -> void:
 ## 人の位置・向き・姿勢を受け取る。
 func move(id: int, pose: Pose) -> void:
 	var p: Fighter = _current(id, pose.life)
-	if p == null:
-		return
+	if p != null and pose.warp == p.warp: # 入れ替えで飛ぶ前に送られた、古い位置は捨てる
+		_put(p, pose)
+
+
+static func _put(p: Fighter, pose: Pose) -> void:
 	p.x = pose.x
 	p.y = pose.y
 	p.z = pose.z
@@ -309,6 +323,7 @@ func move(id: int, pose: Pose) -> void:
 	p.step_offset = pose.step_offset
 	p.on_ground = pose.on_ground
 	p.scoping = pose.scoping
+	p.hook = pose.hook
 
 
 func reload(id: int, life: int) -> void:
@@ -322,8 +337,18 @@ func shoot_from(id: int, pose: Pose, view_time: float, scoped: bool, shotgun: bo
 	var p: Fighter = _current(id, pose.life)
 	if p == null:
 		return false
-	move(id, pose)
-	return fire(p, pose.yaw, pose.pitch, view_time, scoped, shotgun)
+	if pose.warp == p.warp:
+		move(id, pose)
+		return fire(p, pose.yaw, pose.pitch, view_time, scoped, shotgun)
+	if pose.warp != p.warp - 1:
+		return false
+	# 入れ替わったと知る前に撃った弾は、撃った場所から飛ばす
+	var here: Pose = Pose.of(p, p.yaw, p.pitch, p.life)
+	here.scoping = p.scoping
+	_put(p, pose)
+	var fired: bool = fire(p, pose.yaw, pose.pitch, view_time, scoped, shotgun)
+	_put(p, here)
+	return fired
 
 
 ## サーチ。生きている相手なら、どれだけ離れていても全員を見せる。結果は使った人だけに届く知らせにする。位置は押した瞬間のもので、その後の動きは渡さない。
@@ -336,10 +361,11 @@ func scan_from(id: int, pose: Pose) -> GameEvent:
 	var result: GameEvent = GameEvent.new(GameEvent.Kind.SCAN)
 	result.only = user.id
 	_events.append(result)
-	result.wait = user.scan_ready_at - time
+	result.wait = user.skill_ready_at - time
 	if result.wait > 0.0: # まだ使えない。残りの待ち時間だけを返す
 		return result
-	user.scan_ready_at = time + Rules.SCAN_INTERVAL
+	user.skill_ready_at = time + Rules.SCAN_INTERVAL
+	user.skill_used = Skill.Kind.SCAN
 	result.wait = Rules.SCAN_INTERVAL
 	result.accepted = true
 	for p: Fighter in players.values():
@@ -360,6 +386,55 @@ func scan_from(id: int, pose: Pose) -> GameEvent:
 	return result
 
 
+## スキルを使う。使えたかと待ち時間は、使った人だけに届く知らせにし、同じものを返す。倒れていて使えなければ null。
+## グラップルの動きは本人の画面の体が持つので、ここで決めるのは使えるかどうかだけ。target は、入れ替わる分身の番号。ask は、本人が付けた頼みの番号で、答えにそのまま返す。
+func use_skill(id: int, pose: Pose, kind: Skill.Kind, target: int = 0, ask: int = 0) -> GameEvent:
+	if kind == Skill.Kind.SCAN:
+		return scan_from(id, pose)
+	var user: Fighter = _current(id, pose.life)
+	if user == null:
+		return null
+	move(id, pose)
+	var result: GameEvent = GameEvent.new(GameEvent.Kind.SKILL)
+	result.only = user.id
+	result.skill = kind
+	result.ask = ask
+	_events.append(result)
+	result.wait = user.skill_ready_at - time
+	if result.wait > 0.0:
+		return result
+	var clone: Fighter = players.get(target)
+	if kind == Skill.Kind.SWAP and (clone == null or clone.owner != user.id or not clone.alive): # 届くまでに倒された
+		result.wait = 0.0
+		return result
+	result.wait = Skill.interval(kind)
+	result.accepted = true
+	user.skill_ready_at = time + result.wait
+	user.skill_used = kind
+	match kind:
+		Skill.Kind.SHIELD:
+			user.shield_from = time
+			user.shield_until = time + Shield.TIME
+		Skill.Kind.BOOST:
+			user.boost_until = time + Boost.TIME
+		Skill.Kind.SWAP:
+			Swap.trade(user, clone)
+			clone.brain = BotBrain.new() # 前の場所からの道と、見ていた相手を忘れる
+			result.to = PackedFloat64Array([user.x, user.y, user.z])
+			result.target = clone.id
+			result.warp = clone.warp
+	return result
+
+
+func is_shielded(player: Fighter) -> bool:
+	return shield_left(player) > 0.0
+
+
+## シールドの残り秒。出していなければ 0。
+func shield_left(player: Fighter) -> float:
+	return player.shield_until - time if player.alive and time < player.shield_until - 1e-6 else 0.0
+
+
 ## その時刻の位置と姿勢。記録がないときと、復活をまたぐときは今のもの。
 func _pose_at(player: Fighter, at: float) -> Pose:
 	for i: int in range(_history.size() - 1, -1, -1):
@@ -372,7 +447,7 @@ func _pose_at(player: Fighter, at: float) -> Pose:
 		var pb: Pose = null
 		if i + 1 < _history.size():
 			pb = _history[i + 1].poses.get(player.id)
-		if pb == null or pb.life != player.life:
+		if pb == null or pb.life != player.life or pb.warp != pa.warp:
 			return pa
 		var gap: float = _history[i + 1].time - a.time
 		var k: float = (at - a.time) / (gap if gap != 0.0 else 1.0)
@@ -381,6 +456,7 @@ func _pose_at(player: Fighter, at: float) -> Pose:
 		mid.y = pa.y + (pb.y - pa.y) * k
 		mid.z = pa.z + (pb.z - pa.z) * k
 		mid.crouch = pa.crouch + (pb.crouch - pa.crouch) * k
+		mid.yaw = lerp_angle(pa.yaw, pb.yaw, k)
 		return mid
 	return Pose.of(player, player.yaw, player.pitch, player.life)
 
@@ -393,6 +469,7 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	if not shooter.alive:
 		return false
 	shooter.guard_until = 0.0 # 無敵のまま撃てないよう、クリックの知らせがなくてもここで終える。ボットもここを通る
+	shooter.shield_until = minf(shooter.shield_until, time) # 盾を出したままは撃てない。撃った本人の画面ではもう消えているので、遅れなどで弾を出せなくても消す
 	# ボットの射撃は通信を通らないので、人の手元と同じく猶予なし。正解の記録との突き合わせのときだけ、猶予を残す
 	var grace: float = 0.0 if shooter.bot and bots_use_skills else RELOAD_GRACE
 	var bullets: int = shooter.weapon.try_fire(grace, scoped or shotgun)
@@ -412,7 +489,7 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	var impacts: Array[Impact] = []
 	var lead: int = 0
 	for i: int in pellets:
-		var impact: Impact = _trace(shooter, origin, Spread.scatter(yaw, pitch, angle, random), targets)
+		var impact: Impact = _trace(shooter, origin, Spread.scatter(yaw, pitch, angle, random), targets, rewound)
 		impacts.append(impact)
 		var best: Impact = impacts[lead]
 		if (impact.victim != null and best.victim == null) or ((impact.victim == null) == (best.victim == null) and impact.dist < best.dist):
@@ -454,8 +531,8 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	return true
 
 
-## 弾1発の行き先。targets は、撃てる相手と、その時点の位置と姿勢。
-func _trace(shooter: Fighter, origin: PackedFloat64Array, dir: PackedFloat64Array, targets: Dictionary[Fighter, Pose]) -> Impact:
+## 弾1発の行き先。targets は、撃てる相手と、その時点 at の位置と姿勢。盾に当たった弾は、そこで止まる。
+func _trace(shooter: Fighter, origin: PackedFloat64Array, dir: PackedFloat64Array, targets: Dictionary[Fighter, Pose], at: float) -> Impact:
 	var impact: Impact = Impact.new()
 	impact.dist = BodyPhysics.ray_map(origin, dir)
 	for p: Fighter in targets:
@@ -467,6 +544,10 @@ func _trace(shooter: Fighter, origin: PackedFloat64Array, dir: PackedFloat64Arra
 			impact.dist = hit.dist
 			impact.victim = p
 			impact.head = hit.head
+			if at >= p.shield_from and at < p.shield_until and Shield.blocks(past.yaw, dir):
+				impact.dist = maxf(0.0, hit.dist - Shield.DISTANCE + Rules.RADIUS)
+				impact.victim = null
+				impact.head = false
 	impact.to = PackedFloat64Array([origin[0] + dir[0] * impact.dist, origin[1] + dir[1] * impact.dist, origin[2] + dir[2] * impact.dist])
 	return impact
 
@@ -491,6 +572,7 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 		fall.place = Ranking.place_of(victim, players.values())
 		_fallen[victim.id] = fall
 	victim.alive = false
+	_end_effects(victim)
 	victim.deaths += 1
 	victim.total_deaths += 1
 	victim.respawn_at = time + Rules.RESPAWN_DELAY
@@ -616,6 +698,10 @@ func snapshot() -> Snapshot:
 		v.life = p.life
 		v.guard = guard_left(p)
 		v.owner = p.owner
+		v.hook = p.hook
+		v.shield = shield_left(p)
+		v.boost = p.alive and time < p.boost_until
+		v.warp = p.warp
 		# 足し算の誤差で3秒を超え、「4秒後」と出ないようにする
 		v.respawn_in = 0.0 if p.alive else clampf(p.respawn_at - time, 0.0, Rules.RESPAWN_DELAY)
 		s.players.append(v)

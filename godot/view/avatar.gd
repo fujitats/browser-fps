@@ -124,7 +124,7 @@ func _advance(p: Snapshot.PlayerView, now: float) -> void:
 	_now = now
 	_flash_left -= maxf(dt, 0.0)
 	_flash.visible = _flash_left > 0.0
-	if now < 0.0 or dt < 0.0 or last == null or not p.alive or last.life != p.life or Vector3(p.x - last.x, p.y - last.y, p.z - last.z).length() > JUMP_CUT:
+	if now < 0.0 or dt < 0.0 or last == null or not p.alive or last.life != p.life or last.warp != p.warp or Vector3(p.x - last.x, p.y - last.y, p.z - last.z).length() > JUMP_CUT:
 		_gait = Gait.new()
 		_leap.settle(p)
 		_hold.settle(p)

@@ -49,7 +49,7 @@ static func step_body(body: Body, vx: float, vz: float, jump: bool, dt: float) -
 			if not b.overlaps(body.x, body.y, body.z, top):
 				continue
 			var rise: float = b.y1 - body.y
-			if walking and rise <= Rules.STEP_HEIGHT and fits(body.x, b.y1, body.z, body.crouch):
+			if walking and not b.closed and rise <= Rules.STEP_HEIGHT and fits(body.x, b.y1, body.z, body.crouch):
 				_climb(body, rise)
 				continue
 			body.x = b.x0 - Rules.RADIUS - 1e-4 if dx > 0.0 else b.x1 + Rules.RADIUS + 1e-4
@@ -60,7 +60,7 @@ static func step_body(body: Body, vx: float, vz: float, jump: bool, dt: float) -
 			if not b.overlaps(body.x, body.y, body.z, top):
 				continue
 			var rise: float = b.y1 - body.y
-			if walking and rise <= Rules.STEP_HEIGHT and fits(body.x, b.y1, body.z, body.crouch):
+			if walking and not b.closed and rise <= Rules.STEP_HEIGHT and fits(body.x, b.y1, body.z, body.crouch):
 				_climb(body, rise)
 				continue
 			body.z = b.z0 - Rules.RADIUS - 1e-4 if dz > 0.0 else b.z1 + Rules.RADIUS + 1e-4
@@ -72,7 +72,7 @@ static func step_body(body: Body, vx: float, vz: float, jump: bool, dt: float) -
 	for b: MapBox in boxes:
 		if not b.overlaps(body.x, body.y, body.z, top):
 			continue
-		if rising:
+		if rising or b.closed: # 乗れないものには、上から着くことがない
 			body.y = b.y0 - top - 1e-4
 		else:
 			body.y = b.y1

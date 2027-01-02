@@ -31,6 +31,11 @@ static func scan(alive: bool, wait: float, effect: float) -> Ability:
 	return _of(alive, wait, Rules.SCAN_INTERVAL, effect, Rules.SCAN_SHOW_TIME)
 
 
+## サーチのほかのスキル。interval は最後に使ったスキルの待ち時間の長さ、effect は効果の残り秒。
+static func skill(alive: bool, wait: float, interval: float, effect: float, effect_time: float) -> Ability:
+	return _of(alive, wait, interval, effect, effect_time)
+
+
 ## ためられるのは1回。倒れると待ち時間は止まり、復活で消えるので、倒れている間は秒数を出さない。
 static func blink(alive: bool, wait: float) -> Ability:
 	var now: Ability = _of(alive, wait if alive else 0.0, Rules.BLINK_INTERVAL)

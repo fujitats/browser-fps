@@ -2,7 +2,8 @@ class_name AbilityIcon
 extends Control
 ## 能力1つのアイコン。待っている間は暗くなって残り秒数が出て、縁が上の真ん中から時計回りに戻る。使えるようになると短く光る。
 
-enum Kind { SCAN, BLINK }
+## SKILL は、選んでいるスキル(skill)
+enum Kind { SKILL, BLINK }
 
 const SIDE: float = 48.0
 const FLASH_SECONDS: float = 0.4
@@ -12,6 +13,7 @@ const DIM: int = 0x8a97ae
 const EDGE: PackedVector2Array = [Vector2(24, 2), Vector2(38, 2), Vector2(46, 10), Vector2(46, 46), Vector2(10, 46), Vector2(2, 38), Vector2(2, 2), Vector2(24, 2)]
 
 var kind: Kind
+var skill: Skill.Kind = Skill.Kind.SCAN
 ## 今出している状態。まだ出していなければ null
 var shown: Ability = null
 ## 光っている残り秒数
@@ -29,7 +31,7 @@ func _init(p_kind: Kind) -> void:
 	seconds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	seconds.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(seconds)
-	key.text = "E" if kind == Kind.SCAN else "Space"
+	key.text = "E" if kind == Kind.SKILL else "Space"
 	key.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	key.add_theme_font_size_override("font_size", 10)
 	key.add_theme_color_override("font_color", Shapes.color(0x0b1220))
@@ -101,20 +103,12 @@ func _draw() -> void:
 	if points.size() > 1:
 		draw_polyline(points, Color.WHITE if active else line, 3.0, true)
 	var art: Color = Color(1.0, 1.0, 1.0, 0.25 if shown.state in [Ability.State.COOLING, Ability.State.OFF] else 1.0)
-	if kind == Kind.SCAN:
-		_draw_scan(art)
+	if kind == Kind.SKILL:
+		SkillArt.draw(self, skill, art)
 	else:
 		_draw_blink(art)
 		draw_rect(Rect2(18, 37, 12, 3), line if shown.uses > 0 else Color(1.0, 1.0, 1.0, 0.22))
 	draw_set_transform(Vector2.ZERO)
-
-
-## 左下から広がる波と、見つけた相手
-func _draw_scan(art: Color) -> void:
-	for radius: float in [8.0, 15.0]:
-		draw_arc(Vector2(12, 36), radius, -PI / 2.0, 0.0, 16, art, 3.0, true)
-	for box: Rect2 in [Rect2(10, 34, 4, 4), Rect2(30, 9, 7, 7), Rect2(28, 18, 11, 11)]:
-		draw_rect(box, art)
 
 
 ## 後ろほど薄い3本の残像

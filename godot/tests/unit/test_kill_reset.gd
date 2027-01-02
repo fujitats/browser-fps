@@ -16,19 +16,19 @@ func before_each() -> void:
 
 ## 能力をどれも使った直後にする。
 func _use_all(p: Fighter) -> void:
-	p.scan_ready_at = _world.time + WAIT
+	p.skill_ready_at = _world.time + WAIT
 	if p.bot:
 		p.brain._moves._body.blink_wait = Rules.BLINK_INTERVAL
 		p.brain._moves._body.slide_wait = Rules.SLIDE_INTERVAL
 
 
 func _is_ready(p: Fighter) -> bool:
-	return p.scan_ready_at <= _world.time and (not p.bot or (p.brain._moves.can_blink and p.brain._moves.can_slide))
+	return p.skill_ready_at <= _world.time and (not p.bot or (p.brain._moves.can_blink and p.brain._moves.can_slide))
 
 
 ## どの能力も、まだ使えないままか。
 func _is_waiting(p: Fighter) -> bool:
-	return p.scan_ready_at > _world.time and (not p.bot or not (p.brain._moves.can_blink or p.brain._moves.can_slide))
+	return p.skill_ready_at > _world.time and (not p.bot or not (p.brain._moves.can_blink or p.brain._moves.can_slide))
 
 
 func _clone_of(owner: Fighter) -> Fighter:

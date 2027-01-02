@@ -61,6 +61,9 @@ func sample(now: float) -> Array[Snapshot.PlayerView]:
 		if q == null or q.life != p.life:
 			shown.append(p)
 			continue
+		if q.warp != p.warp: # 入れ替えで飛んだ。間はつながず、飛んだ時刻までは前の場所に映す
+			shown.append(q if t < b.time else p)
+			continue
 		var turn: float = p.yaw - q.yaw
 		turn = atan2(sin(turn), cos(turn))
 		var mid: Snapshot.PlayerView = p.copy()

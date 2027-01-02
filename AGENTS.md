@@ -20,6 +20,7 @@
 | 前の版の人と一緒に遊べなくなる変更 | `godot/net/marks/` に「印の名前.gd」を1つ。今ある版の文字列は書き換えない |
 | 設定やホームのまとまり | `godot/view/menu/` に1ファイル。`menu.gd` には並べる行だけを足す |
 | マップ | `godot/core/map_….gd`（名前もこの中）。あとは `Arena.MAPS` の最後に1行と、`MapLook.of` の空と光だけ |
+| スキル | `godot/core/skills/` に決まりを1ファイル。手順は [docs/skills.md](docs/skills.md) |
 | 確認の組 | `tools/check-parts/` に1ファイル |
 | 確認で押すボタン | `tools/check-buttons.ps1` の、その画面のまとまりに1行 |
 | テスト | 機能ごとに `godot/tests/unit/test_….gd` を新しく作る |
