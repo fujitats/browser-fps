@@ -53,3 +53,16 @@ static func level(x: PackedFloat32Array, from: float) -> float:
 	for i: int in range(first, part.size()):
 		power += part[i] * part[i]
 	return sqrt(power / (0.2 * SoundSynth.RATE))
+
+
+## steps 秒に鳴り始めるほかの人の足音に、SoundMixer と同じように譲った波形。画面の更新は1秒に60回とする。
+static func yielding(x: PackedFloat32Array, steps: Array) -> PackedFloat32Array:
+	var made: PackedFloat32Array = x.duplicate()
+	var held: float = 1.0
+	var hop: int = SoundSynth.RATE / 60
+	for from: int in range(0, made.size(), hop):
+		var at: float = float(from) / SoundSynth.RATE
+		held = SoundMixer.held(held, steps.any(func(step: float) -> bool: return at > step - 1.0 / 60.0 and at < step + SoundMixer.GIVE_WAY_SECONDS), 1.0 / 60.0)
+		for i: int in range(from, mini(from + hop, made.size())):
+			made[i] *= held
+	return made

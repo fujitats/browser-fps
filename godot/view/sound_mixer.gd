@@ -28,6 +28,11 @@ const BEHIND_QUIET: float = 0.25
 ## 壁や床の向こうの音の残響は、この高さより上を落とす
 const BLOCKED_ECHO_CUTOFF: float = 700.0
 
+## ほかの人の足音が鳴り始めてからこの秒数だけ、譲る音(SoundSpec.gives_way)をこの倍率まで下げる。その後は GIVE_WAY_BACK の速さで戻す
+const GIVE_WAY: float = 0.08
+const GIVE_WAY_SECONDS: float = 0.16
+const GIVE_WAY_BACK: float = 0.04
+
 static var _knee: float = _find_knee()
 ## 抑えた分を持ち上げる倍率
 static var _makeup: float = pow(1.0 / _bend(1.0, _knee), 0.6)
@@ -77,6 +82,8 @@ class Voice extends RefCounted:
 	var _wait: float = 0.0
 	var _fade: float = 0.0
 	var _fade_left: float = 0.0
+	## 足音に譲って下げている倍率
+	var _held: float = 1.0
 
 	func _init(mixer: SoundMixer, p_spec: SoundSpec) -> void:
 		_mixer = mixer
@@ -141,7 +148,7 @@ class Voice extends RefCounted:
 		_update_gain()
 
 	func _update_gain() -> void:
-		gain = _volume
+		gain = _volume * _held
 		if not spec.at.is_empty():
 			var far: float = _mixer.distance(spec.at)
 			gain *= SoundMixer.reach_gain(far, spec) * SoundMixer.distance_gain(far, spec.near) * (1.0 - BEHIND_QUIET * _mixer.behind(spec.at))
@@ -153,6 +160,17 @@ class Voice extends RefCounted:
 			_accent.set(&"volume_db", linear_to_db(maxf(1e-5, level * spec.accent.volume * _accent_take.dry_scale)))
 		if _wet != null:
 			_wet.set(&"volume_db", linear_to_db(maxf(1e-5, level * echo.scale * spec.echo)))
+
+	## いま鳴り始めたばかりの足音か。
+	func is_step() -> bool:
+		return spec.footstep and _wait <= 0.0 and _age < SoundMixer.GIVE_WAY_SECONDS and not stopping
+
+	func give_way(step: bool, dt: float) -> void:
+		var held: float = SoundMixer.held(_held, step, dt)
+		if held == _held or stopping:
+			return
+		_held = held
+		_update_gain()
 
 	func level() -> float:
 		if _wait > 0.0:
@@ -269,6 +287,7 @@ func play(spec: SoundSpec) -> Voice:
 				break
 	var voice: Voice = Voice.new(self, spec)
 	voices.append(voice)
+	_give_way(0.0)
 	_limit(0.0) # 鳴り始めから割れないよう、先に抑えておく
 	voice.start()
 	return voice
@@ -371,12 +390,26 @@ func _process(delta: float) -> void:
 		if tail.left <= 0.0:
 			tail.player.queue_free()
 			_tails.erase(tail)
+	_give_way(delta)
 	_limit(delta)
 	if not _take_queue.is_empty():
 		if _take_queue[0].work(TAKE_WORK):
 			_take_queue.pop_front()
 	elif not _echo_queue.is_empty() and _echo_queue[0].work(ECHO_WORK):
 		_echo_queue.pop_front()
+
+
+## ほかの人の足音が鳴り始めたら、譲る音をすぐ下げ、過ぎたら戻す。
+func _give_way(dt: float) -> void:
+	var step: bool = voices.any(func(v: Voice) -> bool: return v.is_step())
+	for v: Voice in voices:
+		if v.spec.gives_way:
+			v.give_way(step, dt)
+
+
+## 譲る音の、次の倍率。
+static func held(before: float, step: bool, dt: float) -> float:
+	return GIVE_WAY if step else 1.0 - (1.0 - before) * exp(-dt / GIVE_WAY_BACK)
 
 
 ## いま鳴っている音の合計から、全体をどれだけ抑えるかを決める。大きくなったらすぐ抑え、静かになったらゆっくり戻す。

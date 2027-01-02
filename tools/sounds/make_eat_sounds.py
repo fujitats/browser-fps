@@ -12,7 +12,7 @@ from scipy.signal import butter, sosfilt
 
 RATE = 44100
 OUT = Path(sys.argv[1])
-SECONDS = 1.3
+SECONDS = 1.1
 
 
 def times(seconds):
@@ -86,7 +86,7 @@ def eat(random):
     crunch(random, made, 0.0, 0.085, 15, 0.85)
     add(made, unit(tear(random, 0.22)), 0.8, 0.09)
     at = 0.31
-    for i in range(4):  # だんだん小さく噛む。間を空け、そこでほかの音が聞こえるようにする
+    for i in range(3):  # だんだん小さく噛む。間を空け、そこでほかの音が聞こえるようにする
         seconds = random.uniform(0.115, 0.13)
         add(made, unit(chew(random, seconds)), 1.0 - 0.13 * i, at)
         crunch(random, made, at, 0.04, 3, 0.3 - 0.06 * i)

@@ -2,8 +2,8 @@ class_name Settings
 extends RefCounted
 ## 次に開いたときも使う設定。Web ではブラウザの中に残る。保存できない環境でも、覚えられないだけで遊べる。
 
-## 保存先。変えるのは、手元の設定を守るためのテスト(tests/use_test_folder.gd)だけ
-static var path: String = "user://settings.cfg"
+## 保存先。変えるのは、手元の設定を守るためのテスト(tests/use_test_folder.gd)だけ。それを通らずに流しても、SavePath が守る
+static var path: String = SavePath.of("settings.cfg")
 const SECTION: String = "player"
 const VOLUME_SECTION: String = "volume"
 const DEFAULT_VOLUME: int = 80

@@ -28,7 +28,7 @@ const CLOSE_RANGE: float = 7.0
 const FAR_RANGE: float = 14.0
 ## 体力がこれ以下か、リロード中なら、逃げる向きに動く
 const HURT_HP: int = 50
-## 体力がこれ以下なら、相手が見えない間に、CORPSE_RANGE m より近い体を吸収しに行く。高さの違いは3倍に数える
+## 体力がこれ以下なら、相手が見えない間に、CORPSE_RANGE m までの体を吸収しに行く
 const HUNGRY_HP: int = 75
 const CORPSE_RANGE: float = 20.0
 ## 走る・滑る・ブリンクする先に、これだけ空きが要る(m)
@@ -371,10 +371,14 @@ func _seek_corpse(world: GameWorld) -> void:
 	if _bot.hp > HUNGRY_HP:
 		return
 	var best: Corpse = null
-	var best_far: float = CORPSE_RANGE
+	var best_far: float = INF
 	for corpse: Corpse in world.corpses.all:
-		var far: float = corpse.distance_to(_bot) + absf(corpse.y - _bot.y) * 3.0
-		if far < best_far and corpse.on_ground and not _tried_corpses.has(corpse.id):
+		var flat: float = corpse.distance_to(_bot)
+		var rise: float = absf(corpse.y - _bot.y)
+		if sqrt(flat ** 2 + rise ** 2) > CORPSE_RANGE or not corpse.on_ground or _tried_corpses.has(corpse.id):
+			continue
+		var far: float = flat + rise * 3.0 # どれに行くかを選ぶときだけ、高さの違いを、回り道になるので重く見る
+		if far < best_far:
 			best = corpse
 			best_far = far
 	if best == null:

@@ -59,7 +59,7 @@ python tools/sounds/make_eat_sounds.py godot/assets/sounds
 godot --headless --path godot --import
 ```
 
-噛む合間には、近くの足音が聞こえるだけの間を空けています。変えたら `godot/tests/unit/test_absorb_sound.gd` で確かめ、次の行で聞き比べる wav を書き出します。
+噛む合間を空けています。さらに、ほかの人の足音が鳴り始めた瞬間だけ、`sound_mixer.gd` の `GIVE_WAY` の倍率まで下げます（10m 先の一歩より小さくなる値）。変えたら `godot/tests/unit/test_absorb_sound.gd` で確かめ、次の行で聞き比べる wav を書き出します。
 
 ```bash
 godot --headless --path godot -s tests/export_absorb_sound.gd -- <書き出すフォルダー>

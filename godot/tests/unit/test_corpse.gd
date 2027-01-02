@@ -213,6 +213,42 @@ func test_体力の減ったボットは_近くの体を吸収しに行く_元�
 		assert_eq(_world.corpses.all.size(), 0)
 
 
+func test_ボットは_高さが違っても_20mまでの体へ向かう() -> void:
+	for row: Array in [[15.0, 2.0, true], [20.0, 0.0, true], [19.9, 2.5, false], [20.1, 0.0, false]]: # [水平の距離, 高低差, 向かうか]
+		_world = GameWorld.new(SeededRandom.new(3))
+		var bot: Fighter = _world.add("ボット", true)
+		bot.x = X
+		bot.y = 0.0
+		bot.z = Z
+		bot.hp = 40
+		var corpse: Corpse = Corpse.of(bot)
+		corpse.id = 7
+		corpse.x = X + (row[0] as float)
+		corpse.y = row[1]
+		corpse.on_ground = true
+		_world.corpses.all.append(corpse)
+		bot.brain._bot = bot
+		bot.brain._seek_corpse(_world)
+		assert_eq(bot.brain._corpse_id, 7 if row[2] else 0, str(row))
+
+
+func test_ボットは_同じくらいの遠さなら_上り下りしない体を選ぶ() -> void:
+	var bot: Fighter = _world.add("ボット", true)
+	_put(bot, 0.0)
+	bot.y = 0.0
+	bot.hp = 40
+	for row: Array in [[1, 8.0, 3.0], [2, 10.0, 0.0]]: # [番号, 水平の距離, 高低差]
+		var corpse: Corpse = Corpse.of(bot)
+		corpse.id = row[0]
+		corpse.x = X + (row[1] as float)
+		corpse.y = row[2]
+		corpse.on_ground = true
+		_world.corpses.all.append(corpse)
+	bot.brain._bot = bot
+	bot.brain._seek_corpse(_world)
+	assert_eq(bot.brain._corpse_id, 2)
+
+
 # ---- 通信 ----
 
 func test_知らせの形() -> void:
@@ -280,6 +316,53 @@ func test_オンラインでも_全員に同じ体が見え_吸収した参加�
 		assert_eq(play.buffer.latest().corpses.size(), 0)
 	for network: FakeNetwork in rooms.values():
 		network._links.clear()
+
+
+## 知らせが1往復する間に2体を吸収し、1体目の知らせと2体目の知らせの間に全弾を撃つ。
+func test_参加者が続けて吸収して間に全弾を撃っても_弾の数がずれない() -> void:
+	var rooms: Dictionary = {}
+	var host: HostSession = HostSession.new("親", 0, FakeNetwork.new(rooms), SeededRandom.new(5))
+	_world = host._world
+	var network: FakeNetwork = FakeNetwork.new(rooms)
+	var plays: Array[Play] = [_join(host), _join(GuestSession.new("参加者", FakeNetwork.CODE, network))]
+	_step(plays, 20)
+	var guest: Play = plays[1]
+	var p: Fighter = _world.players[2]
+	p.hp = 20
+	p.weapon.ammo = 2
+	guest.weapon.ammo = 2
+	var firsts: int = 0
+	network.silent = true # 知らせは、参加者の手元に届く前でたまる
+	for i: int in 2:
+		var corpse: Corpse = Corpse.of(p)
+		corpse.id = 100 + i
+		corpse.age = Corpse.READY
+		_world.corpses.all.append(corpse)
+		for frame: int in 10:
+			host.tick(DT)
+		if i == 0:
+			firsts = network._queue.size()
+	assert_eq([p.hp, p.fills_owed], [100, 2])
+	var due: Array[Callable] = network._queue.duplicate()
+	network._queue.clear()
+	for i: int in due.size():
+		if i == firsts: # 1体目の知らせだけが届いた
+			assert_eq(guest.weapon.ammo, Rules.MAGAZINE)
+			guest.controls.scoping = true
+			guest._shoot()
+			assert_eq([guest.weapon.ammo, guest.weapon.reloading], [0, true])
+		due[i].call()
+	host.tick(DT)
+	assert_eq([guest.weapon.ammo, guest.weapon.reloading], [Rules.MAGAZINE, false])
+	assert_eq([p.weapon.ammo, p.weapon.reloading, p.fills_owed], [Rules.MAGAZINE, false, 0])
+	_world.take_events()
+	p.weapon.credit = 1.0
+	assert_true(_world.fire(p, 0.0, 0.0, _world.time, false), "すぐ次が撃てる")
+	p.weapon.ammo = 5
+	_world.refill(p.id, p.life)
+	assert_eq(p.weapon.ammo, 5, "吸収した回数より多くは込められない")
+	for each: FakeNetwork in rooms.values():
+		each._links.clear()
 
 
 func _join(session: Session) -> Play:

@@ -55,7 +55,7 @@ func update(dt: float, players: Array) -> Array[GameEvent]:
 
 
 static func can_absorb(player: Fighter) -> bool:
-	return player.alive and player.owner == 0 and (player.hp < Rules.MAX_HP or (player.weapon.ammo < Rules.MAGAZINE and not player.fill_owed))
+	return player.alive and player.owner == 0 and (player.hp < Rules.MAX_HP or (player.weapon.ammo < Rules.MAGAZINE and player.fills_owed == 0))
 
 
 static func _absorb(taker: Fighter, corpse: Corpse) -> GameEvent:
@@ -68,7 +68,7 @@ static func _absorb(taker: Fighter, corpse: Corpse) -> GameEvent:
 	if taker.bot:
 		taker.weapon.fill()
 	else: # 人の弾は本人の画面でも数えているので、本人が知らせを受けて込めた所(GameWorld.refill)で満タンにする
-		taker.fill_owed = true
+		taker.fills_owed += 1
 	return event
 
 

@@ -232,7 +232,7 @@ func _spawn(player: Fighter) -> void:
 	if player.bot: # 倒される前にたどっていた道は捨てる
 		player.brain = BotBrain.new()
 	player.weapon.refill()
-	player.fill_owed = false
+	player.fills_owed = 0
 	_reset_skills(player)
 
 
@@ -322,11 +322,11 @@ func reload(id: int, life: int) -> void:
 		p.weapon.start_reload()
 
 
-## 体を吸収した人が、自分の画面で弾を込めた。通信の途中にある射撃と順番が入れ替わらず、残りの弾が本人の画面とずれない。
+## 体を吸収した人が、自分の画面で弾を込めた。通信の途中にある射撃と順番が入れ替わらず、残りの弾が本人の画面とずれない。吸収1回につき1回だけ受け付ける。
 func refill(id: int, life: int) -> void:
 	var p: Fighter = _current(id, life)
-	if p != null and p.fill_owed:
-		p.fill_owed = false
+	if p != null and p.fills_owed > 0:
+		p.fills_owed -= 1
 		p.weapon.fill()
 
 

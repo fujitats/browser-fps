@@ -46,6 +46,10 @@ var bright: float = 1.0
 var pitch: float = 1.0
 ## 同時に重ねる短い音。高さ(pitch)は変えず、大きさはこの音に従う(volume はこの音に対する倍率)。残響は付けない
 var accent: SoundSpec = null
+## ほかの人の足音か。聞き逃すと近づかれるので、gives_way の音より前に出す
+var footstep: bool = false
+## ほかの人の足音が鳴る間だけ、小さくして譲るか
+var gives_way: bool = false
 
 
 ## 層の中身を1行の文字にしたもの。同じ文字なら同じ音。
