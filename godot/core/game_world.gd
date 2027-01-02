@@ -247,9 +247,9 @@ static func _end_effects(player: Fighter) -> void:
 	player.boost_until = 0.0
 
 
-## 復活した人と、自分で相手を倒した人の能力を、すべてすぐ使えるようにする。画面の待ち時間も消えるよう、スキルは本人に残り0秒を知らせる(使えなかった SCAN と同じ形)。
+## 復活した人と、体を吸収した人の能力を、すべてすぐ使えるようにする。画面の待ち時間も消えるよう、スキルは本人に残り0秒を知らせる(使えなかった SCAN と同じ形)。
 ## 本人の待ち時間は返事が届いてから始まり、ここより後に終わる。期限が過ぎていても、使っていれば知らせる。
-## 人のブリンクとスライディングの待ち時間は本人の画面の体が持つので、本人の側(Play)が、復活と撃破の知らせを受けて消す。
+## 人のブリンクとスライディングの待ち時間は本人の画面の体が持つので、本人の側(Play)が、復活と吸収の知らせを受けて消す。
 func _reset_skills(player: Fighter) -> void:
 	if player.bot:
 		player.brain.reset_waits()
@@ -606,7 +606,6 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 	kill.target_name = victim.name
 	kill.target_clone = victim.owner != 0
 	_events.append(kill)
-	_reset_skills(shooter) # 分身が倒したときは分身だけ。持ち主の待ち時間はそのまま
 
 
 func update(dt: float) -> void:
@@ -657,7 +656,9 @@ func _act(dt: float) -> void:
 				_spawn(p)
 		elif p.bot:
 			p.brain.think(self, p, dt)
-	_events.append_array(corpses.update(dt, players.values()))
+	for absorbed: GameEvent in corpses.update(dt, players.values(), time):
+		_events.append(absorbed)
+		_reset_skills(players[absorbed.by])
 	_settle_clones()
 
 
