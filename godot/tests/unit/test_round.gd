@@ -268,7 +268,7 @@ func _hud(window: Vector2, people: int) -> Array:
 
 
 func _texts(table: GridContainer) -> Array:
-	return table.get_children().map(func(cell: Label) -> String: return cell.text)
+	return table.get_children().map(func(cell: Label) -> String: return (cell as FaceLabel).words() if cell is FaceLabel else cell.text)
 
 
 func test_右上はラウンドの順位で並べ_ラウンドと合計のポイントと撃破と被撃破を出す() -> void:
@@ -307,7 +307,7 @@ func test_小さい窓でも_表示が収まり重ならない() -> void:
 		p.total_kills = 128
 		p.total_deaths = 128
 	for i: int in KillLog.MOST_LINES:
-		play.kill_log.add(LONG_NAME + "の分身", LONG_NAME + "の分身")
+		play.kill_log.add(LONG_NAME + "の分身", LONG_NAME + "の分身", SkinLook.new(3, 1), SkinLook.new(3, 1))
 	hud.show_room("ABC234")
 	latest.clock.number = 3
 	latest.clock.left = 299.0

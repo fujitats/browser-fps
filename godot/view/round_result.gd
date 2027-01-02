@@ -69,24 +69,31 @@ func show_result(snapshot: Snapshot, my_id: int) -> void:
 	for p: Snapshot.PlayerView in Ranking.by_total(snapshot.players):
 		total_ids.append(p.id)
 		by_total.append_array(PackedStringArray([str(total_ids.size()), p.name, Points.text(p.total_points()), str(p.total_kills), str(p.total_deaths)]))
-	var key: String = "\n".join(by_round) + "\n\n" + "\n".join(by_total)
+	var round_looks: Array = round_ids.map(func(id: int) -> SkinLook: return SkinLook.seen(snapshot.find(id)))
+	var total_looks: Array = total_ids.map(func(id: int) -> SkinLook: return SkinLook.seen(snapshot.find(id)))
+	var key: String = "\n".join(by_round) + "\n\n" + "\n".join(by_total) + str(round_looks.map(func(look: SkinLook) -> Array: return [look.skin, look.tint]))
 	if key == _key:
 		return
 	_key = key
-	_fill(_round_table, by_round, round_ids.find(my_id))
-	_fill(_total_table, by_total, total_ids.find(my_id))
+	_fill(_round_table, by_round, round_ids.find(my_id), round_looks)
+	_fill(_total_table, by_total, total_ids.find(my_id), total_looks)
 	_fit()
 
 
-## mine は、自分の行(0 から)。
-static func _fill(table: GridContainer, cells: PackedStringArray, mine: int) -> void:
+## mine は、自分の行(0 から)。looks は、行ごとの見た目。
+static func _fill(table: GridContainer, cells: PackedStringArray, mine: int, looks: Array) -> void:
 	for cell: Node in table.get_children():
 		table.remove_child(cell)
 		cell.queue_free()
 	var shown: PackedStringArray = PackedStringArray(["順位", "名前", "ポイント", "撃破", "被撃破"]) + cells
 	for i: int in shown.size():
-		var cell: Label = Hud.make_cell(16, floori(i / float(COLUMNS)) == mine + 1)
-		cell.text = shown[i]
+		var row: int = floori(i / float(COLUMNS)) - 1
+		var named: bool = row >= 0 and i % COLUMNS == 1
+		var cell: Label = Hud.make_cell(16, row == mine, FaceLabel.new() if named else Label.new())
+		if named:
+			(cell as FaceLabel).tell([looks[row], shown[i]])
+		else:
+			cell.text = shown[i]
 		if i % COLUMNS != 1:
 			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		table.add_child(cell)
