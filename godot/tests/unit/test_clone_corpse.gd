@@ -55,7 +55,6 @@ func test_分身が倒されると_その場に分身の体が残り_時間で�
 	_world.update(DT)
 	assert_eq(_world.corpses.all.size(), 1)
 	var corpse: Corpse = _world.corpses.all[0]
-	assert_true(corpse.clone)
 	assert_eq([corpse.x, corpse.z, corpse.color, corpse.skin], [X, Z, _foe.color, _foe.skin])
 	assert_eq(_world.clones_of(_foe.id).size(), 0, "分身そのものは消える")
 	_go(Corpse.SECONDS - 0.1)
@@ -115,30 +114,20 @@ func test_入れ替わりで消えた分身は_体を残さない() -> void:
 	_kill(_foe)
 	_world.update(DT)
 	assert_false(_world.players.has(_clone.id))
-	assert_eq(_world.corpses.all.map(func(c: Corpse) -> bool: return c.clone), [false], "残るのは本人の体だけ")
+	assert_eq(_world.corpses.all.size(), 1, "残るのは本人の体だけ")
 
 
-func test_分身の体だという印が_参加者にも届く() -> void:
+func test_体の線も輪も_本人の体と同じ淡い緑で_参加者にも届く() -> void:
 	_kill(_clone)
 	_world.corpses.leave(_foe)
-	var raw: Dictionary = JSON.parse_string(JSON.stringify(Wire.from_snapshot(_world.snapshot())))
-	var read: Snapshot = Wire.to_snapshot(raw)
-	assert_eq(read.corpses.map(func(c: Snapshot.CorpseView) -> bool: return c.clone), [true, false])
-	assert_has(WireVersion.marks(), "clonecorpse")
-
-
-func test_体の線は_分身がオレンジで本人が緑_輪はどちらも緑() -> void:
-	for clone: bool in [true, false]:
-		var c: Snapshot.CorpseView = Snapshot.CorpseView.new()
-		c.id = 7
-		c.x = X
-		c.z = Z
-		c.left = 10.0
-		c.clone = clone
+	var read: Snapshot = Wire.to_snapshot(JSON.parse_string(JSON.stringify(Wire.from_snapshot(_world.snapshot()))))
+	assert_eq(read.corpses.size(), 2)
+	for c: Snapshot.CorpseView in read.corpses:
 		var figure: CorpseFigure = autofree(CorpseFigure.new(c))
 		var lines: Array[Node] = figure.find_children("*", "MeshInstance3D", true, false).filter(
 			func(part: MeshInstance3D) -> bool: return part.material_override is ShaderMaterial)
 		assert_gt(lines.size(), 0)
 		for line: MeshInstance3D in lines:
-			assert_eq((line.material_override as ShaderMaterial).get_shader_parameter("color"), Shapes.color(Outline.CLONE_COLOR if clone else CorpseFigure.COLOR))
+			assert_eq((line.material_override as ShaderMaterial).get_shader_parameter("color"), Shapes.color(CorpseFigure.COLOR))
 		assert_eq(Color(figure._ring_material.albedo_color, 1.0), Shapes.color(CorpseFigure.COLOR))
+	assert_has(WireVersion.marks(), "clonecorpse")

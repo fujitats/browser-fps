@@ -720,7 +720,6 @@ func snapshot() -> Snapshot:
 		c.yaw = corpse.yaw
 		c.color = corpse.color
 		c.skin = corpse.skin
-		c.clone = corpse.clone
 		c.left = corpse.left
 		s.corpses.append(c)
 	return s

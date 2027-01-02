@@ -374,8 +374,6 @@ static func _from_corpse(c: Snapshot.CorpseView) -> Dictionary:
 	var row: Dictionary = {"id": c.id, "x": c.x, "y": c.y, "z": c.z, "yaw": c.yaw, "color": c.color, "left": c.left}
 	if c.skin != Skins.PLAIN:
 		row.skin = c.skin
-	if c.clone: # 分身の体だけに付ける欄
-		row.clone = true
 	return row
 
 
@@ -492,7 +490,6 @@ static func to_snapshot(value: Variant) -> Snapshot:
 			c.yaw = d.yaw
 			c.color = int(d.color)
 			c.skin = int(_number(d, "skin"))
-			c.clone = _flag(d, "clone")
 			c.left = d.left
 			snapshot.corpses.append(c)
 	return snapshot
