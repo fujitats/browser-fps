@@ -183,16 +183,21 @@ func _free_color(id: int) -> int:
 	return COLORS[id % COLORS.size()]
 
 
-## スキンを決める。同じスキンの人が先にいれば、後から着た人が色違いになる。ボットはいつもの姿のもとの色だけで、色違いにしない。
+## スキンを決める。同じスキンの人が先にいれば、後から着た人が色違いになる。
+## ボットは、いつもの姿のもとの色だけ。いつもの姿の人がもとの色なら、その人のほうを色違いにして、ボットと見分けられるようにする。
 ## 決めるのはここだけで、結果を試合のようすに載せるので、全員の画面で同じ色になる。
 func wear(id: int, skin: int) -> void:
 	var player: Fighter = players[id]
 	player.skin = Skins.PLAIN if player.bot else skin
+	player.tint = 0
 	var used: Array[int] = []
 	for p: Fighter in players.values():
-		if p != player and not p.bot and p.skin == skin:
+		if p != player and p.owner == 0 and p.skin == player.skin:
 			used.append(p.tint)
-	player.tint = 0 if player.bot else Skins.free_tint(skin, used)
+			if player.bot and not p.bot and p.tint == 0:
+				wear(p.id, p.skin)
+	if not player.bot:
+		player.tint = Skins.free_tint(used)
 
 
 ## ほかの人から最も遠い出現地点に出す。

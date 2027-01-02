@@ -21,7 +21,7 @@
   if (-not (Wait-Js $b "window.__seen.players.length === 2 && !!$me" 5)) { throw '参加できないので中断します' }
   $idB = Invoke-Js $b 'window.__seen.id'
   $onA = "window.__seen.player($idB)"
-  Assert-That '選んだスキンを開き直しても覚えていて、部屋の親にも同じに見える。いつもの姿の親は色違い' ((Wait-Js $a "$onA.skin === 3" 3) -and (Invoke-Js $b "$me.skin === 3 && $host1.skin === undefined && $host1.tint === 1"))
+  Assert-That '選んだスキンを開き直しても覚えていて、部屋の親にも同じに見える。違うスキンなので、どちらも色違いではない' ((Wait-Js $a "$onA.skin === 3" 3) -and (Invoke-Js $b "$me.skin === 3 && $host1.skin === undefined && $host1.tint === undefined"))
   $far = { param($from, $to) [Math]::Sqrt([Math]::Pow($to.x - $from.x, 2) + [Math]::Pow($to.z - $from.z, 2)) }
 
   Write-Host '--- 動き ---'

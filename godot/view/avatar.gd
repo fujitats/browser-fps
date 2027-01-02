@@ -28,6 +28,9 @@ const FLASH_SECONDS: float = 0.06
 ## これより遠くへ一度に動いたら、復活や通信の途切れによる飛び移りとみなし、動きをつながない(m)
 const JUMP_CUT: float = 2.5
 
+## 作ったときの見た目。変わったら、作り直してもらう
+var look: SkinLook
+
 var _upper: Node3D = Node3D.new() # 胴から上。しゃがむと丸ごと下がる
 var _torso: Node3D = Node3D.new() # 滑るときに反るのは胴だけ。頭は当たり判定と同じ、足元の真上に置く
 var _legs: Node3D = Node3D.new() # 腰。動く向きへ回る
@@ -55,6 +58,7 @@ var _now: float = 0.0
 
 ## enemy は、見ている人の敵か。敵なら、本人は赤、分身はオレンジの線で縁取る。
 func _init(p: Snapshot.PlayerView, enemy: bool = false) -> void:
+	look = SkinLook.seen(p)
 	var legs: StandardMaterial3D = _paint(p, SkinArt.Part.LEGS, LEG_COLOR)
 	_torso.add_child(Shapes.box(TORSO, Shapes.lit(p.color) if p.skin == Skins.PLAIN else SkinArt.material(p.skin, SkinArt.Part.TORSO, p.tint), WAIST))
 	for leg: Node3D in [_left, _right]:

@@ -253,6 +253,9 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool 
 			_hold(p.skin, p.tint)
 			continue
 		gone.erase(p.id)
+		if _avatars.has(p.id) and (_avatars[p.id].look.skin != p.skin or _avatars[p.id].look.tint != p.tint): # 途中でボットが増えて、色違いになった
+			_avatars[p.id].queue_free()
+			_avatars.erase(p.id)
 		if not _avatars.has(p.id):
 			_avatars[p.id] = Avatar.new(p, p.owner != my_id)
 			add_child(_avatars[p.id])

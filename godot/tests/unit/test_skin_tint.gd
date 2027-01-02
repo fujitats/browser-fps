@@ -29,14 +29,19 @@ func test_同じスキンなら_後から着た人が_それぞれ違う色に�
 		for i: int in Rules.MAX_HUMANS:
 			people.append(world.add("人%d" % i))
 			world.wear(people[i].id, skin)
+		assert_eq(_tints(people), range(Rules.MAX_HUMANS), "ボットがいなければ、先に着た人はもとの色")
 		world.set_bot_count(3)
+		for p: Fighter in world.players.values():
+			assert_true(not p.bot or (p.skin == Skins.PLAIN and p.tint == 0))
 		var first: int = int(skin == Skins.PLAIN) # もとの色は、ボットのもの
-		assert_eq(_tints(people), range(first, first + Rules.MAX_HUMANS), Skins.KEYS[skin])
+		var now: Array = range(Rules.MAX_HUMANS)
+		now[0] = Rules.MAX_HUMANS * first
+		assert_eq(_tints(people), now, "%s: もとの色の人だけが、ボットに譲る" % Skins.KEYS[skin])
 		world.remove(people[1].id)
-		assert_eq(people[2].tint, first + 2, "ほかの人が抜けても、色は変わらない")
+		assert_eq(people[2].tint, 2, "ほかの人が抜けても、色は変わらない")
 		var late: Fighter = world.add("後の人")
 		world.wear(late.id, skin)
-		assert_eq(late.tint, first + 1, "空いた色を使う")
+		assert_eq(late.tint, 1, "空いた色を使う")
 	var apart: GameWorld = GameWorld.new(SeededRandom.new(1))
 	var two: Array[Fighter] = [apart.add("人1"), apart.add("人2")]
 	apart.wear(two[0].id, 3)
@@ -151,6 +156,9 @@ func test_分身と残った体と自分の銃も_同じ色違いになる() -> 
 	var arena: ArenaView = add_child_autofree(ArenaView.new())
 	arena.show_players([_view(1, CAT, 1)], 1)
 	assert_same((arena._held_gun as MeshInstance3D).mesh, GunArt.mesh(CAT, 1))
+	for tint: int in [0, 2]:
+		arena.show_players([_view(2, CAT, tint)], 1)
+		assert_same(arena._avatars[2]._gun.mesh, GunArt.mesh(CAT, tint), "途中で変わっても、体を作り直す")
 
 
 func test_知らせに載って_全員に同じ見た目が届く() -> void:

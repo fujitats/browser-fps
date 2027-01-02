@@ -16,10 +16,9 @@ static func has(number: int) -> bool:
 	return number >= 0 and number < KEYS.size()
 
 
-## skin を着る人の色違いの番号。used は、同じスキンのほかの人が使っている番号。先に着た人の色は変えず、空いている小さい番号を選ぶ。
-## いつもの姿のもとの色(0)はボットのものなので、人は 1 から使う。
-static func free_tint(skin: int, used: Array[int]) -> int:
-	for tint: int in range(1 if skin == PLAIN else 0, TINTS):
+## 次に着る人の色違いの番号。used は、同じスキンのほかの人が使っている番号。空いている小さい番号を選ぶ。
+static func free_tint(used: Array[int]) -> int:
+	for tint: int in TINTS:
 		if not used.has(tint):
 			return tint
 	return TINTS - 1
