@@ -18,6 +18,9 @@ export class NetError extends Error {}
 
 const SERVICE_DOWN = '接続サービスにつながりません。通信状態を確認して、少し待ってからやり直してください。';
 const UNREACHABLE = '部屋はありますが、この回線からはつながりませんでした。少し待ってからやり直すか、別の回線で試してください。';
+const NO_ANSWER = '部屋につながりませんでした。通信状態を確認して、少し待ってからやり直してください。';
+/** 相手の返事は接続サービスを通って届くので、つながらなくても、届いていれば部屋があると分かる。 */
+const answered = (line) => !!line?.remoteDescription;
 
 function loadLibrary() {
   if (window.Peer) return Promise.resolve();
@@ -136,17 +139,21 @@ export async function joinRoom(code) {
   await prepare();
   const peer = await openPeer(undefined);
   return new Promise((resolve, reject) => {
-    let joined = false;
+    let joined = false, line = null;
     // つながった後の接続サービスの不調は、対戦(直接の接続)に影響しないので無視する
     const fail = (message) => { if (joined) return; clearTimeout(timer); peer.destroy(); reject(new NetError(message)); };
-    const timer = setTimeout(() => fail(UNREACHABLE), CONNECT_TIMEOUT);
-    peer.on('error', (e) => console.info('PeerJS:', e.type, e.message) || fail(e.type === 'peer-unavailable'
-      ? '部屋が見つかりません。招待コードを確認してください。部屋を作った人が退出した可能性もあります。'
-      : e.type === 'webrtc' ? UNREACHABLE : SERVICE_DOWN));
+    const lost = () => fail(answered(line) ? UNREACHABLE : NO_ANSWER);
+    const timer = setTimeout(lost, CONNECT_TIMEOUT);
+    peer.on('error', (e) => {
+      console.info('PeerJS:', e.type, e.message);
+      if (e.type === 'webrtc') lost();
+      else fail(e.type === 'peer-unavailable' ? '部屋が見つかりません。招待コードを確認してください。部屋を作った人が退出した可能性もあります。' : SERVICE_DOWN);
+    });
     peer.on('disconnected', () => console.info('PeerJS: disconnected'));
     const conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+    line = conn.peerConnection; // 切れると conn からは外れる
     const link = wrap(conn);
-    link.onClose = () => fail(UNREACHABLE);
+    link.onClose = lost;
     conn.on('open', () => {
       clearTimeout(timer);
       joined = true;
@@ -214,8 +221,7 @@ export async function watchRooms({ onFound, onSearched, wanted }) {
     if (!conn) { done(false); return; }
     const line = conn.peerConnection; // 切れると conn からは外れる
     let met = false;
-    // 相手の返事(remoteDescription)は接続サービスを通って届くので、つながらなくても部屋があると分かる
-    const end = () => { clearTimeout(limit); if (visits.get(id) === mine) visits.delete(id); done(!met && !!line?.remoteDescription); };
+    const end = () => { clearTimeout(limit); if (visits.get(id) === mine) visits.delete(id); done(!met && answered(line)); };
     const mine = { nobody: () => { if (!conn.open) { conn.close(); end(); } } };
     const limit = setTimeout(mine.nobody, BOARD_ANSWER);
     visits.set(id, mine);

@@ -124,6 +124,22 @@ test('部屋はあるのにつながらない数を知らせる', async () => {
   } finally { mock.timers.reset(); }
 });
 
+test('招待コードで入れないとき、相手の返事が届いていたときだけ、部屋はあると知らせる', async () => {
+  for (const [reply, start] of [[{}, '部屋はありますが、'], [undefined, '部屋につながりませんでした。']]) {
+    reset();
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      net.join('ABC234'); await settle();
+      peers[0].open(); await settle();
+      peers[0].conns[0].peerConnection.remoteDescription = reply;
+      mock.timers.tick(20000); await settle();
+      const [[kind, message]] = JSON.parse(net.take());
+      assert.equal(kind, 'failed');
+      assert.ok(message.startsWith(start), message);
+    } finally { mock.timers.reset(); }
+  }
+});
+
 // 受け取った一覧は使い回すので、受け取れないときを先に確かめる
 test('中継サーバーの接続情報は、受け取れなければ直接の接続だけで始め、受け取れたら使い、古くなったら開いたまま新しくする', async () => {
   reset();
@@ -131,6 +147,7 @@ test('中継サーバーの接続情報は、受け取れなければ直接の�
     relay.answer = broken;
     net.watch(); await settle();
     assert.equal(peers.at(-1).options.config.iceServers, 'direct');
+    peers.at(-1).open(); // つながるのを待つ時計を止める
   }
   mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
   try {
