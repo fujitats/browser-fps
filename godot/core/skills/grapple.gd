@@ -93,7 +93,7 @@ func leap(body: Body) -> void:
 ## この更新での速さを決める。上下の速さは body.vy に入れる。wish は移動キーの向き(長さ 1 か 0)。
 func drive(body: Body, wish_x: float, wish_z: float, dt: float) -> void:
 	if not pulling:
-		var limit: float = maxf(sqrt(vx * vx + vz * vz), Rules.WALK_SPEED) # 向きは変えられても、空中で勢いは増えない
+		var limit: float = maxf(sqrt(vx * vx + vz * vz), Rules.SPRINT_SPEED) # 向きは変えられても、空中で勢いは増えない
 		vx += wish_x * STEER * dt
 		vz += wish_z * STEER * dt
 		var fast: float = sqrt(vx * vx + vz * vz)

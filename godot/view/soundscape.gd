@@ -8,7 +8,7 @@ const STRIDE_SPRINT: float = 2.8
 const STRIDE_CROUCH: float = 1.5
 ## これより高低差があれば、上や下の階として鳴らし分ける
 const STOREY: float = 1.5
-## 歩きかダッシュかは、この長さの平均の速さで決める。1コマの速さは、位置の更新の揺れで大きく変わる
+## 歩きか走りかは、この長さの平均の速さで決める。1コマの速さは、位置の更新の揺れで大きく変わる
 const PACE_SECONDS: float = 0.25
 ## これより長く動かなければ、立ち止まったとみなす
 const REST_SECONDS: float = 0.4
@@ -56,7 +56,7 @@ class Steps extends RefCounted:
 		if crouch > 0.5:
 			sound = SoundCue.Name.STEP_CROUCH
 			stride = STRIDE_CROUCH
-		elif far / time > (Rules.WALK_SPEED + Rules.SPRINT_SPEED) / 2.0:
+		elif far / time > (Soundscape.walk_pace() + Rules.SPRINT_SPEED) / 2.0:
 			sound = SoundCue.Name.STEP_SPRINT
 			stride = STRIDE_SPRINT
 		if _walked < stride:
@@ -71,6 +71,11 @@ class Steps extends RefCounted:
 	## これまでの歩数。次の1歩の途中まで数える。見た目の脚(Gait)を足音に合わせるため。
 	func taken() -> float:
 		return _count + _walked / stride
+
+
+## 歩いているように見せる・鳴らす速さ(m/秒)。人は立って動けばいつも走るので、壁に沿って遅くなった人や、狙いながら横に動くボットに使う。
+static func walk_pace() -> float:
+	return Rules.SPRINT_SPEED * 2.0 / 3.0
 
 
 ## 前の更新での自分。

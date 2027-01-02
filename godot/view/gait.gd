@@ -55,8 +55,9 @@ func advance(p: Snapshot.PlayerView, last: Snapshot.PlayerView, dt: float) -> vo
 		_step(far, dt)
 	var speed: float = far / dt if stepping and not p.airborne else 0.0
 	var ease: float = 1.0 - exp(-SETTLE * dt)
-	pace = lerpf(pace, clampf(speed / (Rules.CROUCH_SPEED if p.crouch > 0.5 else Rules.WALK_SPEED), 0.0, 1.0), ease)
-	run = lerpf(run, clampf((speed - Rules.WALK_SPEED) / maxf(Rules.SPRINT_SPEED - Rules.WALK_SPEED, 0.1), 0.0, 1.0) * (1.0 - p.crouch), ease)
+	var walk: float = Soundscape.walk_pace()
+	pace = lerpf(pace, clampf(speed / (Rules.CROUCH_SPEED if p.crouch > 0.5 else walk), 0.0, 1.0), ease)
+	run = lerpf(run, clampf((speed - walk) / (Rules.SPRINT_SPEED - walk), 0.0, 1.0) * (1.0 - p.crouch), ease)
 	var turn: float = 0.0
 	if stepping and far > 1e-4:
 		var side: float = way.dot(Vector2(cos(p.yaw), -sin(p.yaw))) / far

@@ -229,7 +229,6 @@ func _move_input() -> MoveInput:
 	input.yaw = yaw
 	input.pitch = pitch
 	input.jump = controls.jump and not _jump_spent
-	input.sprint = controls.sprint and not controls.firing and not controls.scoping and not controls.aiming # 撃っている間と、右ボタンを押している間は歩きに戻る
 	input.crouch = controls.crouch
 	return input
 

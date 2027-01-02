@@ -112,7 +112,7 @@ static func _group(name: String, items_of_group: Array[Item]) -> Group:
 	return group
 
 
-## where は "Rules.WALK_SPEED" のような、コードでの場所。
+## where は "Rules.SPRINT_SPEED" のような、コードでの場所。
 static func _item(where: String, label: String, unit: String, low: float, high: float, step: float, note: String = "") -> Item:
 	var owners: Dictionary[String, Script] = {"Rules": Rules, "Shotgun": Shotgun, "Clone": Clone, "Corpse": Corpse, "RoundClock": RoundClock, "BotBrain": BotBrain,
 		"Grapple": Grapple, "Shield": Shield, "Boost": Boost, "Swap": Swap}
@@ -166,8 +166,7 @@ static func _make_groups() -> Array[Group]:
 			_item("Rules.SPREAD_AIR", "空中での散り", "倍", 0, 5, 0.1),
 		]),
 		_group("移動", [
-			_item("Rules.WALK_SPEED", "歩く速さ", "m/秒", 1, 20, 0.5, "ボットのふだんの速さも変わります"),
-			_item("Rules.SPRINT_SPEED", "ダッシュの速さ", "m/秒", 1, 30, 0.5),
+			_item("Rules.SPRINT_SPEED", "走る速さ", "m/秒", 1, 30, 0.5, "ボットの速さも変わります"),
 			_item("Rules.CROUCH_SPEED", "しゃがみ歩きの速さ", "m/秒", 0.5, 15, 0.5, "スライディングは、この速さまで落ちると終わります"),
 			_item("Rules.SLIDE_SPEED", "スライディングの滑り出しの速さ", "m/秒", 1, 40, 0.5),
 			_item("Rules.SLIDE_FRICTION", "スライディングの減速", "m/秒²", 1, 30, 0.5, "小さいほど長く滑ります"),
@@ -223,7 +222,6 @@ static func _make_groups() -> Array[Group]:
 			["fire_rate", "撃つ回数の目安", "回/秒", 20.0, 0.1, "連射の間隔より速くは撃てません"],
 			["full_shot_rate", "まとめ撃ちを狙う回数の目安", "回/秒", 5.0, 0.01, ""],
 			["blink_rate", "ブリンクを使う回数の目安", "回/秒", 5.0, 0.01, "使える場面にいる間。次に使えるまでの時間は人と同じ"],
-			["dash_rate", "ダッシュを使う回数の目安", "回/秒", 5.0, 0.01, "使える場面にいる間"],
 			["slide_rate", "スライディングを使う回数の目安", "回/秒", 5.0, 0.01, "使える場面にいる間。次に使えるまでの時間は人と同じ"],
 			["scan_rate", "サーチを使う回数の目安", "回/秒", 5.0, 0.01, "相手を探している間。次に使えるまでの時間は人と同じ"],
 			["shield_rate", "シールドを使う回数の目安", "回/秒", 5.0, 0.01, "撃ち合いで弾を込めている間。次に使えるまでの時間は人と同じ"],

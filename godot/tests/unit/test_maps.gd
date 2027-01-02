@@ -196,7 +196,6 @@ func _climb_once(made: Climb, from: Vector3, goal: MapBox, frame: int, closed: f
 	var body: PlayerBody = PlayerBody.at(from.x, from.y, from.z)
 	var input: MoveInput = MoveInput.new()
 	input.forward = 1.0
-	input.sprint = true
 	input.pitch = PI / 2.0
 	made.count += 1
 	for i: int in 75:

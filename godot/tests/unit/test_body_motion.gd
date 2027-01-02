@@ -51,7 +51,7 @@ func _strides(speed: float) -> Vector2:
 
 func test_止まる_歩く_走る_しゃがみ歩きで_脚の動きが変わる() -> void:
 	assert_eq(_strides(0.0), Vector2.ZERO, "止まっている")
-	var walk: Vector2 = _strides(Rules.WALK_SPEED)
+	var walk: Vector2 = _strides(Soundscape.walk_pace())
 	assert_almost_eq(walk.x, Gait.SWING_WALK, 0.03)
 	assert_almost_eq(_avatar._gait.lean(), 0.0, 0.01, "歩きでは傾けない")
 	var sprint: Vector2 = _strides(Rules.SPRINT_SPEED)
@@ -83,7 +83,7 @@ func test_足が着くときに_足音が鳴る() -> void:
 		assert_almost_eq(beat, roundf(beat), 0.12, "しゃがみ %s" % _p.crouch)
 		if _p.crouch == 0.0:
 			assert_eq(posmod(roundi(beat), 2) == 1, cue.left, "着く足と、鳴る足が同じ")
-	for row: Array in [[Rules.WALK_SPEED, 0.0], [Rules.SPRINT_SPEED, 0.0], [Rules.CROUCH_SPEED, 1.0], [Rules.WALK_SPEED, 0.0]]:
+	for row: Array in [[Soundscape.walk_pace(), 0.0], [Rules.SPRINT_SPEED, 0.0], [Rules.CROUCH_SPEED, 1.0], [Soundscape.walk_pace(), 0.0]]:
 		_p.crouch = row[1]
 		heard[0] = 0
 		_move(1.5, row[0], listen.bind(false)) # 切り替わった直後は、少しずつ合わせている
@@ -100,7 +100,7 @@ func test_後ろや横へ動く() -> void:
 		_p.life += 1
 		for i: int in 40:
 			_p = _p.copy()
-			at += Vector2(sin(turn), cos(turn)) * -Rules.WALK_SPEED * DT
+			at += Vector2(sin(turn), cos(turn)) * -Soundscape.walk_pace() * DT
 			_p.x = at.x
 			_p.z = at.y
 			_now += DT
@@ -182,7 +182,7 @@ func test_頭は_当たり判定から離れない() -> void:
 		far[0] = maxf(far[0], (_avatar.transform.affine_inverse() * _avatar._head.global_position).distance_to(Vector3(0.0, Rules.EYE - Rules.CROUCH_DROP * _p.crouch, 0.0)))
 	for scoping: bool in [false, true]:
 		_p.scoping = scoping
-		for speed: float in [Rules.WALK_SPEED, Rules.SPRINT_SPEED]:
+		for speed: float in [Soundscape.walk_pace(), Rules.SPRINT_SPEED]:
 			_move(0.6, speed, check)
 			_jump(check)
 			_p.reload = Rules.RELOAD_TIME
@@ -223,7 +223,7 @@ func test_ほかの人の弾の線は_銃口から出る() -> void:
 		_p.scoping = skin % 2 == 1
 		for i: int in 20: # 歩いている途中で撃つ
 			_p = _p.copy()
-			_p.z -= Rules.WALK_SPEED * DT
+			_p.z -= Soundscape.walk_pace() * DT
 			_now += DT
 			arena.show_players([_p], ME, false, _now)
 		var avatar: Avatar = arena._avatars[_p.id]
@@ -270,8 +270,8 @@ func test_横へ動きながら撃っても_線と光が同じ所から出る() 
 			if i == 2:
 				main._on_event(_shot(foe.id))
 			foe = foe.copy()
-			foe.x += cos(foe.yaw) * Rules.WALK_SPEED * gap # 右へ横歩き
-			foe.z -= sin(foe.yaw) * Rules.WALK_SPEED * gap
+			foe.x += cos(foe.yaw) * Soundscape.walk_pace() * gap # 右へ横歩き
+			foe.z -= sin(foe.yaw) * Soundscape.walk_pace() * gap
 			_now += gap
 			arena.show_players([foe], me, false, _now)
 			arena.show_play(main.play, gap)

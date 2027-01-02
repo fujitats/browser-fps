@@ -22,7 +22,7 @@ const HEAVY_BOOM_FAR: float = 0.44
 const HEAVY_HELD_BLOCKED: float = 0.85
 const HEAVY_HELD_FAR: float = 0.93
 
-## 相手の動きの音が届く距離(m)。しゃがめば忍び足になり、ダッシュは遠くまで聞こえる
+## 相手の動きの音が届く距離(m)。しゃがめば忍び足になり、走ると遠くまで聞こえる
 const REACH_STEP_CROUCH: float = 5.0
 const REACH_STEP_WALK: float = 16.0
 const REACH_STEP_SPRINT: float = 28.0

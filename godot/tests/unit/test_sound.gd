@@ -270,8 +270,8 @@ func test_自分の足音は_銃声よりずっと小さい() -> void:
 
 func test_近くの相手の足音は_自分の足音より大きく_銃声より小さい() -> void:
 	assert_gt(_footfall(SoundCue.Name.STEP_WALK, [5.0, 0.0, 0.0])[0], _footfall(SoundCue.Name.STEP_WALK)[1], "5m の歩き")
-	assert_gt(_footfall(SoundCue.Name.STEP_SPRINT, [5.0, 0.0, 0.0])[0], _footfall(SoundCue.Name.STEP_SPRINT)[1], "5m のダッシュと、自分のダッシュ")
-	assert_lt(_footfall(SoundCue.Name.STEP_SPRINT, [1.0, 0.0, 0.0])[1], 0.7, "すぐ隣のダッシュ")
+	assert_gt(_footfall(SoundCue.Name.STEP_SPRINT, [5.0, 0.0, 0.0])[0], _footfall(SoundCue.Name.STEP_SPRINT)[1], "5m の走りと、自分の走り")
+	assert_lt(_footfall(SoundCue.Name.STEP_SPRINT, [1.0, 0.0, 0.0])[1], 0.7, "すぐ隣の走り")
 
 
 func test_足音は_強さの順に大きく_床や録音ではあまり変わらない() -> void:

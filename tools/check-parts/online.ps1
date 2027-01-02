@@ -28,7 +28,7 @@
   # 参加者のキーで動いた位置を、部屋の親が配った分で見る。壁に当たらないよう、向かい側の広い所を短く動く
   $p0 = Invoke-Js $a $onA; Invoke-Hold $b 'KeyW' 500; Start-Sleep -Milliseconds 200; $p1 = Invoke-Js $a $onA
   $walked = & $far $p0 $p1
-  Assert-That 'W で進み、部屋の親に届く' ($walked -gt 1.5 -and $walked -lt 6) "$([Math]::Round($walked, 1))m"
+  Assert-That 'W で進み、部屋の親に届く' ($walked -gt 1.5 -and $walked -lt 8) "$([Math]::Round($walked, 1))m"
   Assert-That '両方の画面で同じ場所にいる' (Wait-Js $b "Math.hypot($me.x - $($p1.x), $me.z - $($p1.z)) < 0.01" 2)
   Invoke-Hold $b 'KeyS' 500; Start-Sleep -Milliseconds 200; $p2 = Invoke-Js $a $onA
   Assert-That 'S で戻る' ((& $far $p0 $p2) -lt $walked * 0.7) "$([Math]::Round((& $far $p0 $p2), 1))m"
@@ -37,10 +37,12 @@
   Invoke-Hold $b 'KeyA' 300
   $h0 = Invoke-Js $b $host1; Invoke-Hold $a 'KeyW' 500; Start-Sleep -Milliseconds 200; $h1 = Invoke-Js $b $host1
   Assert-That '部屋の親の動きが参加者に届く' ((& $far $h0 $h1) -gt 1.5) "$([Math]::Round((& $far $h0 $h1), 1))m"
-  Send-Key $b 'KeyC' 'keyDown'
-  Assert-That 'C でしゃがむ' (Wait-Js $a "$onA.crouch === 1" 3)
-  Send-Key $b 'KeyC' 'keyUp'
-  Assert-That '離すと立つ' (Wait-Js $a "$onA.crouch === 0" 3)
+  foreach ($key in @('ShiftLeft', 'Shift'), @('KeyC', 'C')) {
+    Send-Key $b $key[0] 'keyDown'
+    Assert-That "$($key[1]) でしゃがむ" (Wait-Js $a "$onA.crouch === 1" 3)
+    Send-Key $b $key[0] 'keyUp'
+    Assert-That "$($key[1]) を離すと立つ" (Wait-Js $a "$onA.crouch === 0" 3)
+  }
   $yaw = (Invoke-Js $a $onA).yaw
   Invoke-Look $b 200 0
   Assert-That 'マウスで視点が回る' (Wait-Js $a "Math.abs($onA.yaw - $yaw + 0.44) < 0.01" 3)
@@ -59,10 +61,10 @@
   # 参加者が送ったもののうち、ここから後の分
   function Reset-Sent { Invoke-Js $b 'window.__seen.sent.length = 0; 1' | Out-Null }
   Reset-Sent
-  Send-Key $b 'ShiftLeft' 'keyDown'; Send-Key $b 'KeyW' 'keyDown'; Start-Sleep -Milliseconds 250
-  Send-Key $b 'ControlLeft' 'keyDown'; Start-Sleep -Milliseconds 300
-  foreach ($key in 'ControlLeft', 'KeyW', 'ShiftLeft') { Send-Key $b $key 'keyUp' }
-  Assert-That 'ダッシュ中の Ctrl で滑る' (Wait-Js $b "window.__seen.sent.some((m) => m.type === 'state' && m.sliding)" 2)
+  Send-Key $b 'KeyW' 'keyDown'; Start-Sleep -Milliseconds 250
+  Send-Key $b 'ShiftLeft' 'keyDown'; Start-Sleep -Milliseconds 300
+  foreach ($key in 'ShiftLeft', 'KeyW') { Send-Key $b $key 'keyUp' }
+  Assert-That '走っている間の Shift で滑る' (Wait-Js $b "window.__seen.sent.some((m) => m.type === 'state' && m.sliding)" 2)
   Start-Sleep -Milliseconds 500
   Reset-Sent
   Invoke-Look $b 0 -500

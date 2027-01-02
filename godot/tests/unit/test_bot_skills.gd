@@ -9,7 +9,6 @@ const BOTS: int = 6
 class Tally extends RefCounted:
 	var full_shot: int = 0
 	var blink: int = 0
-	var dash: int = 0
 	var slide: int = 0
 	## サーチとシールド
 	var scan: int = 0
@@ -25,7 +24,6 @@ class Before extends RefCounted:
 	var life: int = 0
 	var ammo: int
 	var sliding: bool
-	var dashing: bool
 	var blinking: bool
 	var skill_ready_at: float = 0.0
 	var slid_at: float = -INF
@@ -69,8 +67,6 @@ func _watch(level: BotStrength.Level, seconds: int, fixed: BotStrength = null) -
 				before[e.by].emptied_at = -INF
 			if e.kind != GameEvent.Kind.SHOT:
 				continue
-			if world.players[e.by].brain._moves.dashing:
-				tally.broken.append("ダッシュ中に撃った")
 			_wait(tally, "撃ち切った後の射撃", world.time - before[e.by].emptied_at, Rules.RELOAD_TIME)
 			if e.bullets == before[e.by].ammo:
 				before[e.by].emptied_at = world.time
@@ -93,7 +89,6 @@ func _check(tally: Tally, last: Before, bot: Fighter, time: float) -> void:
 		last.forget_waits()
 		last.emptied_at = -INF
 		last.sliding = false
-		last.dashing = false
 		last.blinking = false
 		last.skill_ready_at = 0.0
 	elif bot.alive:
@@ -122,11 +117,9 @@ func _check(tally: Tally, last: Before, bot: Fighter, time: float) -> void:
 		if last.skill_ready_at > time - DT - 1e-6 and last.scanned_at > -INF: # 待ち時間は、サーチとシールドで1つ
 			tally.broken.append("スキルを、待ち時間のうちに使い直した")
 		last.scanned_at = time
-	tally.dash += int(moves.dashing and not last.dashing)
 	last.x = bot.x
 	last.z = bot.z
 	last.sliding = bot.sliding
-	last.dashing = moves.dashing
 	last.blinking = blinking
 	last.skill_ready_at = bot.skill_ready_at
 
@@ -137,7 +130,7 @@ func _wait(tally: Tally, skill: String, waited: float, interval: float) -> void:
 
 
 func _uses(t: Tally) -> Array[int]:
-	return [t.full_shot, t.blink, t.dash, t.slide, t.scan]
+	return [t.full_shot, t.blink, t.slide, t.scan]
 
 
 func _total(t: Tally) -> int:
@@ -148,11 +141,11 @@ func test_強いほど多く使い_待ち時間と弾と速さの決まりを守
 	var weak: Tally = _watch(BotStrength.Level.WEAK, 60)
 	var normal: Tally = _watch(BotStrength.Level.NORMAL, 60)
 	var strong: Tally = _watch(BotStrength.Level.STRONG, 60)
-	gut.p("まとめ撃ち・ブリンク・ダッシュ・スライディング・スキル: 弱 %s 中 %s 強 %s" % [_uses(weak), _uses(normal), _uses(strong)])
+	gut.p("まとめ撃ち・ブリンク・スライディング・スキル: 弱 %s 中 %s 強 %s" % [_uses(weak), _uses(normal), _uses(strong)])
 	for tally: Tally in [weak, normal, strong]:
 		assert_eq(tally.broken, [] as Array[String])
 		assert_lt(tally.still, 180, "3秒以上、同じ場所で動けなくならない")
-	for i: int in range(1, 5): # まとめ撃ちは1分に数回で、偶然で並ぶ。割合の違いは次の次のテストで見る
+	for i: int in range(1, 4): # まとめ撃ちは1分に数回で、偶然で並ぶ。割合の違いは次の次のテストで見る
 		assert_lt(_uses(weak)[i] * 1.5, float(_uses(strong)[i]), "弱と強 %d" % i)
 	# サーチのようにめったに使わないものは、隣の強さとは偶然で並ぶことがあるので、合計で比べる
 	assert_lt(_total(weak) * 1.3, float(_total(normal)))
@@ -169,7 +162,7 @@ func test_使う割合は_強いほど高い() -> void:
 	var weak: BotStrength = BotStrength.of(BotStrength.Level.WEAK)
 	var normal: BotStrength = BotStrength.medium()
 	var strong: BotStrength = BotStrength.of(BotStrength.Level.STRONG)
-	for rate: StringName in [&"fire_rate", &"full_shot_rate", &"blink_rate", &"dash_rate", &"slide_rate", &"scan_rate", &"shield_rate"]:
+	for rate: StringName in [&"fire_rate", &"full_shot_rate", &"blink_rate", &"slide_rate", &"scan_rate", &"shield_rate"]:
 		assert_gt(weak.get(rate), 0.0, rate)
 		assert_lt(weak.get(rate), normal.get(rate), rate)
 		assert_lt(normal.get(rate), strong.get(rate), rate)
@@ -235,22 +228,21 @@ func _scans(level: BotStrength.Level, roll: float, seconds: float) -> Array[floa
 	return times
 
 
-## 撃ち合いの途中でときどき跳ぶ動きが、始めたダッシュを打ち消さない。
-func test_撃ち合いの途中でも_ダッシュを走りきる() -> void:
+## 走りながら撃てるので、撃つのに止まったり遅くなったりしない。木箱へ跳び乗るときだけ、ゆっくり進む。
+func test_道をたどるボットは_走る() -> void:
 	var world: GameWorld = GameWorld.new(SeededRandom.new(1))
-	var me: Fighter = world.add("人")
 	var bot: Fighter = world.add("ボット", true)
-	me.x = -9.0
-	me.z = -18.0
-	bot.x = 9.0
-	bot.z = -18.0
-	world.bots_use_skills = false # ここで始めたダッシュだけを見る
-	world.update(DT)
-	bot.brain._hop = true
-	bot.brain._moves.dash(0.5, -1.0, 0.0)
-	for i: int in 30:
+	world.bots_use_skills = false
+	var fast: int = 0
+	var x: float = bot.x
+	var z: float = bot.z
+	for i: int in 600:
 		world.update(DT)
-	assert_almost_eq(bot.x, 9.0 - Rules.SPRINT_SPEED * 0.5, 0.3)
+		if sqrt((bot.x - x) ** 2 + (bot.z - z) ** 2) / DT > Rules.SPRINT_SPEED * 0.95:
+			fast += 1
+		x = bot.x
+		z = bot.z
+	assert_gt(fast, 420, "10秒のうち7割より長く、走る速さで動く")
 
 
 ## 南の低い通路の西側から、通路の中へ向けて滑らせる。

@@ -43,7 +43,7 @@ var won_votes: int = 0
 var tied_maps: int = 0
 ## 通常のボットの強さ。試合の途中で変えると、すぐに効く
 var bot_level: BotStrength.Level = BotStrength.DEFAULT
-## ボットがスキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を使うか。
+## ボットがスキルや特別な動き(まとめ撃ち・ブリンク・スライディング・サーチ)を使うか。
 ## false にするのは、正解の記録(tests/golden/golden.json)との突き合わせだけ。記録の試合は、スキルを使わない基本の動きで行う
 var bots_use_skills: bool = true
 ## ボットに着せるスキンの順番。空なら、いつもの姿

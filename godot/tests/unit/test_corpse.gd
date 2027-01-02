@@ -123,6 +123,7 @@ func test_満タンの人と分身と倒れた人が触れても_体は残る() 
 	_world.update(DT)
 	var clone: Fighter = _world.clones_of(_foe.id)[0]
 	clone.hp = 10
+	_me.guard_until = INF # 分身に撃たれて、途中で満タンでなくならないようにする
 	for p: Fighter in [clone, _me, _other]:
 		_go(0.7)
 		_put(clone, 20.0)

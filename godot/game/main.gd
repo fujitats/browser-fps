@@ -404,8 +404,7 @@ func _on_key(event: InputEventKey) -> void:
 	controls.left = held.has(KEY_A)
 	controls.right = held.has(KEY_D)
 	controls.jump = held.has(KEY_SPACE)
-	controls.sprint = held.has(KEY_SHIFT)
-	controls.crouch = held.has(KEY_C) or held.has(KEY_CTRL)
+	controls.crouch = held.has(KEY_SHIFT) or held.has(KEY_C) or held.has(KEY_CTRL)
 	if not event.pressed or event.echo:
 		return
 	match event.physical_keycode:

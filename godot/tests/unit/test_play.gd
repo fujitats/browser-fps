@@ -59,21 +59,6 @@ func _button(index: MouseButton, pressed: bool = true) -> void:
 	_main._input(event)
 
 
-func test_歩く_走る_滑る() -> void:
-	var body: PlayerBody = _main.play.body
-	var x: float = body.x
-	var z: float = body.z
-	_key(KEY_W)
-	_run(10)
-	assert_almost_eq(sqrt((body.x - x) ** 2 + (body.z - z) ** 2), 1.0, 0.01, "10フレームで1m歩く")
-	_key(KEY_SHIFT)
-	_run(5)
-	assert_true(body.sprinting)
-	_key(KEY_C)
-	_run(2)
-	assert_true(body.sliding)
-
-
 func test_同じ操作のキーは_片方を離しても続く() -> void:
 	var controls: Controls = _main.play.controls
 	_key(KEY_C)
@@ -85,9 +70,9 @@ func test_同じ操作のキーは_片方を離しても続く() -> void:
 	_key(KEY_SHIFT, true, KEY_LOCATION_LEFT)
 	_key(KEY_SHIFT, true, KEY_LOCATION_RIGHT)
 	_key(KEY_SHIFT, false, KEY_LOCATION_LEFT)
-	assert_true(controls.sprint)
+	assert_true(controls.crouch)
 	_key(KEY_SHIFT, false, KEY_LOCATION_RIGHT)
-	assert_false(controls.sprint)
+	assert_false(controls.crouch)
 
 
 func test_視点は真上と真下の手前で止まる() -> void:
