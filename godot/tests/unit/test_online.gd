@@ -430,7 +430,7 @@ func test_分身が_両方の画面で同じに見え_得点もそろう() -> vo
 			var arena: ArenaView = add_child_autofree(ArenaView.new())
 			arena.show_players(seat.play.buffer.latest().players, seat.session.my_id)
 			assert_true(arena._avatars[id].visible, "体はどちらの画面にも同じに出る")
-			assert_eq(arena._own_clones.keys(), world.clones_of(owner.session.my_id).map(func(p: Fighter) -> int: return p.id) if seat == owner else [], "緑の影は持ち主の画面だけ")
+			assert_eq(arena._own_clones.keys(), world.clones_of(owner.session.my_id).map(func(p: Fighter) -> int: return p.id) if seat == owner else [], "分身の影は持ち主の画面だけ")
 			arena.clear()
 		var a: Snapshot.PlayerView = seats[0].play.buffer.latest().find(id)
 		var b: Snapshot.PlayerView = seats[1].play.buffer.latest().find(id)
@@ -441,6 +441,10 @@ func test_分身が_両方の画面で同じに見え_得点もそろう() -> vo
 		_run(seats, 3)
 		for seat: Seat in seats:
 			assert_eq(seat.play.buffer.latest().find(id).hp, Rules.MAX_HP - 25, "出た直後から、弾が効く")
+		var seen: ArenaView = add_child_autofree(ArenaView.new())
+		seen.show_players(owner.play.buffer.latest().players, owner.session.my_id)
+		assert_eq(Color(seen._own_clones[id]._edge.albedo_color, 1.0), CloneGhost.color_of(float(Rules.MAX_HP - 25) / Rules.MAX_HP), "親でも参加者でも、影は残り体力の色")
+		seen.clear()
 		world._damage(world.players[id], world.players[enemy.session.my_id], false, Rules.MAX_HP)
 		_run(seats, 3)
 		for seat: Seat in seats:
