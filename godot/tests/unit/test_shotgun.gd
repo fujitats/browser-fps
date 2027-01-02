@@ -1,5 +1,5 @@
 extends GutTest
-## ショットガン。全部当たったときの合計がスコープの一発と同じこと、近いほど多く当たること、右クリックの短い押しと長押しの区別。
+## ショットガン。威力と、離れたときの減り方、近いほど多く当たること、右クリックの短い押しと長押しの区別。
 
 const DT: float = 1.0 / 60.0
 
@@ -39,13 +39,26 @@ func _shoot(far: float, height: float, shotgun: bool, ammo: int = Rules.MAGAZINE
 	return [events[0], events[1] if events.size() > 1 else null]
 
 
-func test_全部当たった合計は_残りの弾が何発でも_スコープの一発と同じ() -> void:
+## 決めた威力を数で確かめる。弾1発の、頭以外と頭。
+func test_威力の値() -> void:
+	for row: Array in [[0.0, 10, 20], [5.0, 9, 19], [10.0, 8, 16], [15.0, 6, 12], [20.0, 4, 8], [25.0, 2, 4], [30.0, 0, 0], [100.0, 0, 0]]:
+		assert_eq([Shotgun.bullet_damage(false, row[0]), Shotgun.bullet_damage(true, row[0])], [row[1], row[2]], "%s m" % row[0])
+
+
+func test_減る割合は_同じ距離の通常の射撃の2倍() -> void:
+	Tuning.apply({"Rules.BODY_DAMAGE": 200, "Shotgun.BODY_DAMAGE": 100}) # 丸めの分を小さくする
+	for far: float in [2.0, 5.0, 10.0, 15.0, 20.0, 25.0, 28.0]:
+		var normal: float = 1.0 - Rules.bullet_damage(false, far, false) / 200.0
+		assert_almost_eq(1.0 - Shotgun.bullet_damage(false, far) / 100.0, normal * 2.0, 0.011, "%s m" % far)
+
+
+func test_全部当たった合計は_弾1発の威力に_残りの弾の数を掛けたもの() -> void:
 	for height: float in [1.0, 1.6]: # 胴と頭
 		for ammo: int in range(1, Rules.MAGAZINE + 1):
 			for i: int in 5:
 				var hit: GameEvent = _shoot(1.5, height, true, ammo)[1]
-				var sniper: GameEvent = _shoot(1.5, height, false, ammo)[1]
-				assert_eq([hit.hits, hit.amount, hit.head], [Shotgun.PELLETS, sniper.amount, sniper.head], "高さ %s、残り %d 発" % [height, ammo])
+				var head: bool = height > Rules.NECK
+				assert_eq([hit.hits, hit.amount, hit.head], [Shotgun.PELLETS, ammo * Shotgun.bullet_damage(head, 1.5), head], "高さ %s、残り %d 発" % [height, ammo])
 
 
 func test_残りの弾をすべて使い_散弾の行き先を全部知らせる() -> void:
@@ -66,7 +79,7 @@ func test_近いほど強く_遠いとばらけて弱い() -> void:
 	gut.p("体の真ん中を狙ったときの平均: 3m %.0f、8m %.0f、15m %.0f、25m %.0f" % means)
 	for i: int in 3:
 		assert_gt(means[i], means[i + 1] * 1.1)
-	assert_gt(means[0], 58.0)
+	assert_gt(means[0], 110.0)
 	assert_lt(means[3], 10.0)
 
 
