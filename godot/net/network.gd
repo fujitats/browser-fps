@@ -13,8 +13,8 @@ signal closed(link: int)
 signal status_changed(text: String)
 ## 作った部屋が、一覧に出ているかが変わった
 signal listing_changed(shown: bool)
-## 一覧を見ている間、開いている部屋を一通り探し終えた
-signal searched
+## 一覧を見ている間、開いている部屋を一通り探し終えた。missed は、部屋はあるのにつながらなかった数
+signal searched(missed: int)
 
 const CODE_LENGTH: int = 6
 const CODE_LETTERS: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"

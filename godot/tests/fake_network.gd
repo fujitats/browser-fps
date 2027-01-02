@@ -14,6 +14,8 @@ var card: Dictionary = {}
 var told: int = 0
 ## true なら、一覧に出す場所が空いていない
 var board_full: bool = false
+## 一覧を見るとき、部屋はあるのにつながらない数
+var missed: int = 0
 ## 送った知らせ。[相手, 知らせ, 捨てないか, 送ったバイト数]
 var sent: Array[Array] = []
 ## true の間は、届くはずのものが届かない
@@ -64,7 +66,7 @@ func _look() -> void:
 		if room.card.is_empty():
 			_told_by.erase(room)
 			closed.emit(_seen[room])
-	searched.emit()
+	searched.emit(missed)
 
 
 func join(code: String) -> void:

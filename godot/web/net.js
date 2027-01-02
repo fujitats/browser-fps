@@ -50,7 +50,7 @@ window.blockArenaNet = {
     listing.tell(JSON.parse(json));
   },
   /** 一覧を見る。部屋ごとに1本つながり、その部屋のようすが message で届く。leave でやめる。 */
-  watch: () => { open((add, push, wanted) => watchRooms({ onFound: add, onSearched: () => push('searched'), wanted })); },
+  watch: () => { open((add, push, wanted) => watchRooms({ onFound: add, onSearched: (missed) => push('searched', missed), wanted })); },
   send: (id, json, keep) => { links.get(id)?.send(JSON.parse(json), keep); },
   /** 断る知らせが届いてから切れるように、ms だけ待てる。 */
   close: (id, ms) => { const link = links.get(id); links.delete(id); setTimeout(() => link?.close(), ms); },
