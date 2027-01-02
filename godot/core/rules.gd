@@ -26,7 +26,7 @@ static var GUARD_TIME: float = 5.0
 const MAX_HUMANS: int = 4
 static var SOLO_BOTS: int = 3
 static var ROOM_BOTS: int = 3
-static var WALK_SPEED: float = 6.0
+## 立って動く速さ。歩きはなく、撃っている間も、横や後ろへも、いつもこの速さ
 static var SPRINT_SPEED: float = 9.0
 static var CROUCH_SPEED: float = 3.0
 ## 跳ばずに上り下りできる段差

@@ -117,7 +117,7 @@ func drive(body: Body, input: MoveInput, dt: float) -> void:
 
 ## 離した後。向きは変えられても、空中で勢いは増えない。
 func _glide(wish_x: float, wish_z: float, dt: float) -> void:
-	var limit: float = maxf(sqrt(vx * vx + vz * vz), Rules.WALK_SPEED)
+	var limit: float = maxf(sqrt(vx * vx + vz * vz), Rules.SPRINT_SPEED)
 	vx += wish_x * STEER * dt
 	vz += wish_z * STEER * dt
 	var fast: float = sqrt(vx * vx + vz * vz)

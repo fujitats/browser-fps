@@ -161,16 +161,15 @@ static func _match(seed: int, bots: int, seconds: int, perch: Array = []) -> Dic
 		if left < 0:
 			left = 10 + floori(script.next() * 40.0)
 			var step: Array = [i, left + 1, 1 if script.next() < 0.7 else -1, floori(script.next() * 3.0) - 1, script.next() * 6.28 - 3.14, script.next() * 0.6 - 0.3,
-				script.next() < 0.3, script.next() < 0.5, script.next() < 0.2, floori(script.next() * 4.0)]
+				script.next() < 0.3, script.next() < 0.2, floori(script.next() * 4.0)]
 			steps.append(step)
 			input.forward = step[2] if perch.is_empty() else 0
 			input.side = step[3] if perch.is_empty() else 0
 			input.yaw = step[4]
 			input.pitch = step[5]
 			input.jump = step[6] and perch.is_empty()
-			input.sprint = step[7]
-			input.crouch = step[8]
-			shoot = step[9]
+			input.crouch = step[7]
+			shoot = step[8]
 		if me.life != life:
 			life = me.life
 			body = PlayerBody.at(me.x, me.y, me.z) if perch.is_empty() else PlayerBody.at(perch[0], perch[1], perch[2])

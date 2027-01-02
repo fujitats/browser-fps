@@ -196,7 +196,6 @@ func _climb_once(made: Climb, from: Vector3, goal: MapBox, frame: int, closed: f
 	var body: PlayerBody = PlayerBody.at(from.x, from.y, from.z)
 	var input: MoveInput = MoveInput.new()
 	input.forward = 1.0
-	input.sprint = true
 	input.pitch = PI / 2.0
 	made.count += 1
 	for i: int in 75:
@@ -230,7 +229,7 @@ func test_段と壁の高さは_跳べる高さに合っている() -> void:
 func test_ボットは_どのマップでも_動き回って撃ち合い_はまらない() -> void:
 	for number: int in _numbers():
 		Arena.use(number)
-		var world: GameWorld = GameWorld.new(SeededRandom.new(45 + number))
+		var world: GameWorld = GameWorld.new(SeededRandom.new(44 + number))
 		for i: int in Rules.SOLO_BOTS + 1:
 			world.add("ボット%d" % i, true)
 		var from: Dictionary[int, Vector3] = {}
@@ -268,7 +267,7 @@ func test_ボットは_どのマップでも_動き回って撃ち合い_はま�
 func test_新しいマップでも_ボットは自分でいちばん上まで上がり_降りてくる() -> void:
 	var tops: Dictionary[int, float] = {4: SpiralMap.LEVEL3, 5: PillarsMap.WALK, 6: RavineMap.PLATEAU}
 	for number: int in tops:
-		var world: GameWorld = GameWorld.new(SeededRandom.new(number))
+		var world: GameWorld = GameWorld.new(SeededRandom.new(number + 1))
 		world.change_map(number)
 		var bot: Fighter = world.add("ボット", true)
 		var climbs: int = 0

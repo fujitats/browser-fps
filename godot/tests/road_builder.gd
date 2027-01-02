@@ -80,7 +80,7 @@ func _reaches(from: Nav.Spot, to: Nav.Spot, jump: bool) -> bool:
 	for i: int in 60:
 		var dx: float = to.x - body.x
 		var dz: float = to.z - body.z
-		var k: float = Nav._pace(dx, dz, dt)
+		var k: float = Nav._pace(dx, dz, Nav.HOP_SPEED, dt)
 		var hit: int = BodyPhysics.step_body(body, dx * k, dz * k, jump and i == 0, dt)
 		if Nav.arrived(body, to.x, to.y, to.z):
 			return true
