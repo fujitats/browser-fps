@@ -231,6 +231,7 @@ func test_ほかの人の弾の線は_銃口から出る() -> void:
 		for more: int in [0, 8]:
 			var shot: GameEvent = _shot(_p.id, more)
 			arena.add_tracer(shot, false)
+			arena.show_shots()
 			var points: PackedVector3Array = arena._tracers[-1].node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 			assert_lt(points[0].distance_to(front), 0.06, "%s の銃の先" % SkinArt.name_of(skin))
 			assert_gt(points[0].distance_to(avatar._head.global_position), 0.4, "顔からは離れている")
@@ -243,9 +244,52 @@ func test_ほかの人の弾の線は_銃口から出る() -> void:
 		arena.show_players([_p], ME, false, _now)
 		assert_false(avatar._flash.visible, "光はすぐ消える")
 	arena.add_tracer(_shot(99), false)
+	arena.show_shots()
 	var points: PackedVector3Array = arena._tracers[-1].node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	assert_true(points[0].is_equal_approx(Vector3(0.0, Rules.EYE, 0.0)), "体が映っていない人の弾は、撃った目の位置から")
 	arena.clear()
+
+
+## 射撃は描画の合間に届き、体はその後の描画で動く。初めて映るときから、線と光が同じ銃口にあること。描画の間隔が長くても、光が一度は映ること。
+func test_横へ動きながら撃っても_線と光が同じ所から出る() -> void:
+	var main: Main = (load("res://main.tscn") as PackedScene).instantiate()
+	add_child_autofree(main)
+	main.set_process(false)
+	main.set_physics_process(false)
+	main._joining = SoloSession.new("自分", 1, SeededRandom.new(1))
+	main._on_entered()
+	main.play.tick(DT, Main._now())
+	var arena: ArenaView = main.arena
+	var me: int = main.play.session.my_id
+	var foe: Snapshot.PlayerView = null
+	for p: Snapshot.PlayerView in main.play.buffer.latest().players:
+		if p.id != me:
+			foe = p.copy()
+	for gap: float in [1.0 / 60.0, 1.0 / 30.0, 0.07, 0.2]:
+		for i: int in 3:
+			if i == 2:
+				main._on_event(_shot(foe.id))
+			foe = foe.copy()
+			foe.x += cos(foe.yaw) * Rules.WALK_SPEED * gap # 右へ横歩き
+			foe.z -= sin(foe.yaw) * Rules.WALK_SPEED * gap
+			_now += gap
+			arena.show_players([foe], me, false, _now)
+			arena.show_play(main.play, gap)
+		var flash: MeshInstance3D = arena._avatars[foe.id]._flash
+		assert_eq(arena._tracers.size(), 1, "間隔 %.3f 秒" % gap)
+		assert_true(flash.visible, "間隔 %.3f 秒でも光が映る" % gap)
+		if arena._tracers.size() == 1:
+			var line: MeshInstance3D = arena._tracers[0].node
+			var points: PackedVector3Array = line.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			assert_lt(points[0].distance_to(flash.global_position), 0.001, "間隔 %.3f 秒" % gap)
+			assert_true(points[1].is_equal_approx(Vector3(1.0, 1.0, -12.0)), "着弾点は変えない")
+		for i: int in 8:
+			_now += DT
+			arena.show_players([foe], me, false, _now)
+			arena.show_play(main.play, DT)
+		assert_false(flash.visible, "光は消える")
+		assert_eq(arena._tracers.size(), 0, "線も消える")
+	main.leave()
 
 
 # ---- 届け方 ----

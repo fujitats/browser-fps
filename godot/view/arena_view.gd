@@ -43,6 +43,8 @@ var _held_gun: Node3D = null
 var _held_skin: int = -1
 var _avatars: Dictionary[int, Avatar] = {}
 var _tracers: Array[Tracer] = []
+## まだ描いていない、ほかの人の射撃。体を動かした後に描く
+var _shots: Array[GameEvent] = []
 var _marks: Array[GameEvent.Mark] = []
 var _ghosts: Node3D = Node3D.new()
 var _ghost_fill: StandardMaterial3D = Ghost.material(MARK_COLOR)
@@ -294,11 +296,26 @@ func kick_shotgun() -> void:
 	_kick = SHOTGUN_KICK
 
 
-## 1回の射撃の弾道の線。弾の数だけ引き、着弾点は判定したまま。撃った位置(from)は目なので、そのまま描くと自分の弾は照準に重なって見えず、ほかの人の弾は顔から出て見える。どちらも、持っている銃の銃口から描く。
+## 1回の射撃の弾道の線。撃った位置(from)は目なので、そのまま描くと自分の弾は照準に重なって見えず、ほかの人の弾は顔から出て見える。どちらも、持っている銃の銃口から描く。
+## ほかの人の体はこの後の描画で動くので、線と光がずれないよう、体を動かした後の show_shots まで待つ。
 func add_tracer(shot: GameEvent, own: bool) -> void:
+	if own:
+		_draw_tracer(shot, _flash.global_position)
+	else:
+		_shots.append(shot)
+
+
+## 待たせていたほかの人の射撃を、いまの体の銃口から描く。show_players と、線の時間を進めた後に呼ぶ。描画の間隔が長くても、線と光が一度は映る。
+func show_shots() -> void:
+	for shot: GameEvent in _shots:
+		_draw_tracer(shot, _muzzle_of(shot))
+	_shots.clear()
+
+
+## 弾の数だけ、start から線を引く。着弾点は判定したまま。
+func _draw_tracer(shot: GameEvent, start: Vector3) -> void:
 	var tracer: Tracer = Tracer.new()
 	tracer.material = _tracer_material(shot.scoped)
-	var start: Vector3 = _flash.global_position if own else _muzzle_of(shot)
 	var points: PackedVector3Array = PackedVector3Array([start, Vector3(shot.to[0], shot.to[1], shot.to[2])])
 	for at: PackedFloat64Array in shot.more:
 		points.append_array(PackedVector3Array([start, Vector3(at[0], at[1], at[2])]))
@@ -328,6 +345,7 @@ func clear() -> void:
 	for t: Tracer in _tracers:
 		t.node.queue_free()
 	_tracers.clear()
+	_shots.clear()
 	for node: Node3D in _bursts + _stains:
 		node.queue_free()
 	_bursts.clear()
@@ -408,6 +426,7 @@ func show_play(play: Play, dt: float) -> void:
 		if t.left <= 0.0:
 			t.node.queue_free()
 			_tracers.remove_at(i)
+	show_shots()
 
 
 func _place_camera(at: Vector3, yaw: float, pitch: float, angle: float, dt: float) -> void:
