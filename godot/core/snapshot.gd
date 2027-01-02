@@ -22,9 +22,12 @@ class PlayerView extends RefCounted:
 	## このラウンドの撃破と被撃破
 	var kills: int
 	var deaths: int
+	## このラウンドで敵の分身を倒した数。撃破には数えず、ポイントだけが増える
+	var clone_kills: int = 0
 	## 試合全体の合計
 	var total_kills: int = 0
 	var total_deaths: int = 0
+	var total_clone_kills: int = 0
 	## 投票で選んだマップの番号。投票の間だけ入る。0 なら投票していない
 	var vote: int = 0
 	var life: int
@@ -36,11 +39,11 @@ class PlayerView extends RefCounted:
 
 	## このラウンドのポイント(0.1 点が 1)
 	func round_points() -> int:
-		return Points.of(kills, deaths)
+		return Points.of(kills, deaths, clone_kills)
 
 	## 試合全体のポイント(0.1 点が 1)
 	func total_points() -> int:
-		return Points.of(total_kills, total_deaths)
+		return Points.of(total_kills, total_deaths, total_clone_kills)
 
 	func copy() -> PlayerView:
 		var p: PlayerView = PlayerView.new()
@@ -60,8 +63,10 @@ class PlayerView extends RefCounted:
 		p.alive = alive
 		p.kills = kills
 		p.deaths = deaths
+		p.clone_kills = clone_kills
 		p.total_kills = total_kills
 		p.total_deaths = total_deaths
+		p.total_clone_kills = total_clone_kills
 		p.vote = vote
 		p.life = life
 		p.respawn_in = respawn_in
