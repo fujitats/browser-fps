@@ -448,10 +448,10 @@ func test_分身が_両方の画面で同じに見え_得点もそろう() -> vo
 		world._damage(world.players[enemy.session.my_id], world.players[id], false, 25)
 		_run(seats, 3)
 		for seat: Seat in seats:
-			assert_eq(seat.play.buffer.latest().find(id).hp, Rules.MAX_HP - 25, "出た直後から、弾が効く")
+			assert_eq(seat.play.buffer.latest().find(id).hp, Clone.max_hp() - 25, "出た直後から、弾が効く")
 		var seen: ArenaView = add_child_autofree(ArenaView.new())
 		seen.show_players(owner.play.buffer.latest().players, owner.session.my_id)
-		assert_eq(Color(seen._own_clones[id]._edge.albedo_color, 1.0), CloneGhost.color_of(float(Rules.MAX_HP - 25) / Rules.MAX_HP), "親でも参加者でも、影は残り体力の色")
+		assert_eq(Color(seen._own_clones[id]._edge.albedo_color, 1.0), CloneGhost.color_of(float(Clone.max_hp() - 25) / Clone.max_hp()), "親でも参加者でも、影は残り体力の色")
 		seen.clear()
 		world._damage(world.players[id], world.players[enemy.session.my_id], false, Rules.MAX_HP)
 		_run(seats, 3)
