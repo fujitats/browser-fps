@@ -10,7 +10,7 @@ const TORSO: Vector3 = Vector3(0.7, 0.75, 0.45)
 const LEG: Vector3 = Vector3(0.24, 0.65, 0.3)
 ## 胴の真ん中
 const WAIST: Vector3 = Vector3(0.0, 1.02, 0.0)
-## いつもの姿の色。胴は人ごとに違う
+## いつもの姿の色。胴は人ごとに違い、色違いでもずらさない(ずらすと、ほかの人の胴と同じ色になることがある)
 const SKIN_COLOR: int = 0xf0c7a0
 const EYES_COLOR: int = 0x1b2030
 const LEG_COLOR: int = 0x2b3345
@@ -27,6 +27,9 @@ const MAGAZINE_AT: Vector3 = Vector3(0.0, -0.2, -0.04)
 const FLASH_SECONDS: float = 0.06
 ## これより遠くへ一度に動いたら、復活や通信の途切れによる飛び移りとみなし、動きをつながない(m)
 const JUMP_CUT: float = 2.5
+
+## 作ったときの見た目。変わったら、作り直してもらう
+var look: SkinLook
 
 var _upper: Node3D = Node3D.new() # 胴から上。しゃがむと丸ごと下がる
 var _torso: Node3D = Node3D.new() # 滑るときに反るのは胴だけ。頭は当たり判定と同じ、足元の真上に置く
@@ -55,16 +58,17 @@ var _now: float = 0.0
 
 ## enemy は、見ている人の敵か。敵なら、本人は赤、分身はオレンジの線で縁取る。
 func _init(p: Snapshot.PlayerView, enemy: bool = false) -> void:
+	look = SkinLook.seen(p)
 	var legs: StandardMaterial3D = _paint(p, SkinArt.Part.LEGS, LEG_COLOR)
-	_torso.add_child(Shapes.box(TORSO, _paint(p, SkinArt.Part.TORSO, p.color), WAIST))
+	_torso.add_child(Shapes.box(TORSO, Shapes.lit(p.color) if p.skin == Skins.PLAIN else SkinArt.material(p.skin, SkinArt.Part.TORSO, p.tint), WAIST))
 	for leg: Node3D in [_left, _right]:
 		leg.position.x = -0.18 if leg == _left else 0.18
 		leg.add_child(Shapes.box(LEG, legs, Vector3(0.0, -0.33, 0.0)))
 		_legs.add_child(leg)
 	_head.position.y = Rules.EYE
 	_head.add_child(Shapes.box(HEAD, _paint(p, SkinArt.Part.HEAD, SKIN_COLOR), Vector3.ZERO))
-	_head.add_child(Shapes.box(EYES, Shapes.lit(EYES_COLOR), EYES_AT) if p.skin == Skins.PLAIN else SkinArt.eyes(p.skin))
-	_gun = GunArt.carried(p.skin)
+	_head.add_child(Shapes.box(EYES, Shapes.lit(EYES_COLOR), EYES_AT) if p.skin == Skins.PLAIN else SkinArt.eyes(p.skin, p.tint))
+	_gun = GunArt.carried(p.skin, p.tint)
 	_gun_rest = _gun.position
 	_muzzle = GunArt.carried_muzzle(p.skin)
 	_grip.position.y = Rules.EYE
@@ -96,7 +100,7 @@ func _init(p: Snapshot.PlayerView, enemy: bool = false) -> void:
 
 ## 体の部品の素材。いつもの姿は単色(rgb)で、ほかのスキンは絵を貼る。
 static func _paint(p: Snapshot.PlayerView, part: SkinArt.Part, rgb: int) -> StandardMaterial3D:
-	return Shapes.lit(rgb) if p.skin == Skins.PLAIN else SkinArt.material(p.skin, part)
+	return SkinArt.paint(rgb, p.tint) if p.skin == Skins.PLAIN else SkinArt.material(p.skin, part, p.tint)
 
 
 ## 体の部品 part の、初めの箱を縁取る線。部品の動きに付いていく。

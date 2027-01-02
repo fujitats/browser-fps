@@ -350,7 +350,7 @@ func _on_event(event: GameEvent) -> void:
 		if event.target == session.my_id and event.amount > 0:
 			hurt.emit()
 	elif event.kind == GameEvent.Kind.KILL:
-		kill_log.add(event.by_name, event.target_name)
+		kill_log.add(event.by_name, event.target_name, event.by_look, event.target_look)
 		streak.hear(event, session.my_id)
 	elif event.kind == GameEvent.Kind.ABSORB:
 		if event.by == session.my_id:
@@ -358,7 +358,7 @@ func _on_event(event: GameEvent) -> void:
 			session.refill(life)
 			body.reset_waits() # スキルの分は、判定する側から別に届く
 	elif event.kind == GameEvent.Kind.JOINED:
-		kill_log.add_text("%s が参加しました" % event.name)
+		kill_log.add_parts([event.by_look, "%s が参加しました" % event.name])
 	elif event.kind == GameEvent.Kind.LEFT:
-		kill_log.add_text("%s との接続が切れました(退出)" % event.name)
+		kill_log.add_parts([event.by_look, "%s との接続が切れました(退出)" % event.name])
 	event_happened.emit(event)
