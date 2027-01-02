@@ -139,16 +139,17 @@ func test_千本柱は_間を通れる() -> void:
 				assert_gt(gap, Rules.RADIUS * 2.0 + 0.2, "(%.1f, %.1f) の柱の隣" % [b.x0, b.z0])
 
 
-## 上に乗らせない柱・壁と、その高さ。これより低い箱・手すり・床は、すべて足場になるとみなす。
-const CLOSED: Dictionary[int, float] = {3: 6.0, 4: SpiralMap.SPIRE_TOP, 5: PillarsMap.PILLAR_TOP}
+## 上に乗らせない柱や壁があるマップ。CLOSED より低い箱・手すり・床は、すべて足場になるとみなす。
+func _closed_maps() -> Array[int]:
+	return Arena.numbers().filter(func(number: int) -> bool: return Arena.closed_of(number) < INF)
 
 
 ## 箱や手すりの上からでも、跳んで、いろいろな時点で上へブリンクして、柱や壁の上に立てない。
 func test_柱や壁の上には_どの足場から跳んでブリンクしても立てない() -> void:
 	var rise: float = Nav.jump_height() + Rules.BLINK_SPEED * Rules.BLINK_TIME + Rules.BLINK_CARRY * Rules.BLINK_CARRY / (2.0 * Rules.GRAVITY)
 	assert_gt(MapParts.OUT_OF_REACH, rise + 0.2, "跳んでブリンクして上がれる高さより、余裕をもって高い")
-	for number: int in CLOSED:
-		var tried: Climb = _try_climbing(number, CLOSED[number])
+	for number: int in _closed_maps():
+		var tried: Climb = _try_climbing(number, Arena.closed_of(number))
 		gut.p("マップ%d: %d 通り試し、最も高く上がった分 %.2f m" % [number, tried.count, tried.rise])
 		assert_gt(tried.count, 30, "マップ%d で試した数" % number)
 		assert_gt(tried.rise, 4.7, "マップ%d で、跳んでブリンクできている" % number)
@@ -298,7 +299,7 @@ func test_切り替えると_全員が新しいマップの出現地点に出直
 	world._damage(me, world.players[3], false, Rules.MAX_HP) # 分身が出る前に切り替わる
 	me.hp = 10
 	me.weapon.ammo = 1
-	me.scan_ready_at = world.time + 9.0
+	me.skill_ready_at = world.time + 9.0
 	world.fire(me, 0.0, 0.0, world.time, false)
 	var lives: Dictionary[int, int] = {}
 	for p: Fighter in world.players.values():
@@ -320,7 +321,7 @@ func test_切り替えると_全員が新しいマップの出現地点に出直
 		assert_does_not_have(kinds, GameEvent.Kind.SHOT, "前のマップの弾は映さない")
 		world.update(DT)
 		assert_eq(world.players.size(), Rules.MAX_HUMANS + Rules.ROOM_BOTS, "後から分身が出てこない")
-	assert_eq([me.kills, foe.deaths, me.weapon.ammo, me.scan_ready_at], [2, 1, Rules.MAGAZINE, 0.0])
+	assert_eq([me.kills, foe.deaths, me.weapon.ammo, me.skill_ready_at], [2, 1, Rules.MAGAZINE, 0.0])
 
 
 func test_ない番号には切り替わらない() -> void:
@@ -380,7 +381,10 @@ func test_画面は_いまのマップだけを見せる() -> void:
 	for number: int in _numbers():
 		Arena.use(number)
 		arena.add_tracer(_shot_event(false), false)
+		arena.show_shots()
+		arena.add_tracer(_shot_event(false), false)
 		arena.show_map()
+		arena.show_shots() # 前のマップで待っていた射撃も捨てる
 		assert_eq(arena._maps.keys().filter(func(n: int) -> bool: return arena._maps[n].visible), [number])
 		assert_eq(arena._tracers.size(), 0)
 		skies[arena._environment.background_color] = true
@@ -404,8 +408,12 @@ func test_試合の途中で初めて出る見た目は_始める前に一度描
 	var foe: Snapshot.PlayerView = view.copy()
 	foe.id = 6
 	foe.owner = 0 # 敵。輪郭の線も出る
+	foe.hook = PackedFloat64Array([1.0, 3.0, 1.0]) # スキルの見た目も出る
+	foe.shield = Shield.TIME
+	foe.boost = true
 	arena.show_players([view, foe], 1)
 	arena.add_tracer(_shot_event(true), false)
+	arena.show_shots()
 	arena.add_tracer(_shot_event(false), true)
 	arena.burst(6, KillStyle.of(false, 1)) # 倒したときの爆発と血の跡
 	arena.prepare_maps()

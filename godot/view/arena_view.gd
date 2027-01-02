@@ -5,6 +5,8 @@ extends Node3D
 ## 設定した視野に対する、画面の端の広がりの倍率。上下の視野が75度のとき、スコープは25度、ブリンクは87度になる。横の角度にも同じ倍率で効く
 const SCOPE_SPREAD: float = tan(deg_to_rad(25.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
 const BLINK_SPREAD: float = tan(deg_to_rad(87.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
+## スピードの間と、ワイヤーに引かれている間
+const FAST_SPREAD: float = 1.07
 ## ショットガンの反動の強さ(通常の射撃が 1)、発射の光の筋の長さ、着弾の印の大きさ(m)
 const SHOTGUN_KICK: float = 3.2
 const SHOTGUN_FLASH: float = 0.36
@@ -42,10 +44,15 @@ var _held_gun: Node3D = null
 var _held_skin: int = -1
 var _avatars: Dictionary[int, Avatar] = {}
 var _tracers: Array[Tracer] = []
+## まだ描いていない、ほかの人の射撃。体を動かした後に描く
+var _shots: Array[GameEvent] = []
 var _marks: Array[GameEvent.Mark] = []
 var _ghosts: Node3D = Node3D.new()
 var _ghost_fill: StandardMaterial3D = Ghost.material(MARK_COLOR)
 var _ghost_edge: StandardMaterial3D = Ghost.material(MARK_COLOR)
+## 使っている間のスキルの見た目
+var _skills: SkillEffects = SkillEffects.new()
+var _shown_at: int = 0
 ## 自分の分身の影。分身の番号ごと
 var _own_clones: Dictionary[int, CloneGhost] = {}
 ## 描き方の違う素材の見本。同じ描き方の素材が1つもなくなると、描くためのプログラムが捨てられ、次に使うときに作り直して画面が止まるので、持ち続ける
@@ -61,6 +68,7 @@ var _rolled_for: float = 0.0
 var _eye_from: Vector3 = Vector3.ZERO
 var _eye_to: Vector3 = Vector3.ZERO
 var _eye_body: PlayerBody = null
+var _eye_warp: int = 0
 
 
 ## 覗いている間も、画面上で同じだけ視点が動いて見えるようにする倍率。
@@ -82,6 +90,7 @@ func _ready() -> void:
 	add_child(_camera)
 	_build_gun()
 	add_child(_ghosts)
+	add_child(_skills)
 
 
 func _build_light() -> void:
@@ -228,8 +237,11 @@ func _hold(skin: int) -> void:
 	_gun.add_child(_held_gun)
 
 
-## fallen は、自分が倒れているか。
-func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool = false) -> void:
+## fallen は、自分が倒れているか。now は、players の位置を読んだ時刻(秒)。省くと、体の動きをつながない。
+func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool = false, now: float = -1.0) -> void:
+	var drawn_at: int = Time.get_ticks_usec()
+	_skills.show_others(players, my_id, (drawn_at - _shown_at) / 1e6)
+	_shown_at = drawn_at
 	var gone: Array[int] = _avatars.keys()
 	for p: Snapshot.PlayerView in players:
 		if p.id == my_id:
@@ -239,7 +251,7 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool 
 		if not _avatars.has(p.id):
 			_avatars[p.id] = Avatar.new(p, p.owner != my_id)
 			add_child(_avatars[p.id])
-		_avatars[p.id].show_state(p)
+		_avatars[p.id].show_state(p, now)
 		var nearest: Vector3 = Vector3(p.x, clampf(_camera.position.y, p.y, p.y + Body.top_of(p.crouch)), p.z)
 		if fallen and p.owner == my_id and nearest.distance_to(_camera.position) < Clone.HIDE_WITHIN:
 			_avatars[p.id].visible = false
@@ -288,11 +300,26 @@ func kick_shotgun() -> void:
 	_kick = SHOTGUN_KICK
 
 
-## 1回の射撃の弾道の線。弾の数だけ引き、着弾点は判定したまま。自分の弾は、目の位置から描くと照準に重なって見えないので、銃口から描く。
+## 1回の射撃の弾道の線。撃った位置(from)は目なので、そのまま描くと自分の弾は照準に重なって見えず、ほかの人の弾は顔から出て見える。どちらも、持っている銃の銃口から描く。
+## ほかの人の体はこの後の描画で動くので、線と光がずれないよう、体を動かした後の show_shots まで待つ。
 func add_tracer(shot: GameEvent, own: bool) -> void:
+	if own:
+		_draw_tracer(shot, _flash.global_position)
+	else:
+		_shots.append(shot)
+
+
+## 待たせていたほかの人の射撃を、いまの体の銃口から描く。show_players と、線の時間を進めた後に呼ぶ。描画の間隔が長くても、線と光が一度は映る。
+func show_shots() -> void:
+	for shot: GameEvent in _shots:
+		_draw_tracer(shot, _muzzle_of(shot))
+	_shots.clear()
+
+
+## 弾の数だけ、start から線を引く。着弾点は判定したまま。
+func _draw_tracer(shot: GameEvent, start: Vector3) -> void:
 	var tracer: Tracer = Tracer.new()
 	tracer.material = _tracer_material(shot.scoped)
-	var start: Vector3 = _flash.global_position if own else Vector3(shot.from[0], shot.from[1], shot.from[2])
 	var points: PackedVector3Array = PackedVector3Array([start, Vector3(shot.to[0], shot.to[1], shot.to[2])])
 	for at: PackedFloat64Array in shot.more:
 		points.append_array(PackedVector3Array([start, Vector3(at[0], at[1], at[2])]))
@@ -308,12 +335,22 @@ func add_tracer(shot: GameEvent, own: bool) -> void:
 	_tracers.append(tracer)
 
 
+## ほかの人の銃口を光らせて、その位置を返す。歩きや構えで動いた、いま映っている銃から読む。体が映っていなければ、撃った目の位置。
+func _muzzle_of(shot: GameEvent) -> Vector3:
+	if not _avatars.has(shot.by) or not _avatars[shot.by].visible:
+		return Vector3(shot.from[0], shot.from[1], shot.from[2])
+	_avatars[shot.by].flash(shot.bullets > 1)
+	return _avatars[shot.by].muzzle()
+
+
 func clear() -> void:
 	show_players([], 0)
 	show_marks([], 0.0)
+	_skills.clear()
 	for t: Tracer in _tracers:
 		t.node.queue_free()
 	_tracers.clear()
+	_shots.clear()
 	for node: Node3D in _bursts + _stains:
 		node.queue_free()
 	_bursts.clear()
@@ -362,24 +399,31 @@ func show_title(time: float, dt: float) -> void:
 	_gun.visible = false
 
 
-## 体を1回進めるたびに呼ぶ。復活で別の場所に移ったときは、間をつながない。
+## 体を1回進めるたびに呼ぶ。復活と入れ替えで別の場所に移ったときは、間をつながない。
 func follow(play: Play) -> void:
 	var eye: float = play.body.eye_height() if play.alive else play.body.y + 0.4
 	_eye_from = _eye_to
 	_eye_to = Vector3(play.body.x, eye, play.body.z)
-	if play.body != _eye_body:
+	if _is_moved(play):
 		_eye_body = play.body
+		_eye_warp = play.body.warp
 		_eye_from = _eye_to
 
 
+func _is_moved(play: Play) -> bool:
+	return play.body != _eye_body or play.body.warp != _eye_warp
+
+
 func show_play(play: Play, dt: float) -> void:
-	if play.body != _eye_body:
+	if _is_moved(play):
 		follow(play)
 	var scoped: bool = play.alive and play.controls.scoping
-	var angle: float = _spread_fov(SCOPE_SPREAD) if scoped else _spread_fov(BLINK_SPREAD) if play.body.blink_left > 0.0 else fov
+	var angle: float = _spread_fov(SCOPE_SPREAD) if scoped else _spread_fov(BLINK_SPREAD) if play.body.blink_left > 0.0 \
+			else _spread_fov(FAST_SPREAD) if play.body.boost_left > 0.0 or play.body.grapple.pulling else fov
 	var eye: Vector3 = _eye_from.lerp(_eye_to, Engine.get_physics_interpolation_fraction())
 	_place_camera(eye, play.yaw, play.pitch, angle, dt)
 	_advance_bursts(dt)
+	_skills.show_own(play, eye - Vector3.UP * (play.body.eye_height() - play.body.y), _camera.global_transform * Vector3(-0.24, -0.2, -0.5), dt)
 	_kick = maxf(0.0, _kick - dt * 9.0)
 	var reloading: bool = play.weapon.reloading and _kick < 1.0 # ショットガンは撃つとすぐリロードに入るので、反動と光を見せてから銃を下げる
 	_gun.visible = play.alive and not scoped
@@ -394,12 +438,19 @@ func show_play(play: Play, dt: float) -> void:
 		if t.left <= 0.0:
 			t.node.queue_free()
 			_tracers.remove_at(i)
+	show_shots()
 
 
 func _place_camera(at: Vector3, yaw: float, pitch: float, angle: float, dt: float) -> void:
 	_camera.position = at
 	_camera.rotation = Vector3(pitch, yaw, 0.0)
 	_camera.fov = lerpf(_camera.fov, angle, 1.0 - exp(-dt * 25.0))
+
+
+## 画面の端までの広さ。奥行き 1 に対する、中心からの横と縦。
+func sight(window: Vector2) -> Vector2:
+	var wide: float = tan(deg_to_rad(_camera.fov) / 2.0)
+	return Vector2(wide, wide * window.y / maxf(1.0, window.x))
 
 
 ## 視線からの角度(ラジアン)が、幅 width の画面の中心からどれだけ離れるか。

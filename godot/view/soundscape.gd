@@ -19,6 +19,9 @@ const FAR_SHOT: float = 30.0
 ## 進んだ距離をため、1歩ぶんになったら知らせる。ためた距離は止まっても捨てないので、小刻みに止まっても足音は消せない。
 class Steps extends RefCounted:
 	var left: bool = false
+	## いまの歩き方の、1歩で進む距離
+	var stride: float = STRIDE_WALK
+	var _count: int = 0
 	var _walked: float = STRIDE_WALK / 2.0 # 歩き出してすぐ鳴るように、半歩ためておく
 	var _rest: float = 0.0
 	## 最近の進んだ距離と、かかった秒
@@ -49,7 +52,7 @@ class Steps extends RefCounted:
 		_rest = 0.0
 		_walked += distance
 		var sound: SoundCue.Name = SoundCue.Name.STEP_WALK
-		var stride: float = STRIDE_WALK
+		stride = STRIDE_WALK
 		if crouch > 0.5:
 			sound = SoundCue.Name.STEP_CROUCH
 			stride = STRIDE_CROUCH
@@ -60,9 +63,14 @@ class Steps extends RefCounted:
 			return null
 		_walked = minf(_walked - stride, stride / 2.0) # 余りは次の1歩に回す
 		left = not left
+		_count += 1
 		var cue: SoundCue = SoundCue.new(sound)
 		cue.left = left
 		return cue
+
+	## これまでの歩数。次の1歩の途中まで数える。見た目の脚(Gait)を足音に合わせるため。
+	func taken() -> float:
+		return _count + _walked / stride
 
 
 ## 前の更新での自分。
@@ -80,7 +88,11 @@ class Me extends RefCounted:
 	var alive: bool
 	var hp: int
 	var scoping: bool
-	var scan_wait: float
+	var skill_wait: float
+	var hooked: bool
+	var shield: float
+	var boost: bool
+	var warp: int
 	var resting: bool
 
 
@@ -100,6 +112,12 @@ class Other extends RefCounted:
 	var rush: float = 0.0
 	var slide: SoundMixer.Voice = null
 	var slid: float = 0.0
+	var hooked: bool = false
+	var shield: float = 0.0
+	var boost: bool = false
+	var warp: int = 0
+	## ワイヤーに引かれてから着地するまで。速く飛んでも、ブリンクとは聞き違えない
+	var flung: bool = false
 
 
 ## まだ着弾の音を決めていない射撃。
@@ -238,8 +256,12 @@ func own(play: Play, dt: float) -> void:
 	me.alive = play.alive
 	me.hp = play.hp
 	me.scoping = play.controls.scoping
-	me.scan_wait = play.scan_wait
+	me.skill_wait = play.skill_wait
 	me.resting = play.resting
+	me.hooked = not body.hook.is_empty()
+	me.shield = play.shield_left
+	me.boost = body.boost_left > 0.0
+	me.warp = body.warp
 	_me = me
 	if last != null and me.resting != last.resting:
 		_sounds.play_name(SoundCue.Name.ROUND_END if me.resting else SoundCue.Name.ROUND_START)
@@ -249,7 +271,7 @@ func own(play: Play, dt: float) -> void:
 		return
 	if last == null:
 		return
-	if last.scan_wait > 0.0 and me.scan_wait == 0.0:
+	if last.skill_wait > 0.0 and me.skill_wait == 0.0:
 		_sounds.play_name(SoundCue.Name.SCAN_READY)
 	if not me.alive:
 		if last.alive:
@@ -268,6 +290,12 @@ func own(play: Play, dt: float) -> void:
 
 
 func _own_motion(last: Me, me: Me, dt: float) -> void:
+	for sound: SoundCue.Name in _started(last, me):
+		_sounds.play_name(sound)
+	if me.warp > last.warp:
+		_sounds.play_name(SoundCue.Name.SWAP)
+		_end_slide()
+		return
 	if last.on_ground and not me.on_ground and me.vy > 0.0:
 		_sounds.play(_underfoot(SoundCue.Name.JUMP))
 	if me.blink_wait > last.blink_wait:
@@ -292,6 +320,18 @@ func _own_motion(last: Me, me: Me, dt: float) -> void:
 		var step: SoundCue = _my_steps.add(sqrt((me.x - last.x) ** 2 + (me.z - last.z) ** 2), dt, me.crouch)
 		if step != null:
 			_sounds.play(step.on(_underfoot(step.name)))
+
+
+## 前と今の様子の違いから、始まったスキルの音。last と now は Me か Other。
+static func _started(last: RefCounted, now: RefCounted) -> Array[SoundCue.Name]:
+	var made: Array[SoundCue.Name] = []
+	if now.hooked != last.hooked:
+		made.append(SoundCue.Name.GRAPPLE if now.hooked else SoundCue.Name.GRAPPLE_OFF)
+	if now.shield > 0.0 and last.shield <= 0.0:
+		made.append(SoundCue.Name.SHIELD)
+	if now.boost and not last.boost:
+		made.append(SoundCue.Name.BOOST)
+	return made
 
 
 ## 自分の足元で鳴る音。
@@ -350,6 +390,15 @@ func _other(p: Snapshot.PlayerView, now: float) -> void:
 		return
 	var flat: float = sqrt((p.x - last.x) ** 2 + (p.z - last.z) ** 2) if last != null else 0.0
 	var rise: float = p.y - last.y if last != null else 0.0
+	if last != null and last.life == p.life and last.warp != p.warp: # 入れ替えで飛んできた。動いて来たのではないので、足音などは鳴らさない
+		_sounds.play(_heard(SoundCue.new(SoundCue.Name.SWAP, _feet(p)), PackedFloat64Array([p.x, p.y + 0.9, p.z])))
+		_end_slide_of(last)
+		var moved: Other = Other.new()
+		moved.life = p.life
+		_remember(moved, p, now)
+		moved.sliding = false
+		_others[p.id] = moved
+		return
 	# 復活や、通信が途切れた後の飛び移りは、動きとして扱わない
 	if last == null or last.life != p.life or sqrt(flat * flat + rise * rise) > 2.5:
 		if last != null:
@@ -362,7 +411,12 @@ func _other(p: Snapshot.PlayerView, now: float) -> void:
 		if _looked and (last == null or last.life != p.life):
 			_sounds.play(from(SoundCue.Name.APPEAR, p))
 		return
+	var using: Other = Other.new()
+	_remember_skills(using, p)
+	for sound: SoundCue.Name in _started(last, using):
+		_sounds.play(_heard(SoundCue.new(sound, _feet(p)), PackedFloat64Array([p.x, p.y + 0.9, p.z])))
 	var gap: float = Footing.at(p.x, p.y, p.z).height
+	last.flung = not p.hook.is_empty() or (last.flung and gap > 0.15)
 	if not last.air and gap > 0.5:
 		last.air = true
 		last.fall = 0.0
@@ -378,7 +432,7 @@ func _other(p: Snapshot.PlayerView, now: float) -> void:
 		last.fall = maxf(last.fall, -rise / dt)
 
 	# ブリンクの知らせは届かないので、続けて走りより速く動いたことで見分ける。高い所から落ちるときも速いので、下向きは数えない
-	if sqrt(flat * flat + maxf(0.0, rise) ** 2) / dt > 16.0:
+	if sqrt(flat * flat + maxf(0.0, rise) ** 2) / dt > 16.0 and not last.flung:
 		if last.rush < 0.04 and last.rush + dt >= 0.04:
 			_sounds.play(SoundCue.new(SoundCue.Name.BLINK, _feet(p)))
 		last.rush += dt
@@ -416,6 +470,14 @@ static func _remember(last: Other, p: Snapshot.PlayerView, now: float) -> void:
 	last.crouch = p.crouch
 	last.sliding = p.sliding
 	last.now = now
+	_remember_skills(last, p)
+
+
+static func _remember_skills(last: Other, p: Snapshot.PlayerView) -> void:
+	last.hooked = not p.hook.is_empty()
+	last.shield = p.shield
+	last.boost = p.boost
+	last.warp = p.warp
 
 
 static func _end_slide_of(last: Other) -> void:

@@ -107,16 +107,16 @@ func test_試合の途中で変えても_すぐに効く() -> void:
 	bot.alive = false
 	bot.respawn_at = world.time + 3.0
 	me.guard_until = world.time + 5.0
-	me.scan_ready_at = world.time + 12.0
-	play.scan_wait = 12.0
+	me.skill_ready_at = world.time + 12.0
+	play.skill_wait = 12.0
 	play.body.blink_wait = 2.0
 	session.change_rules({"Rules.MAX_HP": 300, "Rules.RESPAWN_DELAY": 1.0, "Rules.GUARD_TIME": 0.5, "Rules.SCAN_INTERVAL": 4.0,
 		"Rules.BLINK_INTERVAL": 0.5, "Rules.MAGAZINE": 5})
 	assert_eq(me.hp, 150, "割合を保つ")
 	assert_almost_eq(bot.respawn_at - world.time, 1.0, 1e-6)
 	assert_almost_eq(world.guard_left(me), 0.5, 1e-6)
-	assert_almost_eq(me.scan_ready_at - world.time, 4.0, 1e-6)
-	assert_eq([play.scan_wait, play.body.blink_wait, play.weapon.ammo, me.weapon.ammo], [4.0, 0.5, 5, 5])
+	assert_almost_eq(me.skill_ready_at - world.time, 4.0, 1e-6)
+	assert_eq([play.skill_wait, play.body.blink_wait, play.weapon.ammo, me.weapon.ammo], [4.0, 0.5, 5, 5])
 	session.change_rules({})
 	assert_eq(me.hp, 50)
 

@@ -19,6 +19,12 @@ var blink_y: float = 0.0
 var blink_z: float = 0.0
 var blink_left: float = 0.0
 var blink_wait: float = 0.0
+var grapple: Grapple = Grapple.new()
+## スピードの効果の残り秒
+var boost_left: float = 0.0
+## 直前の更新での、水平の速さ(m/秒)。グラップルが、撃ち込む前の勢いを引き継ぐ
+var going_x: float = 0.0
+var going_z: float = 0.0
 
 
 static func at(p_x: float, p_y: float, p_z: float) -> PlayerBody:
@@ -35,10 +41,21 @@ func reset_waits() -> void:
 	slide_wait = 0.0
 
 
+## 入れ替えで、別の場所へ飛ぶ。動きの勢いは残らない。
+func swap_to(at: PackedFloat64Array) -> void:
+	blink_left = 0.0
+	sprinting = false
+	grapple.pulling = false
+	grapple.flying = false
+	Swap.put(self, at)
+
+
 ## 決まりの数値が変わったとき、残っている待ち時間を新しい長さに収める。
 func fit_rules() -> void:
 	blink_wait = minf(blink_wait, Rules.BLINK_INTERVAL)
 	slide_wait = minf(slide_wait, Rules.SLIDE_INTERVAL)
+	boost_left = minf(boost_left, Boost.TIME)
+	grapple.left = minf(grapple.left, Grapple.HOLD_TIME)
 
 
 func step(input: MoveInput, dt: float) -> void:
@@ -54,6 +71,11 @@ func step(input: MoveInput, dt: float) -> void:
 
 	# 頭の上がふさがっている間は、キーを離していても低い姿勢のまま。空いたら自分で立つ
 	var blocked: bool = crouch > 0.0 and not BodyPhysics.fits(x, y, z, 0.0)
+	if grapple.pulling:
+		on_ground = false # 床をかすめても、歩きには戻らない
+		if input.jump and not jump_held: # このキーではブリンクしない
+			jump_held = true
+			grapple.leap(self)
 	_update_slide_start(input, wish_x, wish_z, dt)
 	_update_blink_start(input, wish_x, wish_z, s, c, dt)
 
@@ -80,8 +102,17 @@ func step(input: MoveInput, dt: float) -> void:
 			speed = Rules.SPRINT_SPEED
 		elif low and on_ground and not jump:
 			speed = Rules.CROUCH_SPEED
+		if boost_left > 0.0:
+			speed *= Boost.SPEED
 		vx = wish_x * speed
 		vz = wish_z * speed
+	boost_left = maxf(0.0, boost_left - dt)
+	if grapple.active:
+		sliding = false
+		sprinting = false
+		grapple.drive(self, wish_x if input.forward != 0.0 or input.side != 0.0 else 0.0, wish_z if input.forward != 0.0 or input.side != 0.0 else 0.0, dt)
+		vx = grapple.vx
+		vz = grapple.vz
 
 	var rising: bool = blink_left > 0.0 and not on_ground # ブリンクで上下にも動いている間。途中で着地したら床に沿って進む
 	# 終わった後に残る上下の速さ。終わりがこの更新の途中なら、残りの時間には重力がかかる
@@ -98,7 +129,12 @@ func step(input: MoveInput, dt: float) -> void:
 	var change: float = dt / Rules.CROUCH_TIME
 	crouch = clampf(crouch + (change if low or sliding else -change), 0.0, 1.0)
 
+	going_x = vx
+	going_z = vz
+	var from: Vector3 = Vector3(x, y, z)
 	var hit: int = BodyPhysics.step_body(self, vx, vz, jump, dt)
+	if grapple.active:
+		grapple.settle(self, hit, from.distance_to(Vector3(x, y, z)), dt)
 	if rising:
 		if vy == 0.0:
 			blink_y = 0.0 # 天井か床に当たった。残りは水平にだけ進む
@@ -146,4 +182,5 @@ func _update_blink_start(input: MoveInput, wish_x: float, wish_z: float, s: floa
 		blink_z = (wish_z if moving else -c) * flat
 		blink_left = Rules.BLINK_TIME
 		blink_wait = Rules.BLINK_INTERVAL
+		grapple.flying = false
 		sliding = false

@@ -21,17 +21,18 @@ var blink_rate: float
 var dash_rate: float
 var slide_rate: float
 var scan_rate: float
+var shield_rate: float
 
 static var _table: Dictionary[Level, BotStrength] = {
-	#                               狙い   反応  射撃  一発  ブリンク ダッシュ スライディング サーチ
-	Level.WEAK: BotStrength.new(0.12, 1.0, 1.8, 0.05, 0.08, 0.15, 0.1, 0.02),
-	Level.NORMAL: BotStrength.new(0.07, 0.5, 3.0, 0.2, 0.25, 0.5, 0.35, 0.06),
-	Level.STRONG: BotStrength.new(0.045, 0.25, 4.5, 0.6, 1.0, 1.2, 2.0, 0.2),
+	#                               狙い   反応  射撃  一発  ブリンク ダッシュ スライディング サーチ シールド
+	Level.WEAK: BotStrength.new(0.12, 1.0, 1.8, 0.05, 0.08, 0.15, 0.1, 0.02, 0.15),
+	Level.NORMAL: BotStrength.new(0.07, 0.5, 3.0, 0.2, 0.25, 0.5, 0.35, 0.06, 0.6),
+	Level.STRONG: BotStrength.new(0.045, 0.25, 4.5, 0.6, 1.0, 1.2, 2.0, 0.2, 2.0),
 }
 
 
 func _init(p_aim_error: float, p_reaction: float, p_fire_rate: float, p_full_shot_rate: float,
-		p_blink_rate: float, p_dash_rate: float, p_slide_rate: float, p_scan_rate: float) -> void:
+		p_blink_rate: float, p_dash_rate: float, p_slide_rate: float, p_scan_rate: float, p_shield_rate: float) -> void:
 	aim_error = p_aim_error
 	reaction = p_reaction
 	fire_rate = p_fire_rate
@@ -40,6 +41,7 @@ func _init(p_aim_error: float, p_reaction: float, p_fire_rate: float, p_full_sho
 	dash_rate = p_dash_rate
 	slide_rate = p_slide_rate
 	scan_rate = p_scan_rate
+	shield_rate = p_shield_rate
 
 
 static func of(level: Level) -> BotStrength:

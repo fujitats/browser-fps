@@ -11,6 +11,7 @@ class Tally extends RefCounted:
 	var blink: int = 0
 	var dash: int = 0
 	var slide: int = 0
+	## サーチとシールド
 	var scan: int = 0
 	var broken: Array[String] = []
 	## いちばん長く同じ場所に止まっていた更新の数
@@ -26,7 +27,7 @@ class Before extends RefCounted:
 	var sliding: bool
 	var dashing: bool
 	var blinking: bool
-	var scan_ready_at: float = 0.0
+	var skill_ready_at: float = 0.0
 	var slid_at: float = -INF
 	var blinked_at: float = -INF
 	var scanned_at: float = -INF
@@ -93,7 +94,7 @@ func _check(tally: Tally, last: Before, bot: Fighter, time: float) -> void:
 		last.sliding = false
 		last.dashing = false
 		last.blinking = false
-		last.scan_ready_at = 0.0
+		last.skill_ready_at = 0.0
 	elif bot.alive:
 		var moved: float = sqrt((bot.x - last.x) ** 2 + (bot.z - last.z) ** 2)
 		var limit: float = Rules.SPRINT_SPEED
@@ -115,9 +116,10 @@ func _check(tally: Tally, last: Before, bot: Fighter, time: float) -> void:
 		tally.blink += 1
 		_wait(tally, "ブリンク", time - last.blinked_at, Rules.BLINK_INTERVAL)
 		last.blinked_at = time
-	if bot.scan_ready_at > last.scan_ready_at:
+	if bot.skill_ready_at > last.skill_ready_at:
 		tally.scan += 1
-		_wait(tally, "サーチ", time - last.scanned_at, Rules.SCAN_INTERVAL)
+		if last.skill_ready_at > time - DT - 1e-6 and last.scanned_at > -INF: # 待ち時間は、サーチとシールドで1つ
+			tally.broken.append("スキルを、待ち時間のうちに使い直した")
 		last.scanned_at = time
 	tally.dash += int(moves.dashing and not last.dashing)
 	last.x = bot.x
@@ -125,7 +127,7 @@ func _check(tally: Tally, last: Before, bot: Fighter, time: float) -> void:
 	last.sliding = bot.sliding
 	last.dashing = moves.dashing
 	last.blinking = blinking
-	last.scan_ready_at = bot.scan_ready_at
+	last.skill_ready_at = bot.skill_ready_at
 
 
 func _wait(tally: Tally, skill: String, waited: float, interval: float) -> void:
@@ -145,7 +147,7 @@ func test_強いほど多く使い_待ち時間と弾と速さの決まりを守
 	var weak: Tally = _watch(BotStrength.Level.WEAK, 60)
 	var normal: Tally = _watch(BotStrength.Level.NORMAL, 60)
 	var strong: Tally = _watch(BotStrength.Level.STRONG, 60)
-	gut.p("まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ: 弱 %s 中 %s 強 %s" % [_uses(weak), _uses(normal), _uses(strong)])
+	gut.p("まとめ撃ち・ブリンク・ダッシュ・スライディング・スキル: 弱 %s 中 %s 強 %s" % [_uses(weak), _uses(normal), _uses(strong)])
 	for tally: Tally in [weak, normal, strong]:
 		assert_eq(tally.broken, [] as Array[String])
 		assert_lt(tally.still, 180, "3秒以上、同じ場所で動けなくならない")
@@ -166,7 +168,7 @@ func test_使う割合は_強いほど高い() -> void:
 	var weak: BotStrength = BotStrength.of(BotStrength.Level.WEAK)
 	var normal: BotStrength = BotStrength.medium()
 	var strong: BotStrength = BotStrength.of(BotStrength.Level.STRONG)
-	for rate: StringName in [&"fire_rate", &"full_shot_rate", &"blink_rate", &"dash_rate", &"slide_rate", &"scan_rate"]:
+	for rate: StringName in [&"fire_rate", &"full_shot_rate", &"blink_rate", &"dash_rate", &"slide_rate", &"scan_rate", &"shield_rate"]:
 		assert_gt(weak.get(rate), 0.0, rate)
 		assert_lt(weak.get(rate), normal.get(rate), rate)
 		assert_lt(normal.get(rate), strong.get(rate), rate)

@@ -81,7 +81,7 @@ func test_低い画面でも_弧とアイコンがほかの表示に重ならな
 		screen.size = window
 		hud.show_play(play, 0.0, 0.0)
 		await wait_process_frames(2)
-		var icons: Array[Rect2] = [hud._scan.key.get_global_rect(), hud._blink.key.get_global_rect(), hud._scan.get_global_rect(), hud._blink.get_global_rect()]
+		var icons: Array[Rect2] = [hud._skill.key.get_global_rect(), hud._blink.key.get_global_rect(), hud._skill.get_global_rect(), hud._blink.get_global_rect()]
 		for icon: Rect2 in icons:
 			assert_true(Rect2(window / 2.0, window / 2.0).encloses(icon), "%s の右下に収まる" % window)
 			for other: Control in [hud._ammo_box, hud._health, hud._health_bar, hud._scores, hud._kills, hud._feed, hud._dead, hud._seen]:

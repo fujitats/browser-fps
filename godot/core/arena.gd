@@ -94,6 +94,11 @@ static func name_of(p_number: int) -> String:
 	return MAPS[p_number - FIRST].NAME if has(p_number) else "マップ %d" % p_number
 
 
+## 上面がこの高さ以上のものには乗れない。決めていないマップ(CLOSED がない)では、どこにでも乗れる。
+static func closed_of(p_number: int) -> float:
+	return MAPS[p_number - FIRST].get_script_constant_map().get("CLOSED", INF)
+
+
 static func has(p_number: int) -> bool:
 	return p_number >= FIRST and p_number < FIRST + COUNT
 
@@ -107,6 +112,8 @@ static func _make(p_number: int) -> Layout:
 	var layout: Layout = Layout.new()
 	var map: GDScript = MAPS[p_number - FIRST]
 	layout.boxes = map.boxes()
+	for b: MapBox in layout.boxes:
+		b.closed = b.y1 >= closed_of(p_number) - 1e-3
 	layout.spawns = map.SPAWNS
 	layout.waypoints = map.waypoints()
 	layout.near = _build_cells(layout.boxes, SIZE, 1.0, NEAR_MARGIN)

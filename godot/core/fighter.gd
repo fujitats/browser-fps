@@ -10,6 +10,8 @@ var color: int
 var skin: int = Skins.PLAIN
 var yaw: float = 0.0
 var pitch: float = 0.0
+## スコープを覗いているか(ボットなら、まとめ撃ちを構えているか)。見た目だけに使う
+var scoping: bool = false
 var hp: int = Rules.MAX_HP
 var alive: bool = true
 ## 上限が変わったときに合わせた体力と、その丸める前の割合。体力がそのままなら、次もこの割合から求める
@@ -32,7 +34,15 @@ var life: int = 0
 var respawn_at: float = 0.0
 ## 復活した後の無敵が終わる時刻。分身は無敵にならない
 var guard_until: float = 0.0
-var scan_ready_at: float = 0.0
+## 次にスキルを使える時刻。どのスキルでも同じものを使う
+var skill_ready_at: float = 0.0
+## 最後に使ったスキル。待ち時間の長さが決まる
+var skill_used: Skill.Kind = Skill.Kind.SCAN
+## シールドを出した時刻と、消える時刻
+var shield_from: float = 0.0
+var shield_until: float = 0.0
+## スピードの効果が終わる時刻
+var boost_until: float = 0.0
 var weapon: Weapon
 var brain: BotBrain = null
 ## このボットだけの強さ。null なら、試合の設定(GameWorld.bot_level)に従う

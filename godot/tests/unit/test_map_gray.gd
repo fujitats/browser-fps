@@ -111,6 +111,7 @@ func test_人と弾とスキルと銃の色は_どのマップでも変わらな
 		assert_has(_colors(arena._gun), _look(0xc2602a), "自分の銃")
 		for heavy: bool in [false, true]:
 			arena.add_tracer(_shot_event(heavy), false)
+			arena.show_shots()
 			assert_eq(Color(arena._tracers[-1].material.albedo_color, 1.0), _look(0x7ae8ff if heavy else 0xfff1a8), "弾の線")
 
 
