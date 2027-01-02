@@ -77,6 +77,19 @@ func test_触れると体力が戻って弾が満タンになり_1回だけ() ->
 	assert_eq(_world.corpses.all.size(), 0)
 
 
+func test_分身の体を吸収しても_スキルの待ち時間が消える() -> void:
+	_kill(_clone)
+	_go(Corpse.READY + 0.1)
+	_me.skill_ready_at = _world.time + 9.0
+	_world.take_events()
+	_put(_me, 0.0)
+	_world.update(DT)
+	assert_eq(_world.corpses.all.size(), 0, "体力も弾も満タンでも、待ち時間があれば吸収する")
+	assert_eq(_me.skill_ready_at, 0.0)
+	var told: Array[GameEvent] = _world.take_events().filter(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.SCAN)
+	assert_eq(told.map(func(e: GameEvent) -> Array: return [e.only, e.wait]), [[_me.id, 0.0]], "吸収した人にだけ知らせる")
+
+
 func test_持ち主も自分の分身の体を吸収できる() -> void:
 	_kill(_clone)
 	_world.respawn(_foe.id, _foe.life)
