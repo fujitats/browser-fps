@@ -350,7 +350,7 @@ func test_無敵の相手は体が半透明に光り_終わると戻る() -> voi
 	var p: Snapshot.PlayerView = _main.play.buffer.latest().find(2).copy()
 	var avatar: Avatar = Avatar.new(p)
 	add_child_autofree(avatar)
-	assert_eq(avatar._materials.size(), 6, "体のすべての部品")
+	assert_eq(avatar._materials.size(), 8, "体のすべての部品と、リロードの左手と弾倉")
 	for guard: float in [0.0, 3.0, 0.0]:
 		p.guard = guard
 		avatar.show_state(p.copy()) # 画面は、位置を補った写しを描く

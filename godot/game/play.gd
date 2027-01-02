@@ -160,7 +160,9 @@ func _move_input() -> MoveInput:
 
 
 func _pose() -> Pose:
-	return Pose.of(body, yaw, pitch, life)
+	var pose: Pose = Pose.of(body, yaw, pitch, life)
+	pose.scoping = controls.scoping
+	return pose
 
 
 func _shoot() -> void:

@@ -55,11 +55,11 @@ func test_いつもの姿のほかに_10個ある() -> void:
 	assert_eq([names.size(), pictures.size()], [11, 10], "名前も絵も、どれも違う")
 
 
-## 銃を除く体の箱と、赤い線の形。
+## 銃とその光を除く体の箱と、赤い線の形。
 func _body(avatar: Avatar) -> Array:
 	var shapes: Array = []
 	for part: MeshInstance3D in avatar.find_children("*", "MeshInstance3D", true, false):
-		if part != avatar._gun:
+		if part != avatar._gun and not avatar._gun.is_ancestor_of(part):
 			var at: Transform3D = part.transform
 			var node: Node = part.get_parent()
 			while node != avatar:
@@ -80,7 +80,7 @@ func test_どのスキンでも_体の形と線は同じ() -> void:
 			avatar.show_state(p)
 			if skin == Skins.PLAIN:
 				usual = _body(avatar)
-				assert_eq(usual.size(), 5 + 3, "箱5つと線3つ")
+				assert_eq(usual.size(), 5 + 2 + 4, "箱5つと、リロードの左手と弾倉と、線4つ")
 			assert_eq(_body(avatar), usual, SkinArt.name_of(skin))
 
 

@@ -19,6 +19,9 @@ const FAR_SHOT: float = 30.0
 ## 進んだ距離をため、1歩ぶんになったら知らせる。ためた距離は止まっても捨てないので、小刻みに止まっても足音は消せない。
 class Steps extends RefCounted:
 	var left: bool = false
+	## いまの歩き方の、1歩で進む距離
+	var stride: float = STRIDE_WALK
+	var _count: int = 0
 	var _walked: float = STRIDE_WALK / 2.0 # 歩き出してすぐ鳴るように、半歩ためておく
 	var _rest: float = 0.0
 	## 最近の進んだ距離と、かかった秒
@@ -49,7 +52,7 @@ class Steps extends RefCounted:
 		_rest = 0.0
 		_walked += distance
 		var sound: SoundCue.Name = SoundCue.Name.STEP_WALK
-		var stride: float = STRIDE_WALK
+		stride = STRIDE_WALK
 		if crouch > 0.5:
 			sound = SoundCue.Name.STEP_CROUCH
 			stride = STRIDE_CROUCH
@@ -60,9 +63,14 @@ class Steps extends RefCounted:
 			return null
 		_walked = minf(_walked - stride, stride / 2.0) # 余りは次の1歩に回す
 		left = not left
+		_count += 1
 		var cue: SoundCue = SoundCue.new(sound)
 		cue.left = left
 		return cue
+
+	## これまでの歩数。次の1歩の途中まで数える。見た目の脚(Gait)を足音に合わせるため。
+	func taken() -> float:
+		return _count + _walked / stride
 
 
 ## 前の更新での自分。

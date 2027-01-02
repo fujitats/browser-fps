@@ -124,6 +124,7 @@ func think(world: GameWorld, bot: Fighter, dt: float) -> void:
 		_search(world, dt)
 	if _jump or (not _path.is_empty() and _path[0].jump): # 木箱などへは、走らずに跳び乗る
 		_moves.stop_dash()
+	_bot.scoping = _aim_left > 0.0
 	_blocked = _moves.step(_bot, _vx, _vz, _jump, dt)
 	_bot = null
 	_found = null

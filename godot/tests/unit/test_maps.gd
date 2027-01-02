@@ -380,7 +380,10 @@ func test_画面は_いまのマップだけを見せる() -> void:
 	for number: int in _numbers():
 		Arena.use(number)
 		arena.add_tracer(_shot_event(false), false)
+		arena.show_shots()
+		arena.add_tracer(_shot_event(false), false)
 		arena.show_map()
+		arena.show_shots() # 前のマップで待っていた射撃も捨てる
 		assert_eq(arena._maps.keys().filter(func(n: int) -> bool: return arena._maps[n].visible), [number])
 		assert_eq(arena._tracers.size(), 0)
 		skies[arena._environment.background_color] = true
@@ -406,6 +409,7 @@ func test_試合の途中で初めて出る見た目は_始める前に一度描
 	foe.owner = 0 # 敵。輪郭の線も出る
 	arena.show_players([view, foe], 1)
 	arena.add_tracer(_shot_event(true), false)
+	arena.show_shots()
 	arena.add_tracer(_shot_event(false), true)
 	arena.burst(6, KillStyle.of(false, 1)) # 倒したときの爆発と血の跡
 	arena.prepare_maps()

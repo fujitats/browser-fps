@@ -268,6 +268,7 @@ func test_弾の線は_弾の数だけ引く() -> void:
 		for i: int in count - 1:
 			shot.more.append(PackedFloat64Array([float(i + 1), 1.0, 9.0]))
 		view.add_tracer(shot, false)
+		view.show_shots()
 		var points: PackedVector3Array = view._tracers[-1].node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		assert_eq(points.size(), count * 2)
 		assert_eq(points[-1], Vector3(count - 1, 1.0, 9.0))
