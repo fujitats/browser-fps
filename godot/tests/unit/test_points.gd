@@ -42,11 +42,12 @@ func test_本人を倒すと1点増え_倒されると半点減る_ボットも�
 	assert_eq(_points(), [["0.5", "0.5"], ["-0.5", "-0.5"], ["1.0", "1.0"]])
 
 
-func test_分身を倒しても_誰のポイントも変わらない() -> void:
+func test_敵の分身を倒すと_ボットも01点増え_持ち主は減らない() -> void:
 	_kill(_me, _foe)
 	_kill(_me, _clone_of(_foe))
 	_kill(_bot, _world.clones_of(_foe.id)[1])
-	assert_eq(_points(), [["1.0", "1.0"], ["-0.5", "-0.5"], ["0.0", "0.0"]])
+	assert_eq(_points(), [["1.1", "1.1"], ["-0.5", "-0.5"], ["0.1", "0.1"]])
+	assert_eq([_me.kills, _bot.kills], [1, 0], "撃破には数えない")
 
 
 func test_分身が本人を倒した分は_持ち主のポイントになる() -> void:
@@ -55,15 +56,19 @@ func test_分身が本人を倒した分は_持ち主のポイントになる() 
 	_kill(mine, _bot)
 	assert_eq(_points()[0], ["0.5", "0.5"])
 	_kill(mine, _clone_of(_bot))
-	assert_eq(_points()[0], ["0.5", "0.5"], "分身が分身を倒しても増えない")
+	assert_eq(_points()[0], ["0.6", "0.6"], "分身が敵の分身を倒した分も、持ち主に付く")
+	_kill(_me, mine)
+	assert_eq(_points()[0], ["0.6", "0.6"], "自分の分身を倒しても増えない")
 
 
 func test_何度足し引きしても_小数の誤差が出ない() -> void:
-	assert_eq(Points.of(1, 2), 0, "1 - 0.5 - 0.5 は、ちょうど 0")
+	assert_eq(Points.of(1, 2, 0), 0, "1 - 0.5 - 0.5 は、ちょうど 0")
 	for i: int in 1000:
-		assert_eq(Points.of(i, 2 * i + 1), Points.of(0, 1))
-	assert_eq([[0, 0], [1, 2], [0, 1], [3, 1], [100, 203]].map(func(n: Array) -> String: return Points.text(Points.of(n[0], n[1]))),
-		["0.0", "0.0", "-0.5", "2.5", "-1.5"])
+		assert_eq(Points.of(i, 2 * i + 1, 0), Points.of(0, 1, 0))
+		assert_eq(Points.of(0, i, 5 * i), 0, "0.1 を5回足すと、ちょうど 0.5")
+	# [撃破, 倒された数, 分身を倒した数]
+	assert_eq([[0, 0, 0], [1, 2, 0], [0, 1, 0], [3, 1, 0], [100, 203, 0], [2, 0, 3], [0, 1, 1], [0, 1, 6], [1, 3, 5], [0, 0, 10]].map(func(n: Array) -> String: return Points.text(Points.of(n[0], n[1], n[2]))),
+		["0.0", "0.0", "-0.5", "2.5", "-1.5", "2.3", "-0.4", "0.1", "0.0", "1.0"])
 
 
 # ---- 倒すと戻る体力 ----
@@ -119,6 +124,7 @@ func test_戻った量が_体力の横に少しの間だけ出る() -> void:
 func test_次のラウンドでは_ラウンドのポイントだけが0に戻る() -> void:
 	_world.clock.set_length(1.0)
 	_kill(_me, _foe)
+	_kill(_me, _clone_of(_foe))
 	while not _world.clock.resting: # ボットが動いて増える分は、終わったときの値と比べる
 		_world.update(DT)
 	var total: Array = _points().map(func(p: Array) -> String: return p[1])
@@ -148,6 +154,53 @@ func test_順位はポイントで決まり_同点は撃破の多い順_入っ�
 	var ids: Callable = func(p: Snapshot.PlayerView) -> int: return p.id
 	assert_eq(Ranking.by_round(players).map(ids), [4, 3, 2, 1, 5])
 	assert_eq(Ranking.by_total(players).map(ids), [3, 4, 2, 5, 1])
+
+
+func test_01点の差でも順位が変わり_表の順と分身の数の順位が同じになる() -> void:
+	_foe.deaths = 1
+	_foe.clone_kills = 6 # 0.1 点
+	_bot.deaths = 1
+	_bot.clone_kills = 7 # 0.2 点
+	_me.total_clone_kills = 1
+	var ids: Callable = func(p: Snapshot.PlayerView) -> int: return p.id
+	var shown: Array[Snapshot.PlayerView] = _world.snapshot().players
+	assert_eq(Ranking.by_round(shown).map(ids), [_bot.id, _foe.id, _me.id])
+	assert_eq(Ranking.by_total(shown).map(ids), [_me.id, _foe.id, _bot.id])
+	assert_eq([_bot, _foe, _me].map(func(p: Fighter) -> int: return Ranking.place_of(p, _world.players.values())), [1, 2, 3])
+
+
+func test_右上の表と結果に_01点の単位で出る() -> void:
+	_me.kills = 2
+	_me.clone_kills = 3 # 2.3 点
+	_me.total_kills = 12
+	_me.total_deaths = 3
+	_me.total_clone_kills = 4 # 10.9 点
+	_foe.deaths = 1
+	_foe.clone_kills = 1 # -0.4 点
+	_foe.total_deaths = 1
+	_foe.total_clone_kills = 1
+	var hud: Hud = add_child_autofree(Hud.new())
+	var shown: Snapshot = _world.snapshot()
+	hud._show_scores(shown.players, _me.id)
+	hud._result.show_result(shown, _me.id)
+	var texts: Callable = func(table: GridContainer) -> Array: return table.get_children().map(func(cell: Label) -> String: return cell.text)
+	assert_eq(texts.call(hud._scores).slice(10), ["自分", "2.3", "2 / 0", "10.9", "12 / 3", "ボット", "0.0", "0 / 0", "0.0", "0 / 0", "相手", "-0.4", "0 / 1", "-0.4", "0 / 1"])
+	assert_eq(texts.call(hud._result._round_table).slice(5), ["1", "自分", "2.3", "2", "0", "2", "ボット", "0.0", "0", "0", "3", "相手", "-0.4", "0", "1"])
+	assert_eq(texts.call(hud._result._total_table).slice(5), ["1", "自分", "10.9", "12", "3", "2", "ボット", "0.0", "0", "0", "3", "相手", "-0.4", "0", "1"])
+
+
+func test_分身を倒した数の欄が_欠けるか壊れた知らせは受け取らない() -> void:
+	_me.total_clone_kills = 2
+	var sent: Dictionary = Wire.from_snapshot(_world.snapshot())
+	assert_eq([Wire.to_snapshot(sent).find(_me.id).clone_kills, Wire.to_snapshot(sent).find(_me.id).total_clone_kills], [0, 2])
+	assert_false(sent.players[1].has("cloneKills"), "倒していない人には付けない")
+	for broken: Variant in [-1, 0.5, "1", null]:
+		for key: String in ["cloneKills", "totalCloneKills"]:
+			var bad: Dictionary = sent.duplicate(true)
+			bad.players[0][key] = broken
+			assert_null(Wire.to_snapshot(bad), "%s が %s" % [key, broken])
+	sent.players[0].erase("cloneKills")
+	assert_null(Wire.to_snapshot(sent))
 
 
 ## 撃破の多い順とは逆になる3人で、倒された人の分身が、ラウンドのポイントの順位と同じ数だけ出る。全体のポイントは見ない。
@@ -192,7 +245,7 @@ func test_オンラインでも_全員に同じポイントと順位と体力が
 		assert_eq(latest.find(2).hp, 70)
 		for order: Array[Snapshot.PlayerView] in [Ranking.by_round(latest.players), Ranking.by_total(latest.players)]:
 			assert_eq(order.map(func(p: Snapshot.PlayerView) -> Array: return [p.id, Points.text(p.round_points()), Points.text(p.total_points())]),
-				[[2, "1.0", "1.0"], [late, "0.0", "0.0"], [1, "-0.5", "-0.5"]])
+				[[2, "1.1", "1.1"], [late, "0.0", "0.0"], [1, "-0.5", "-0.5"]])
 	for network: FakeNetwork in rooms.values():
 		network._links.clear()
 

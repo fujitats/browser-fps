@@ -123,6 +123,8 @@ func _crowd(copies: int) -> Snapshot:
 		p.pitch = random.next() - 0.5
 		p.guard_until = 3.0
 		p.kills = i
+		p.clone_kills = i
+		p.total_clone_kills = i
 	world.time = 1234.5678901234
 	return world.snapshot()
 
