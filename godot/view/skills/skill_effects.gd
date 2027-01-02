@@ -121,7 +121,7 @@ class Puff extends Node3D:
 class Target extends Node3D:
 	func _init() -> void:
 		var bright: StandardMaterial3D = Ghost.material(SkillArt.SWAP)
-		bright.render_priority = 2 # 緑の影より上に描く
+		bright.render_priority = 2 # 自分の分身の影より上に描く
 		for grow: float in [0.0, 0.03]:
 			var half: Vector3 = Vector3(0.48 + grow, 0.0, 0.48 + grow)
 			add_child(Shapes.lines(Shapes.box_edges(-half, half + Vector3(0.0, 1.0, 0.0)), bright))

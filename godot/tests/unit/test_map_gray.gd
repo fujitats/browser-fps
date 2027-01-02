@@ -98,6 +98,7 @@ func test_人と弾とスキルと銃の色は_どのマップでも変わらな
 			p.id = i + 2
 			p.color = GameWorld.COLORS[i]
 			p.alive = true
+			p.hp = Rules.MAX_HP
 			players.append(p)
 		players[0].owner = 1
 		arena.show_players(players, 1)
@@ -105,7 +106,7 @@ func test_人と弾とスキルと銃の色は_どのマップでも変わらな
 			var worn: Array[Color] = _colors(arena._avatars[p.id])
 			for rgb: int in [p.color, 0xf0c7a0, 0x2b3345]: # 胴・頭・脚
 				assert_has(worn, _look(rgb), "マップ%d の人 %06x" % [number, p.color])
-		assert_eq(Color(arena._own_edge.albedo_color, 1.0), _look(0x2eff5b), "自分の分身の影")
+		assert_eq(arena._own_clones[2]._edge.albedo_color.to_html(false), _look(0x1ff2ff).to_html(false), "自分の分身の影")
 		assert_eq(Color(arena._ghost_edge.albedo_color, 1.0), _look(0xff4d2e), "サーチの影")
 		assert_has(_colors(arena._gun), _look(0xc2602a), "自分の銃")
 		for heavy: bool in [false, true]:

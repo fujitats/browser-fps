@@ -12,7 +12,6 @@ const SHOTGUN_KICK: float = 3.2
 const SHOTGUN_FLASH: float = 0.36
 const PELLET_MARK: float = 0.07
 const MARK_COLOR: int = 0xff4d2e
-const OWN_CLONE_COLOR: int = 0x2eff5b
 ## 影の塗りの濃さ。輪郭は透けさせない
 const GHOST_FILL: float = 0.3
 ## 倒した相手が爆ぜる高さ(足元から m)
@@ -57,9 +56,7 @@ var _ghost_edge: StandardMaterial3D = Ghost.material(MARK_COLOR)
 var _skills: SkillEffects = SkillEffects.new()
 var _shown_at: int = 0
 ## 自分の分身の影。分身の番号ごと
-var _own_clones: Dictionary[int, Ghost] = {}
-var _own_fill: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
-var _own_edge: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
+var _own_clones: Dictionary[int, CloneGhost] = {}
 ## 描き方の違う素材の見本。同じ描き方の素材が1つもなくなると、描くためのプログラムが捨てられ、次に使うときに作り直して画面が止まるので、持ち続ける
 var _samples: Array[Material] = _make_samples()
 var _skin_textures: Array[Texture2D] = []
@@ -97,10 +94,6 @@ func _ready() -> void:
 	add_child(_ghosts)
 	add_child(_corpses)
 	add_child(_skills)
-	_own_fill.albedo_color.a = GHOST_FILL
-	_own_edge.albedo_color.a = 1.0
-	for material: StandardMaterial3D in [_own_fill, _own_edge]:
-		material.render_priority = 1 # サーチの影と重なったら、緑を上に描く
 
 
 func _build_light() -> void:
@@ -275,12 +268,13 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool 
 			_own_clones.erase(id)
 
 
-## 自分の分身は、サーチと同じ作りの緑の影をいつも重ね、壁越しにも見せる。出すのは持ち主の画面だけ。
+## 自分の分身は、サーチと同じ作りの影をいつも重ね、残り体力を色で見せる。壁越しにも見える。出すのは持ち主の画面だけ。
 func _show_own_clone(p: Snapshot.PlayerView, shown: bool) -> void:
 	if not _own_clones.has(p.id):
-		_own_clones[p.id] = Ghost.new(_own_fill, _own_edge)
+		_own_clones[p.id] = CloneGhost.new()
 		add_child(_own_clones[p.id])
 	_own_clones[p.id].visible = shown
+	_own_clones[p.id].show_hp(p.hp)
 	_own_clones[p.id].place(Vector3(p.x, p.y, p.z), p.crouch)
 
 

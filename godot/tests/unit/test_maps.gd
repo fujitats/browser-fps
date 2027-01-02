@@ -402,7 +402,7 @@ func test_試合の途中で初めて出る見た目は_始める前に一度描
 	assert_eq(arena._camera.get_child_count(), nodes, "見本は片付ける")
 	var view: Snapshot.PlayerView = Snapshot.PlayerView.new()
 	view.id = 5
-	view.owner = 1 # 自分の分身。緑の影も出る
+	view.owner = 1 # 自分の分身。体力の色の影も出る
 	view.alive = true
 	view.guard = 3.0
 	var foe: Snapshot.PlayerView = view.copy()
