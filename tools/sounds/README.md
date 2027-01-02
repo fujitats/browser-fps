@@ -1,6 +1,6 @@
 # 効果音の素材
 
-`godot/assets/sounds/` の音は、下の録音を切り出し、重ね、音量をそろえて作ったものです（キルの音だけは、録音を使わずに合成しています。後の「キルの音」を見てください）。元の録音は大きいので、リポジトリには入れていません。
+`godot/assets/sounds/` の音は、下の録音を切り出し、重ね、音量をそろえて作ったものです（キルの音と、全弾の一発に重ねる音は、録音を使わずに合成しています。後の「キルの音」と「全弾の一発の衝撃とこだま」を見てください）。元の録音は大きいので、リポジトリには入れていません。
 
 元の録音は、すべて **CC0 1.0**（著作権を放棄したもの。商用でも、表記なしで使えます）です。2027年1月1日に、それぞれの配布ページの表示で確かめました。作者の名前は、義務ではありませんが、お礼として残します。
 
@@ -33,6 +33,21 @@ godot --headless --path godot --import
 ```bash
 python tools/sounds/make_kill_sounds.py godot/assets/sounds
 godot --headless --path godot --import
+```
+
+## 全弾の一発の衝撃とこだま
+
+`boom_1`・`boom_2`（スコープの一発の録音に重ねる、低い「ドン」と太い破裂、まわりから返るこだま）は、`make_heavy_sounds.py` が波とノイズの計算だけで合成した、このリポジトリの自作の音です。録音や、ほかの人の素材は使っていません。**CC0 1.0** とし、商用でも、表記なしで使えます。
+
+```bash
+python tools/sounds/make_heavy_sounds.py godot/assets/sounds
+godot --headless --path godot --import
+```
+
+重ねる強さは `godot/view/sound_recipes.gd` の `HEAVY_` で始まる値です。変えたら、次の行で、試合と同じ残響と音割れの防止を通した wav を書き出して聞き比べます。後の「スキンごとの足音と銃声」の `LEVELS` も測り直します。
+
+```bash
+godot --headless --path godot -s tests/export_heavy_shot.gd -- <書き出すフォルダー>
 ```
 
 ## スキンごとの足音と銃声

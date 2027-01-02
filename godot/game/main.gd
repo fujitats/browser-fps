@@ -323,7 +323,7 @@ func _notification(what: int) -> void:
 
 func _release_all() -> void:
 	_held.clear()
-	play.controls.release_all()
+	play.release_all()
 
 
 func _input(event: InputEvent) -> void:

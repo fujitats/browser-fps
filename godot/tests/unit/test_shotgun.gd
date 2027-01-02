@@ -181,6 +181,32 @@ func test_一時停止や復活をはさむと_離しても撃たない() -> voi
 	assert_eq(_fired(), 0)
 
 
+func test_撃てるようになるのを待つ間に一時停止すると_撃たない() -> void:
+	await _start()
+	_button(MOUSE_BUTTON_LEFT)
+	_run(1)
+	_button(MOUSE_BUTTON_LEFT, false)
+	_button(MOUSE_BUTTON_RIGHT)
+	_button(MOUSE_BUTTON_RIGHT, false)
+	_main.pause()
+	_run(ceili(Rules.FIRE_INTERVAL / DT) * 2)
+	assert_eq([_fired(), _main.play.weapon.ammo], [0, Rules.MAGAZINE - 1])
+
+
+func test_弾が残っていても_リロード中の合図は_終わってから撃たない() -> void:
+	await _start()
+	_button(MOUSE_BUTTON_LEFT)
+	_run(1)
+	_button(MOUSE_BUTTON_LEFT, false)
+	_main.play.reload()
+	_run(roundi((Rules.RELOAD_TIME - 0.1) / DT))
+	assert_true(_main.play.weapon.reloading, "終わる少し前")
+	_button(MOUSE_BUTTON_RIGHT)
+	_button(MOUSE_BUTTON_RIGHT, false)
+	_run(30)
+	assert_eq([_fired(), _main.play.weapon.ammo, _main.play.weapon.reloading], [0, Rules.MAGAZINE, false])
+
+
 # ---- ボット ----
 
 func test_ボットのまとめ撃ちは_すぐ近くならショットガン_離れていればスコープの一発() -> void:

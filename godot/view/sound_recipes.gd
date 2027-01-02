@@ -15,6 +15,12 @@ const GUN_ECHO: float = 0.1
 const GUN_ECHO_INDOOR: float = 0.5
 ## 遠くで録った銃声は、同じ波の高さでも厚く大きく聞こえるので、近くの録音とそろうように下げる
 const GUN_FAR: float = 0.55
+## 全弾の一発に重ねる、低い衝撃とこだまの強さ
+const HEAVY_BOOM: float = 0.78
+const HEAVY_BOOM_FAR: float = 0.44
+## 重ねた分だけ、壁の向こうと遠くの一発を下げ、聞き取れる遠さが延びないようにする。低い音は壁を抜けて残るので、壁の向こうは多めに下げる
+const HEAVY_HELD_BLOCKED: float = 0.85
+const HEAVY_HELD_FAR: float = 0.93
 
 ## 相手の動きの音が届く距離(m)。しゃがめば忍び足になり、ダッシュは遠くまで聞こえる
 const REACH_STEP_CROUCH: float = 5.0
@@ -66,6 +72,8 @@ static func make(cue: SoundCue) -> SoundSpec:
 		SoundCue.Name.HEAVY_SHOT:
 			_gun(s, cue, 1.05, GUN_NEAR * 1.6)
 			s.clip(SoundClips.Kind.HEAVY_FAR if cue.far else SoundClips.Kind.HEAVY, cue.take, GUN_FAR if cue.far else 1.0)
+			s.clip(SoundClips.Kind.BOOM, cue.take, HEAVY_BOOM_FAR if cue.far else HEAVY_BOOM)
+			s.volume *= heavy_held(cue.far, cue.blocked)
 		SoundCue.Name.SHOTGUN:
 			_gun(s, cue, 1.0, GUN_NEAR * 1.3)
 			ShotgunSound.add_to(s, cue)
@@ -182,6 +190,11 @@ static func _place(s: SoundSpec, priority: int, volume: float, echo: float, near
 	s.echo = echo
 	s.near = near
 	s.reach = reach
+
+
+## 全弾の一発の、遠くと壁の向こうでの大きさの倍率。
+static func heavy_held(far: bool, blocked: bool) -> float:
+	return (HEAVY_HELD_FAR if far else 1.0) * (HEAVY_HELD_BLOCKED if blocked else 1.0)
 
 
 ## 銃声に共通の決まり。

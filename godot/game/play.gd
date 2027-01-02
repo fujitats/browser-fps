@@ -102,6 +102,12 @@ func release_aim() -> void:
 		_shoot_shotgun()
 
 
+## 一時停止などで、入力を捨てるとき。撃てるのを待っていたショットガンもやめる。
+func release_all() -> void:
+	controls.release_all()
+	_shotgun_left = 0.0
+
+
 ## 左右どちらかのボタンを押したとき。復活後の無敵はここで終わる。
 func click() -> void:
 	if guarded and not resting:
@@ -172,6 +178,9 @@ func _shoot() -> void:
 
 
 func _shoot_shotgun() -> void:
+	if weapon.reloading: # 待つのは連射の間隔だけ。リロードが終わった直後に、込めたばかりの弾を使い切らない
+		_shotgun_left = 0.0
+		return
 	if weapon.ammo == 0:
 		_shotgun_left = 0.0
 		reload()
