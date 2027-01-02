@@ -108,7 +108,7 @@ func test_狭い画面でも_撃破と吸収の文字が_下の隅の表示に�
 	play.controls.scoping = true
 	for i: int in 3:
 		hud.add_kill("ながいなまえのプレイヤーの分身", SkinLook.new(3, 1))
-	hud.show_absorb(50)
+	hud.show_absorb(Corpse.HEAL)
 	for window: Vector2 in [Vector2(480, 270), Vector2(426, 240), Vector2(640, 360), Vector2(800, 240), Vector2(800, 360), Vector2(640, 480), Vector2(960, 480), Vector2(1280, 720)]:
 		screen.size = window
 		hud.show_play(play, 0.0, 0.0)
