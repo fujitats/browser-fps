@@ -35,6 +35,7 @@ func find(id: int) -> Corpse:
 ## dt 秒進め、吸収された分の出来事を返す。time は試合の時刻で、スキルの待ち時間が残っているかを見る(渡さなければ、残っていないものとする)。1つの体は、いちばん近い1人だけが吸収する。
 func update(dt: float, players: Array, time: float = INF) -> Array[GameEvent]:
 	var events: Array[GameEvent] = []
+	var fed: Dictionary[Fighter, bool] = {} # この更新で吸収した人。スキルの待ち時間はもう消えるので、次の体を吸収する理由にしない
 	for corpse: Corpse in all.duplicate():
 		corpse.left -= dt
 		corpse.age += dt
@@ -47,10 +48,11 @@ func update(dt: float, players: Array, time: float = INF) -> Array[GameEvent]:
 			continue
 		var taker: Fighter = null
 		for p: Fighter in players:
-			if can_absorb(p, time) and corpse.touches(p) and (taker == null or corpse.distance_to(p) < corpse.distance_to(taker)):
+			if can_absorb(p, INF if fed.has(p) else time) and corpse.touches(p) and (taker == null or corpse.distance_to(p) < corpse.distance_to(taker)):
 				taker = p
 		if taker != null:
 			all.erase(corpse)
+			fed[taker] = true
 			events.append(_absorb(taker, corpse))
 	return events
 

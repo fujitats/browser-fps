@@ -99,5 +99,27 @@ func test_体力も弾も満タンなら_スキルの待ち時間があるとき
 	assert_eq(_me.skill_ready_at, 0.0)
 
 
+## 待ち時間は1つ目で消えるので、2つ目は、体力がまだ足りないときだけ吸収する。
+func test_体が重なっていても_スキルの待ち時間のために使うのは1つだけ() -> void:
+	for taker_is_bot: bool in [false, true]:
+		for row: Array in [[Rules.MAX_HP, 1], [10, 0]]: # [体力, 残る体の数]
+			before_each()
+			var taker: Fighter = _bot if taker_is_bot else _me
+			var label: String = "%s、体力 %d" % [taker.name, row[0]]
+			taker.hp = row[0]
+			_use_all(taker)
+			for i: int in 2:
+				_world.corpses.leave(taker)
+				_world.corpses.all[-1].age = Corpse.READY
+			_world.take_events()
+			_world.update(1.0 / 60.0)
+			var absorbed: Array[GameEvent] = _world.take_events().filter(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.ABSORB)
+			assert_eq(_world.corpses.all.size(), row[1], label)
+			assert_eq(absorbed.size(), 2 - (row[1] as int), label)
+			assert_true(_is_ready(taker), label)
+			_world.update(1.0 / 60.0)
+			assert_eq(_world.corpses.all.size(), row[1], label + ": 次の更新でも使わない")
+
+
 func test_版の印がある() -> void:
 	assert_has(WireVersion.marks(), "absorbskills")
