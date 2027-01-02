@@ -44,8 +44,8 @@ class PlayerView extends RefCounted:
 	var owner: int = 0
 	## グラップルのワイヤーの先。撃ち込んでいなければ空
 	var hook: PackedFloat64Array = PackedFloat64Array()
-	## シールドを出しているか
-	var shield: bool = false
+	## シールドの残り秒。0 なら出していない
+	var shield: float = 0.0
 	## スピードの効果中か
 	var boost: bool = false
 	## この命の間に、入れ替えで場所が飛んだ回数

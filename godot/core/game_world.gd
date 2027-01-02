@@ -387,8 +387,8 @@ func scan_from(id: int, pose: Pose) -> GameEvent:
 
 
 ## スキルを使う。使えたかと待ち時間は、使った人だけに届く知らせにし、同じものを返す。倒れていて使えなければ null。
-## グラップルの動きは本人の画面の体が持つので、ここで決めるのは使えるかどうかだけ。target は、入れ替わる分身の番号。
-func use_skill(id: int, pose: Pose, kind: Skill.Kind, target: int = 0) -> GameEvent:
+## グラップルの動きは本人の画面の体が持つので、ここで決めるのは使えるかどうかだけ。target は、入れ替わる分身の番号。ask は、本人が付けた頼みの番号で、答えにそのまま返す。
+func use_skill(id: int, pose: Pose, kind: Skill.Kind, target: int = 0, ask: int = 0) -> GameEvent:
 	if kind == Skill.Kind.SCAN:
 		return scan_from(id, pose)
 	var user: Fighter = _current(id, pose.life)
@@ -398,6 +398,7 @@ func use_skill(id: int, pose: Pose, kind: Skill.Kind, target: int = 0) -> GameEv
 	var result: GameEvent = GameEvent.new(GameEvent.Kind.SKILL)
 	result.only = user.id
 	result.skill = kind
+	result.ask = ask
 	_events.append(result)
 	result.wait = user.skill_ready_at - time
 	if result.wait > 0.0:
@@ -426,7 +427,12 @@ func use_skill(id: int, pose: Pose, kind: Skill.Kind, target: int = 0) -> GameEv
 
 
 func is_shielded(player: Fighter) -> bool:
-	return player.alive and time < player.shield_until - 1e-6
+	return shield_left(player) > 0.0
+
+
+## シールドの残り秒。出していなければ 0。
+func shield_left(player: Fighter) -> float:
+	return player.shield_until - time if player.alive and time < player.shield_until - 1e-6 else 0.0
 
 
 ## その時刻の位置と姿勢。記録がないときと、復活をまたぐときは今のもの。
@@ -463,12 +469,12 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	if not shooter.alive:
 		return false
 	shooter.guard_until = 0.0 # 無敵のまま撃てないよう、クリックの知らせがなくてもここで終える。ボットもここを通る
+	shooter.shield_until = minf(shooter.shield_until, time) # 盾を出したままは撃てない。撃った本人の画面ではもう消えているので、遅れなどで弾を出せなくても消す
 	# ボットの射撃は通信を通らないので、人の手元と同じく猶予なし。正解の記録との突き合わせのときだけ、猶予を残す
 	var grace: float = 0.0 if shooter.bot and bots_use_skills else RELOAD_GRACE
 	var bullets: int = shooter.weapon.try_fire(grace, scoped or shotgun)
 	if bullets == 0:
 		return false
-	shooter.shield_until = minf(shooter.shield_until, time) # 盾を出したままは撃てない
 	var origin: PackedFloat64Array = PackedFloat64Array([shooter.x, shooter.eye_height(), shooter.z])
 	var rewound: float = maxf(time - MAX_REWIND, minf(time, view_time))
 	var targets: Dictionary[Fighter, Pose] = {}
@@ -693,7 +699,7 @@ func snapshot() -> Snapshot:
 		v.guard = guard_left(p)
 		v.owner = p.owner
 		v.hook = p.hook
-		v.shield = is_shielded(p)
+		v.shield = shield_left(p)
 		v.boost = p.alive and time < p.boost_until
 		v.warp = p.warp
 		# 足し算の誤差で3秒を超え、「4秒後」と出ないようにする

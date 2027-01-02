@@ -174,7 +174,7 @@ func test_シールド_前からの弾だけを_続く間だけ防ぐ() -> void:
 		_world.use_skill(user.id, Pose.of(user, yaw, 0.0, user.life), Skill.Kind.SHIELD)
 		for i: int in 3:
 			_world.update(DT)
-		assert_true(_world.snapshot().find(user.id).shield)
+		assert_between(_world.snapshot().find(user.id).shield, Shield.TIME - 0.1, Shield.TIME)
 		if absf(yaw - PI / 2.0) < Shield.HALF_ANGLE:
 			assert_eq(_shoot(pair[0], user), 0, "正面 %.1f" % yaw)
 		else:
@@ -183,7 +183,7 @@ func test_シールド_前からの弾だけを_続く間だけ防ぐ() -> void:
 	user.shield_until = _world.time + Shield.TIME
 	for i: int in ceili(Shield.TIME / DT) + 2:
 		_world.update(DT)
-	assert_false(_world.snapshot().find(user.id).shield)
+	assert_eq(_world.snapshot().find(user.id).shield, 0.0)
 	assert_gt(_shoot(pair[0], user), 0, "時間が過ぎたら当たる")
 
 
@@ -254,7 +254,7 @@ func test_倒されると効果が消え_倒すと待ち時間が消える() -> 
 	_shoot(pair[0], pair[1])
 	assert_false(pair[1].alive)
 	var view: Snapshot.PlayerView = _world.snapshot().find(pair[1].id)
-	assert_false(view.boost or view.shield or not view.hook.is_empty())
+	assert_false(view.boost or view.shield > 0.0 or not view.hook.is_empty())
 	assert_eq(pair[0].skill_ready_at, 0.0)
 
 
@@ -450,7 +450,7 @@ func test_参加者のワイヤーと盾と加速が_親にも別の参加者に
 		me.skill = kind
 		me.use_skill()
 		run.call(8)
-		assert_eq(seen.call(func(p: Snapshot.PlayerView) -> Variant: return p.shield if kind == Skill.Kind.SHIELD else p.boost), [true, true])
+		assert_eq(seen.call(func(p: Snapshot.PlayerView) -> Variant: return p.shield > 0.0 if kind == Skill.Kind.SHIELD else p.boost), [true, true])
 		assert_almost_eq(me.skill_wait, Skill.interval(kind), 0.3)
 	# 親が断ったら、先に始めていた動きもやめる
 	me.skill_wait = 0.0
@@ -470,7 +470,7 @@ func test_壊れた知らせと_届かない所のワイヤーは捨てる() -> 
 	var sent: Dictionary = Wire.skill(Pose.of(body, 0.0, 0.35, 1), Skill.Kind.GRAPPLE)
 	assert_eq(Wire.parse_guest(sent).skill, Skill.Kind.GRAPPLE)
 	assert_eq(Wire.parse_guest(sent).pose.hook, body.hook)
-	for bad: Dictionary in [{"skill": "fly"}, {"skill": 1}, {"hook": [0.0, 0.0]}, {"hook": "x"}, {"hook": [INF, 0.0, 0.0]}, {"hook": [-31.0, 0.0, 31.0]}]:
+	for bad: Dictionary in [{"skill": "fly"}, {"skill": 1}, {"ask": -1}, {"ask": "x"}, {"hook": [0.0, 0.0]}, {"hook": "x"}, {"hook": [INF, 0.0, 0.0]}, {"hook": [-31.0, 0.0, 31.0]}]:
 		assert_null(Wire.parse_guest(sent.merged(bad, true)), str(bad))
 
 
@@ -481,7 +481,7 @@ func test_ほかの人の効果は_出ている間だけ描く() -> void:
 	p.id = 2
 	p.alive = true
 	p.hook = PackedFloat64Array([5.0, 4.0, 0.0])
-	p.shield = true
+	p.shield = Shield.TIME
 	p.boost = true
 	for i: int in 20:
 		effects.show_others([p], 1, DT)
@@ -631,38 +631,112 @@ func test_シールドの答えが届く前に撃ったら_盾は出ない() -> 
 		assert_gt(play.shield_left, 2.0)
 
 
-func test_シールド_通信の答えを待つ間に撃っても_待つ間に押し直しても_盾は出ない() -> void:
-	var host_net: FakeNetwork = FakeNetwork.new(_rooms)
-	var host: HostSession = HostSession.new("親", 0, host_net, SeededRandom.new(1))
-	host.open()
-	host.tick(DT)
-	var net: FakeNetwork = FakeNetwork.new(_rooms)
-	var guest: GuestSession = GuestSession.new("参加者", FakeNetwork.CODE, net)
-	var me: Play = Play.new(guest)
-	guest.open()
-	for i: int in 6:
+## 親と参加者が1人ずつの部屋。参加者はシールドを選んでいる。
+class Pair extends RefCounted:
+	var host_net: FakeNetwork
+	var net: FakeNetwork
+	var host: HostSession
+	var me: Play
+	var judged: Fighter
+	var _now: float = 0.0
+
+	func _init() -> void:
+		var rooms: Dictionary = {}
+		host_net = FakeNetwork.new(rooms)
+		host = HostSession.new("親", 0, host_net, SeededRandom.new(1))
+		host.open()
 		host.tick(DT)
-		guest.wait(DT)
-	var clock: Array[float] = [0.0]
-	var run: Callable = func(frames: int) -> void:
-		for i: int in frames:
-			clock[0] += DT
+		net = FakeNetwork.new(rooms)
+		var guest: GuestSession = GuestSession.new("参加者", FakeNetwork.CODE, net)
+		me = Play.new(guest)
+		guest.open()
+		for i: int in 6:
 			host.tick(DT)
-			me.tick(DT, clock[0])
-	run.call(10)
-	me.skill = Skill.Kind.SHIELD
-	net.silent = true # 答えだけが遅れる
+			guest.wait(DT)
+		run(10)
+		judged = host._world.players[guest.my_id]
+		me.skill = Skill.Kind.SHIELD
+
+	func run(frames: int) -> void:
+		for i: int in frames:
+			_now += DT
+			host.tick(DT)
+			me.tick(DT, _now)
+
+	func shoot() -> void:
+		me.controls.press_fire()
+		run(2)
+		me.controls.firing = false
+
+	func close() -> void:
+		net._links.clear()
+		host_net._links.clear()
+
+
+## 参加者がシールドを使い、late の側に届くものだけを止める。shots の回数だけ、撃ってから gap コマ待って押し直す。
+## 止めていたものが届いた後、盾が終わるまで、参加者の画面の残り時間が、親の判定の残り時間と食い違わないことを確かめる。
+func _check_late(late_guest: bool, shots: int, gap: int) -> void:
+	var pair: Pair = Pair.new()
+	var me: Play = pair.me
+	var late: FakeNetwork = pair.net if late_guest else pair.host_net
+	var label: String = "%s に届くのが遅れる、%d 回撃つ、%d コマ待つ" % ["参加者" if late_guest else "親", shots, gap]
+	late.silent = true
 	me.use_skill()
-	run.call(3)
-	me.controls.press_fire()
-	run.call(2)
-	me.controls.firing = false
-	me.use_skill()
-	run.call(3)
-	net.silent = false
-	run.call(8)
-	assert_eq(me.shield_left, 0.0)
-	assert_false(host._world.is_shielded(host._world.players[guest.my_id]))
-	assert_gt(me.skill_wait, 10.0)
-	net._links.clear()
-	host_net._links.clear()
+	pair.run(3)
+	for i: int in shots:
+		pair.shoot()
+		pair.run(gap)
+		me.use_skill()
+		pair.run(3)
+	if shots == 0:
+		pair.run(gap)
+	late.silent = false
+	pair.run(8)
+	assert_eq(me.weapon.ammo < Rules.MAGAZINE, shots > 0, label)
+	assert_gt(me.skill_wait, 5.0, label)
+	if shots > 0:
+		assert_false(pair.host._world.is_shielded(pair.judged), label)
+	else:
+		assert_eq(me.shield_left > 0.0, gap < 180 or not late_guest, label)
+	var worst: float = 0.0
+	for i: int in 200:
+		worst = maxf(worst, absf(me.shield_left - pair.host._world.shield_left(pair.judged)))
+		pair.run(1)
+	assert_lt(worst, 0.1, label)
+	pair.close()
+
+
+func test_シールド_通信がどれだけ遅れても_撃って押し直しても_画面と判定が食い違わない() -> void:
+	for late_guest: bool in [true, false]:
+		for shots: int in 3:
+			for gap: int in [0, 60, 125, 200]: # 200 は、盾が続く時間より長い
+				_check_late(late_guest, shots, gap)
+
+
+func test_シールド_撃った知らせが親に届く前に答えが届いても_画面に出ない() -> void:
+	for gap: int in [0, 125]:
+		var pair: Pair = Pair.new()
+		pair.net.silent = true
+		pair.me.use_skill()
+		pair.run(3)
+		pair.host_net.silent = true # 答えはもう親を出ている。この後の射撃と押し直しは、まだ親に届かない
+		pair.shoot()
+		pair.run(gap)
+		pair.me.use_skill()
+		pair.net.silent = false
+		for i: int in 30:
+			pair.run(1)
+			assert_eq(pair.me.shield_left, 0.0, "%d コマ待つ" % gap)
+		assert_true(pair.host._world.is_shielded(pair.judged), "親はまだ撃ったことを知らない")
+		pair.host_net.silent = false
+		pair.run(8)
+		assert_eq([pair.me.shield_left, pair.host._world.is_shielded(pair.judged)], [0.0, false])
+		pair.close()
+
+
+func test_シールド_弾を出せなかった射撃の知らせでも消える() -> void:
+	var user: Fighter = _duel()[1]
+	_world.use_skill(user.id, Pose.of(user, PI / 2.0, 0.0, user.life), Skill.Kind.SHIELD)
+	user.weapon.ammo = 0
+	assert_false(_world.shoot_from(user.id, Pose.of(user, PI / 2.0, 0.0, user.life), _world.time, false))
+	assert_false(_world.is_shielded(user))

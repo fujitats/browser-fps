@@ -45,8 +45,10 @@ var shield_left: float = 0.0
 var sight: Vector2 = Vector2(1.36, 0.77)
 ## シールドか入れ替えを頼んで、答えを待っている残り秒。その間は、次のスキルを頼まない。答えが届かないまま使えなくならないよう、長くても ASK_TIME で終わる
 var _asking: float = 0.0
-## シールドを頼んでから撃ったか。盾はもう消えているので、後から答えが届いても出さない
-var _shield_spent: bool = false
+## 最後に頼んだスキルの番号。答えに同じ番号が付いて戻るので、どの頼みへの答えかが、どれだけ遅れて届いても分かる
+var _ask: int = 0
+## 最後に撃ったか復活したときの _ask。この番号までの頼みで出た盾はもう消えているので、後から答えが届いても出さない
+var _spent_ask: int = 0
 ## 入れ替わった分身の番号と、その分身が飛んだ後の回数
 var _swapped: int = 0
 var _swapped_warp: int = 0
@@ -149,6 +151,7 @@ func use_skill() -> void:
 		return
 	if skill_wait > 0.0 or _asking > 0.0:
 		return
+	_ask += 1
 	match skill:
 		Skill.Kind.SCAN:
 			scan()
@@ -162,14 +165,13 @@ func use_skill() -> void:
 			_start_wait(skill, Boost.INTERVAL)
 		Skill.Kind.SHIELD:
 			_asking = ASK_TIME
-			_shield_spent = false
 		Skill.Kind.SWAP: # 場所は判定する側が決めるので、答えが届いてから飛ぶ
 			var clone: Snapshot.PlayerView = swap_target()
 			if clone != null:
 				_asking = ASK_TIME
-				session.use_skill(_pose(), skill, clone.id)
+				session.use_skill(_pose(), skill, clone.id, _ask)
 			return
-	session.use_skill(_pose(), skill)
+	session.use_skill(_pose(), skill, 0, _ask)
 
 
 ## いま使うと入れ替わる分身。入れ替えを選んでいないか、待っているか、画面に自分の分身が見えていなければ null。
@@ -238,10 +240,10 @@ func _pose() -> Pose:
 	return pose
 
 
-## 撃つと盾は消える。
+## 撃つか復活すると、盾は消える。
 func _drop_shield() -> void:
 	shield_left = 0.0
-	_shield_spent = true
+	_spent_ask = _ask
 
 
 func _shoot() -> void:
@@ -302,7 +304,7 @@ func _on_snapshot(snapshot: Snapshot) -> void:
 		life = me.life
 		weapon.refill()
 		scan_left = 0.0
-		shield_left = 0.0
+		_drop_shield()
 		_asking = 0.0
 		# 倒される前から押していたボタンでは撃たず、覗かない。押し直したクリックで無敵が終わる
 		drop_triggers()
@@ -310,6 +312,7 @@ func _on_snapshot(snapshot: Snapshot) -> void:
 	hp = me.hp
 	alive = me.alive
 	guarded = me.guard > 0.0
+	shield_left = minf(shield_left, me.shield) # 答えが遅れて届いた分だけ、判定する側では先に終わる
 
 
 ## 決まりの数値が変わった。体と武器の途中の状態を合わせる。
@@ -335,7 +338,7 @@ func _on_event(event: GameEvent) -> void:
 		if event.accepted:
 			cooling = event.skill
 			if event.skill == Skill.Kind.SHIELD:
-				shield_left = 0.0 if _shield_spent else Shield.TIME
+				shield_left = 0.0 if event.ask <= _spent_ask else Shield.TIME
 			elif event.skill == Skill.Kind.SWAP:
 				_swapped = event.target
 				_swapped_warp = event.warp

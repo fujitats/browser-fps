@@ -191,7 +191,7 @@ func show_others(players: Array[Snapshot.PlayerView], my_id: int, dt: float) -> 
 		_keep(_wires, p.id, not p.hook.is_empty(), func() -> Node3D: return Wire3D.new(WIRE_WIDTH))
 		if _wires.has(p.id):
 			_wires[p.id].place(feet + HAND.rotated(Vector3.UP, p.yaw), p.hook, dt)
-		_keep(_shields, p.id, p.shield, _make_shield.bind(0.55))
+		_keep(_shields, p.id, p.shield > 0.0, _make_shield.bind(0.55))
 		if _shields.has(p.id):
 			_put_shield(_shields[p.id], feet, p.yaw, p.crouch)
 		_keep(_trails, p.id, p.boost, func() -> Node3D: return Trail3D.new())

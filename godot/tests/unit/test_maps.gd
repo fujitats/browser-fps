@@ -409,7 +409,7 @@ func test_試合の途中で初めて出る見た目は_始める前に一度描
 	foe.id = 6
 	foe.owner = 0 # 敵。輪郭の線も出る
 	foe.hook = PackedFloat64Array([1.0, 3.0, 1.0]) # スキルの見た目も出る
-	foe.shield = true
+	foe.shield = Shield.TIME
 	foe.boost = true
 	arena.show_players([view, foe], 1)
 	arena.add_tracer(_shot_event(true), false)

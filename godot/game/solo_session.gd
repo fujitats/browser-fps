@@ -117,5 +117,5 @@ func scan(pose: Pose) -> void:
 	_world.scan_from(my_id, pose)
 
 
-func use_skill(pose: Pose, kind: Skill.Kind, target: int = 0) -> void:
-	_world.use_skill(my_id, pose, kind, target)
+func use_skill(pose: Pose, kind: Skill.Kind, target: int = 0, ask: int = 0) -> void:
+	_world.use_skill(my_id, pose, kind, target, ask)

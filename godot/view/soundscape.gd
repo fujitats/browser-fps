@@ -90,7 +90,7 @@ class Me extends RefCounted:
 	var scoping: bool
 	var skill_wait: float
 	var hooked: bool
-	var shield: bool
+	var shield: float
 	var boost: bool
 	var warp: int
 	var resting: bool
@@ -113,7 +113,7 @@ class Other extends RefCounted:
 	var slide: SoundMixer.Voice = null
 	var slid: float = 0.0
 	var hooked: bool = false
-	var shield: bool = false
+	var shield: float = 0.0
 	var boost: bool = false
 	var warp: int = 0
 	## ワイヤーに引かれてから着地するまで。速く飛んでも、ブリンクとは聞き違えない
@@ -259,7 +259,7 @@ func own(play: Play, dt: float) -> void:
 	me.skill_wait = play.skill_wait
 	me.resting = play.resting
 	me.hooked = not body.hook.is_empty()
-	me.shield = play.shield_left > 0.0
+	me.shield = play.shield_left
 	me.boost = body.boost_left > 0.0
 	me.warp = body.warp
 	_me = me
@@ -327,7 +327,7 @@ static func _started(last: RefCounted, now: RefCounted) -> Array[SoundCue.Name]:
 	var made: Array[SoundCue.Name] = []
 	if now.hooked != last.hooked:
 		made.append(SoundCue.Name.GRAPPLE if now.hooked else SoundCue.Name.GRAPPLE_OFF)
-	if now.shield and not last.shield:
+	if now.shield > 0.0 and last.shield <= 0.0:
 		made.append(SoundCue.Name.SHIELD)
 	if now.boost and not last.boost:
 		made.append(SoundCue.Name.BOOST)

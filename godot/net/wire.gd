@@ -25,7 +25,7 @@ const EVENT_FIELDS: Dictionary[String, Dictionary] = {
 	"scanned": {"only": Is.ID},
 	"joined": {"name": Is.TEXT},
 	"left": {"name": Is.TEXT},
-	"skill": {"only": Is.ID, "wait": Is.NUMBER, "skill": Is.TEXT, "accepted": Is.FLAG},
+	"skill": {"only": Is.ID, "wait": Is.NUMBER, "skill": Is.TEXT, "accepted": Is.FLAG, "ask": Is.COUNT},
 }
 ## 1つの知らせに載せる、連射で増えた分の着弾点の上限。人・ボット・分身の全員が同時に撃っても、知らせの大きさの上限を超えないようにする。
 ## 既定の数値では届かない。デバッグで人数や弾を大きく増やして超えた分は、弾の線だけを省く(命中と体力は変わらない)
@@ -57,6 +57,8 @@ class GuestMessage extends RefCounted:
 	var skill: Skill.Kind = Skill.Kind.SCAN
 	## 入れ替わる分身の番号
 	var target: int = 0
+	## スキルの頼みの番号。答えに同じ番号を付けて返す
+	var ask: int = 0
 	## 投票で選んだマップの番号
 	var map: int = 0
 
@@ -86,8 +88,8 @@ static func with_pose(type: String, pose: Pose) -> Dictionary:
 
 
 ## サーチのほかのスキルを使う。サーチは前からある "scan" で送る。
-static func skill(pose: Pose, kind: Skill.Kind, target: int = 0) -> Dictionary:
-	var made: Dictionary = with_pose("skill", pose).merged({"skill": Skill.KEYS[kind]})
+static func skill(pose: Pose, kind: Skill.Kind, target: int = 0, ask: int = 0) -> Dictionary:
+	var made: Dictionary = with_pose("skill", pose).merged({"skill": Skill.KEYS[kind], "ask": ask})
 	if kind == Skill.Kind.SWAP:
 		made.target = target
 	return made
@@ -126,9 +128,10 @@ static func parse_guest(m: Dictionary) -> GuestMessage:
 			if parsed.pose == null:
 				return null
 			if parsed.type == "skill":
-				if not Skill.is_key(m.get("skill")):
+				if not Skill.is_key(m.get("skill")) or not _is(m.get("ask"), Is.COUNT):
 					return null
 				parsed.skill = Skill.from_key(m.skill)
+				parsed.ask = int(m.ask)
 				if parsed.skill == Skill.Kind.SWAP:
 					if not _is(m.get("target"), Is.ID):
 						return null
@@ -337,8 +340,8 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 			row.reload = p.reload
 		if not p.hook.is_empty(): # ここから4つは、スキルの効果が出ている人と、入れ替えで飛んだ人だけに付ける欄
 			row.hook = Array(p.hook)
-		if p.shield:
-			row.shield = true
+		if p.shield > 0.0:
+			row.shield = p.shield
 		if p.boost:
 			row.boost = true
 		if p.warp != 0:
@@ -424,7 +427,7 @@ static func to_snapshot(value: Variant) -> Snapshot:
 	for d: Variant in value.players:
 		if not _has(d, PLAYER_FIELDS) or (d.has("owner") and not _is(d.owner, Is.ID)) or (d.has("skin") and not _is_skin(d.skin)) or (d.has("vote") and not _is_map(d.vote)) \
 				or ((d.has("cloneKills") or d.has("totalCloneKills")) and not _has(d, {"cloneKills": Is.COUNT, "totalCloneKills": Is.COUNT})) \
-				or not d.get("airborne", false) is bool or not d.get("scoping", false) is bool or not _within(d.get("reload", 0.0), 0.0, 1e3) \
+				or not d.get("airborne", false) is bool or not d.get("scoping", false) is bool or not _within(d.get("reload", 0.0), 0.0, 1e3) or not _within(d.get("shield", 0.0), 0.0, 1e3) \
 				or (d.has("hook") and not _is(d.hook, Is.POINT)) or (d.has("warp") and not _is(d.warp, Is.COUNT)):
 			return null
 		var p: Snapshot.PlayerView = Snapshot.PlayerView.new()
@@ -457,7 +460,7 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		p.clone_kills = int(_number(d, "cloneKills"))
 		p.total_clone_kills = int(_number(d, "totalCloneKills"))
 		p.hook = _point(d.get("hook"))
-		p.shield = _flag(d, "shield")
+		p.shield = _number(d, "shield")
 		p.boost = _flag(d, "boost")
 		p.warp = int(_number(d, "warp"))
 		snapshot.players.append(p)
@@ -497,7 +500,7 @@ static func from_event(e: GameEvent) -> Dictionary:
 		GameEvent.Kind.SCANNED:
 			return {"type": "scanned", "only": e.only}
 		GameEvent.Kind.SKILL:
-			var used: Dictionary = {"type": "skill", "only": e.only, "wait": e.wait, "skill": Skill.KEYS[e.skill], "accepted": e.accepted}
+			var used: Dictionary = {"type": "skill", "only": e.only, "wait": e.wait, "skill": Skill.KEYS[e.skill], "accepted": e.accepted, "ask": e.ask}
 			if not e.to.is_empty(): # 入れ替えで飛ぶ先
 				used.to = Array(e.to)
 				used.target = e.target
@@ -543,6 +546,7 @@ static func to_event(value: Variant) -> GameEvent:
 			return null
 		e.skill = Skill.from_key(d.skill)
 		e.accepted = d.accepted
+		e.ask = int(d.ask)
 		if e.skill == Skill.Kind.SWAP and e.accepted:
 			if not _has(d, {"to": Is.POINT, "target": Is.ID, "warp": Is.COUNT}):
 				return null
