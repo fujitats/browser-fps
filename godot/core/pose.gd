@@ -10,6 +10,9 @@ var pitch: float = 0.0
 var crouch: float = 0.0
 var sliding: bool = false
 var step_offset: float = 0.0
+var on_ground: bool = true
+## スコープを覗いているか。見た目だけに使う
+var scoping: bool = false
 var life: int = 0
 
 
@@ -21,6 +24,7 @@ static func of(body: Body, p_yaw: float, p_pitch: float, p_life: int) -> Pose:
 	pose.crouch = body.crouch
 	pose.sliding = body.sliding
 	pose.step_offset = body.step_offset
+	pose.on_ground = body.on_ground
 	pose.yaw = p_yaw
 	pose.pitch = p_pitch
 	pose.life = p_life

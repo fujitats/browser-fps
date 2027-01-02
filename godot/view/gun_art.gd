@@ -8,6 +8,9 @@ const MUZZLE: Vector3 = Vector3(0.0, 0.02, -0.43)
 const BOUNDS: AABB = AABB(Vector3(-0.1, -0.24, -0.44), Vector3(0.2, 0.38, 0.72))
 ## ほかの人が持つときの、頭から見た位置。銃口の先が、いつもの銃と同じ所に来る
 const CARRIED_AT: Vector3 = Vector3(0.3, -0.3, -0.27)
+## いつもの銃を、ほかの人が持つときの大きさと、頭から見た位置
+const PLAIN_CARRIED: Vector3 = Vector3(0.12, 0.14, 0.7)
+const PLAIN_CARRIED_AT: Vector3 = Vector3(0.3, -0.3, -0.35)
 const DARK: int = 0x2a303c
 
 
@@ -95,10 +98,15 @@ static func held(skin: int) -> Node3D:
 ## ほかの人が持つ銃。頭に付ける。
 static func carried(skin: int) -> MeshInstance3D:
 	if skin == Skins.PLAIN:
-		return Shapes.box(Vector3(0.12, 0.14, 0.7), Shapes.lit(0x222831), Vector3(0.3, -0.3, -0.35))
+		return Shapes.box(PLAIN_CARRIED, Shapes.lit(0x222831), PLAIN_CARRIED_AT)
 	var gun: MeshInstance3D = _node(skin)
 	gun.position = CARRIED_AT
 	return gun
+
+
+## ほかの人が持つ銃の銃口。銃から見た位置。
+static func carried_muzzle(skin: int) -> Vector3:
+	return Vector3(0.0, 0.0, -PLAIN_CARRIED.z / 2.0) if skin == Skins.PLAIN else MUZZLE
 
 
 ## 試合の途中で初めて組み立てて止まらないよう、先に作っておく。

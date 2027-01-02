@@ -235,8 +235,8 @@ func _hold(skin: int) -> void:
 	_gun.add_child(_held_gun)
 
 
-## fallen は、自分が倒れているか。
-func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool = false) -> void:
+## fallen は、自分が倒れているか。now は、players の位置を読んだ時刻(秒)。省くと、体の動きをつながない。
+func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool = false, now: float = -1.0) -> void:
 	var gone: Array[int] = _avatars.keys()
 	for p: Snapshot.PlayerView in players:
 		if p.id == my_id:
@@ -246,7 +246,7 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool 
 		if not _avatars.has(p.id):
 			_avatars[p.id] = Avatar.new(p, p.owner != my_id)
 			add_child(_avatars[p.id])
-		_avatars[p.id].show_state(p)
+		_avatars[p.id].show_state(p, now)
 		var nearest: Vector3 = Vector3(p.x, clampf(_camera.position.y, p.y, p.y + Body.top_of(p.crouch)), p.z)
 		if fallen and p.owner == my_id and nearest.distance_to(_camera.position) < Clone.HIDE_WITHIN:
 			_avatars[p.id].visible = false
@@ -294,11 +294,11 @@ func kick_shotgun() -> void:
 	_kick = SHOTGUN_KICK
 
 
-## 1回の射撃の弾道の線。弾の数だけ引き、着弾点は判定したまま。自分の弾は、目の位置から描くと照準に重なって見えないので、銃口から描く。
+## 1回の射撃の弾道の線。弾の数だけ引き、着弾点は判定したまま。撃った位置(from)は目なので、そのまま描くと自分の弾は照準に重なって見えず、ほかの人の弾は顔から出て見える。どちらも、持っている銃の銃口から描く。
 func add_tracer(shot: GameEvent, own: bool) -> void:
 	var tracer: Tracer = Tracer.new()
 	tracer.material = _tracer_material(shot.scoped)
-	var start: Vector3 = _flash.global_position if own else Vector3(shot.from[0], shot.from[1], shot.from[2])
+	var start: Vector3 = _flash.global_position if own else _muzzle_of(shot)
 	var points: PackedVector3Array = PackedVector3Array([start, Vector3(shot.to[0], shot.to[1], shot.to[2])])
 	for at: PackedFloat64Array in shot.more:
 		points.append_array(PackedVector3Array([start, Vector3(at[0], at[1], at[2])]))
@@ -312,6 +312,14 @@ func add_tracer(shot: GameEvent, own: bool) -> void:
 	tracer.left = tracer.total
 	add_child(tracer.node)
 	_tracers.append(tracer)
+
+
+## ほかの人の銃口を光らせて、その位置を返す。歩きや構えで動いた、いま映っている銃から読む。体が映っていなければ、撃った目の位置。
+func _muzzle_of(shot: GameEvent) -> Vector3:
+	if not _avatars.has(shot.by) or not _avatars[shot.by].visible:
+		return Vector3(shot.from[0], shot.from[1], shot.from[2])
+	_avatars[shot.by].flash(shot.bullets > 1)
+	return _avatars[shot.by].muzzle()
 
 
 func clear() -> void:

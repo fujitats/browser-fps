@@ -17,6 +17,12 @@ class PlayerView extends RefCounted:
 	var pitch: float
 	var crouch: float
 	var sliding: bool
+	## 空中にいるか
+	var airborne: bool = false
+	## スコープを覗いているか
+	var scoping: bool = false
+	## リロードの残り秒。0 ならしていない
+	var reload: float = 0.0
 	var hp: int
 	var alive: bool
 	## このラウンドの撃破と被撃破
@@ -56,6 +62,9 @@ class PlayerView extends RefCounted:
 		p.pitch = pitch
 		p.crouch = crouch
 		p.sliding = sliding
+		p.airborne = airborne
+		p.scoping = scoping
+		p.reload = reload
 		p.hp = hp
 		p.alive = alive
 		p.kills = kills

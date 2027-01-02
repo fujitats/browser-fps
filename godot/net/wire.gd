@@ -68,8 +68,13 @@ static func hello(name: String, skin: int = Skins.PLAIN) -> Dictionary:
 
 ## type は state か scan。
 static func with_pose(type: String, pose: Pose) -> Dictionary:
-	return {"type": type, "x": pose.x, "y": pose.y, "z": pose.z, "yaw": pose.yaw, "pitch": pose.pitch,
+	var made: Dictionary = {"type": type, "x": pose.x, "y": pose.y, "z": pose.z, "yaw": pose.yaw, "pitch": pose.pitch,
 		"crouch": pose.crouch, "sliding": pose.sliding, "stepOffset": pose.step_offset, "life": pose.life}
+	if not pose.on_ground: # 空中にいるときだけに付ける欄
+		made.airborne = true
+	if pose.scoping: # スコープを覗いているときだけに付ける欄
+		made.scoping = true
+	return made
 
 
 static func fire(pose: Pose, view_time: float, scoped: bool, shotgun: bool = false) -> Dictionary:
@@ -130,7 +135,8 @@ static func _parse_pose(m: Dictionary) -> Pose:
 		step_offset = 0.0
 	if not _within(m.get("x"), -Arena.HALF, Arena.HALF) or not _within(m.get("y"), 0.0, HIGHEST_TUNED if Tuning.is_changed() else HIGHEST) or not _within(m.get("z"), -Arena.HALF, Arena.HALF) \
 			or not _within(m.get("yaw"), -1e6, 1e6) or not _within(m.get("pitch"), -1.6, 1.6) or not _whole(m.get("life")) \
-			or not _within(m.get("crouch"), 0.0, 1.0) or not m.get("sliding") is bool or not _within(step_offset, -0.6, 0.6):
+			or not _within(m.get("crouch"), 0.0, 1.0) or not m.get("sliding") is bool or not _within(step_offset, -0.6, 0.6) \
+			or not m.get("airborne", false) is bool or not m.get("scoping", false) is bool:
 		return null
 	var pose: Pose = Pose.new()
 	pose.x = m.x
@@ -141,6 +147,8 @@ static func _parse_pose(m: Dictionary) -> Pose:
 	pose.crouch = m.crouch
 	pose.sliding = m.sliding
 	pose.step_offset = step_offset
+	pose.on_ground = not m.get("airborne", false)
+	pose.scoping = m.get("scoping", false)
 	pose.life = int(m.life)
 	return pose
 
@@ -281,6 +289,12 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 			row.owner = p.owner
 		if p.skin != Skins.PLAIN: # いつもの姿でないときだけに付ける欄
 			row.skin = p.skin
+		if p.airborne: # 空中にいるときだけに付ける欄
+			row.airborne = true
+		if p.scoping: # スコープを覗いているときだけに付ける欄
+			row.scoping = true
+		if p.reload > 0.0: # リロードしているときだけに付ける欄
+			row.reload = p.reload
 		if p.vote != 0: # 投票した人だけに付ける欄
 			row.vote = p.vote
 		players.append(row)
@@ -357,7 +371,8 @@ static func to_snapshot(value: Variant) -> Snapshot:
 			return null
 		snapshot.map = int(value.map)
 	for d: Variant in value.players:
-		if not _has(d, PLAYER_FIELDS) or (d.has("owner") and not _is(d.owner, Is.ID)) or (d.has("skin") and not _is_skin(d.skin)) or (d.has("vote") and not _is_map(d.vote)):
+		if not _has(d, PLAYER_FIELDS) or not d.get("airborne", false) is bool or not d.get("scoping", false) is bool or not _within(d.get("reload", 0.0), 0.0, 1e3) \
+				or (d.has("owner") and not _is(d.owner, Is.ID)) or (d.has("skin") and not _is_skin(d.skin)) or (d.has("vote") and not _is_map(d.vote)):
 			return null
 		var p: Snapshot.PlayerView = Snapshot.PlayerView.new()
 		p.id = int(d.id)
@@ -371,6 +386,9 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		p.pitch = d.pitch
 		p.crouch = d.crouch
 		p.sliding = d.sliding
+		p.airborne = _flag(d, "airborne")
+		p.scoping = _flag(d, "scoping")
+		p.reload = _number(d, "reload")
 		p.hp = int(d.hp)
 		p.alive = d.alive
 		p.kills = int(d.kills)
