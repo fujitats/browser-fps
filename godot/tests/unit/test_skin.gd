@@ -127,6 +127,7 @@ func test_銃の形はスキンごとに違い_決まった範囲に収まり_�
 func test_自分の銃も_スキンに合わせて替わり_弾の線が出る所は変わらない() -> void:
 	var arena: ArenaView = add_child_autofree(ArenaView.new())
 	var from: Vector3 = arena._flash.position
+	var parts: int = arena._gun.get_child_count() # 銃と、発射の光
 	for skin: int in _all():
 		arena.show_players([_view(ME, skin)], ME)
 		assert_eq(arena._held_skin, skin)
@@ -134,7 +135,7 @@ func test_自分の銃も_スキンに合わせて替わり_弾の線が出る�
 			assert_same((arena._held_gun as MeshInstance3D).mesh, GunArt.mesh(skin))
 			assert_same(_avatar(skin)._gun.mesh, GunArt.mesh(skin), "ほかの人から見ても同じ形")
 		assert_eq(arena._flash.position, from)
-		assert_eq(arena._gun.get_child_count(), 2, "前の銃は残らない")
+		assert_eq(arena._gun.get_child_count(), parts, "前の銃は残らない")
 
 
 ## 同じ操作をして、撃てた時刻・弾の向き・命中・ダメージ・弾の数・リロードの残りを並べる。
