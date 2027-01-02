@@ -135,7 +135,7 @@ func test_サーチは12秒に1回() -> void:
 	_key(KEY_E)
 	_run(1)
 	assert_signal_emit_count(_main.play, "event_happened", 1)
-	assert_almost_eq(_main.play.scan_wait, 12.0, 0.1)
+	assert_almost_eq(_main.play.skill_wait, 12.0, 0.1)
 	_key(KEY_E)
 	_run(1)
 	assert_signal_emit_count(_main.play, "event_happened", 1)
@@ -245,19 +245,19 @@ func test_復活すると_能力の待ち時間が消える() -> void:
 		_main.play.body.slide_wait = Rules.SLIDE_INTERVAL
 		_fall()
 		_main._process(DT)
-		assert_eq(_main.hud._scan.shown.state, Ability.State.OFF)
-		assert_eq(_main.hud._scan.seconds.text, "12", "倒れている間は待ち時間のまま")
+		assert_eq(_main.hud._skill.shown.state, Ability.State.OFF)
+		assert_eq(_main.hud._skill.seconds.text, "12", "倒れている間は待ち時間のまま")
 		if by_space:
 			_key(KEY_SPACE)
 			_key(KEY_SPACE, false)
 		for i: int in 200:
 			_run(1)
-			assert_eq(_main.play.scan_wait == 0.0, _main.play.alive, label + ": 復活と同時に消える")
+			assert_eq(_main.play.skill_wait == 0.0, _main.play.alive, label + ": 復活と同時に消える")
 			if _main.play.alive:
 				break
 		assert_true(_main.play.alive, label)
 		_main._process(DT)
-		for icon: AbilityIcon in [_main.hud._scan, _main.hud._blink]:
+		for icon: AbilityIcon in [_main.hud._skill, _main.hud._blink]:
 			assert_eq(icon.shown.state, Ability.State.READY, label)
 			assert_eq(icon.shown.fill, 1.0, label)
 			assert_eq(icon.seconds.text, "", label)
@@ -266,7 +266,7 @@ func test_復活すると_能力の待ち時間が消える() -> void:
 		_key(KEY_E)
 		_run(1)
 		_key(KEY_E, false)
-		assert_almost_eq(_main.play.scan_wait, Rules.SCAN_INTERVAL, 0.1, label + ": すぐに使えて、次は12秒待つ")
+		assert_almost_eq(_main.play.skill_wait, Rules.SCAN_INTERVAL, 0.1, label + ": すぐに使えて、次は12秒待つ")
 		_key(KEY_SPACE) # 跳んで、空中でもう一度
 		_run(2)
 		_key(KEY_SPACE, false)
@@ -289,13 +289,13 @@ func test_自分で倒すと_能力の待ち時間が消え_すぐ使える表�
 	_main.play.body.slide_wait = Rules.SLIDE_INTERVAL
 	_run(3)
 	_main._process(DT)
-	assert_eq(_main.hud._scan.shown.state, Ability.State.ACTIVE)
+	assert_eq(_main.hud._skill.shown.state, Ability.State.ACTIVE)
 	assert_eq(_main.hud._blink.shown.state, Ability.State.COOLING)
 	world._damage(world.players[1], world.players[2], false, Rules.MAX_HP)
 	_run(1)
 	_main._process(DT)
 	assert_gt(_main.play.shown_marks().size(), 0, "残りの相手の影は、消えずに残る")
-	for icon: AbilityIcon in [_main.hud._scan, _main.hud._blink]:
+	for icon: AbilityIcon in [_main.hud._skill, _main.hud._blink]:
 		assert_eq(icon.shown.state, Ability.State.READY)
 		assert_eq(icon.shown.fill, 1.0)
 		assert_eq(icon.seconds.text, "")
@@ -304,9 +304,9 @@ func test_自分で倒すと_能力の待ち時間が消え_すぐ使える表�
 	_key(KEY_E)
 	_run(1)
 	_key(KEY_E, false)
-	assert_almost_eq(_main.play.scan_wait, Rules.SCAN_INTERVAL, 0.1, "すぐに使えて、次は12秒待つ")
+	assert_almost_eq(_main.play.skill_wait, Rules.SCAN_INTERVAL, 0.1, "すぐに使えて、次は12秒待つ")
 	_main._process(DT)
-	assert_eq(_main.hud._scan.shown.state, Ability.State.ACTIVE)
+	assert_eq(_main.hud._skill.shown.state, Ability.State.ACTIVE)
 
 
 func _guard_shown() -> bool:
@@ -511,7 +511,7 @@ func test_撃たれると_撃った時点の相手の方に弧が出て_復活�
 
 func test_アイコンが能力の状態を映す() -> void:
 	_main._process(DT)
-	assert_eq(_main.hud._scan.shown.state, Ability.State.READY)
+	assert_eq(_main.hud._skill.shown.state, Ability.State.READY)
 	var body: PlayerBody = _main.play.body
 	var foe: Fighter = _main.play.session._world.players[2]
 	foe.x = body.x
@@ -520,12 +520,12 @@ func test_アイコンが能力の状態を映す() -> void:
 	_key(KEY_E)
 	_run(2)
 	_main._process(DT)
-	assert_eq(_main.hud._scan.shown.state, Ability.State.ACTIVE)
+	assert_eq(_main.hud._skill.shown.state, Ability.State.ACTIVE)
 	_main.play.scan_left = 0.0
 	body.blink_wait = 1.5
 	_main._process(DT)
-	assert_eq(_main.hud._scan.shown.state, Ability.State.COOLING)
-	assert_eq(_main.hud._scan.seconds.text, "12")
+	assert_eq(_main.hud._skill.shown.state, Ability.State.COOLING)
+	assert_eq(_main.hud._skill.seconds.text, "12")
 	assert_eq(_main.hud._blink.seconds.text, "2")
 	_button(MOUSE_BUTTON_LEFT)
 	_run(1)

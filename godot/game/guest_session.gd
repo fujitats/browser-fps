@@ -78,6 +78,10 @@ func scan(pose: Pose) -> void:
 	_network.send(_link, Wire.with_pose("scan", pose))
 
 
+func use_skill(pose: Pose, kind: Skill.Kind, target: int = 0) -> void:
+	_network.send(_link, Wire.skill(pose, kind, target))
+
+
 func vote(number: int) -> void:
 	_network.send(_link, Wire.vote(number))
 

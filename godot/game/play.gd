@@ -32,8 +32,21 @@ var guarded: bool = false
 var resting: bool = false
 ## 合間のうち、次のマップの投票を受け付けている間か
 var voting: bool = false
-## サーチの待ち時間、表示の残り、見つけた位置
-var scan_wait: float = 0.0
+## 選んでいるスキル。Tab でいつでも替えられる
+var skill: Skill.Kind = Skill.Kind.SCAN
+## 次にスキルを使えるまでの秒。どのスキルでも同じものを使うので、替えても変わらない
+var skill_wait: float = 0.0
+## 最後に使ったスキル。待ち時間の長さが決まる
+var cooling: Skill.Kind = Skill.Kind.SCAN
+## シールドの残り秒
+var shield_left: float = 0.0
+## 画面の端までの広さ(奥行き 1 に対する横と縦)。入れ替わる分身を、見えている中から選ぶ。描く側が決める
+var sight: Vector2 = Vector2(1.36, 0.77)
+## 入れ替わりを頼んだ分身と、入れ替わった分身の番号。_swapped_warp は、その分身が飛んだ後の回数
+var _swapping: Snapshot.PlayerView = null
+var _swapped: int = 0
+var _swapped_warp: int = 0
+## サーチの表示の残りと、見つけた位置
 var scan_left: float = 0.0
 ## いまのマップの番号。試合のようすが届くまでは 0
 var map: int = 0
@@ -62,13 +75,14 @@ func _init(p_session: Session, now: float = 0.0) -> void:
 func tick(dt: float, now: float) -> void:
 	_now = now
 	weapon.update(dt)
-	scan_wait = maxf(0.0, scan_wait - dt)
+	skill_wait = maxf(0.0, skill_wait - dt)
 	scan_left = maxf(0.0, scan_left - dt)
+	shield_left = maxf(0.0, shield_left - dt)
 	kill_log.update(dt)
 	_jump_spent = _jump_spent and controls.jump
 	controls.update(dt)
 	if resting: # 押したままのボタンで、次のラウンドの初めに撃たない
-		_drop_triggers()
+		drop_triggers()
 	elif alive:
 		body.step(_move_input(), dt)
 		if _shotgun_left > 0.0:
@@ -120,9 +134,60 @@ func respawn() -> void:
 		session.respawn(life)
 
 
+## 選んでいるスキルを使う。ワイヤーに引かれている間は、外す操作になる。
+## グラップルとスピードは自分の体の動きなので、答えを待たずに始め、使えないという答えが届いたらやめる。
+func use_skill() -> void:
+	if not _can_act():
+		return
+	if body.grapple.pulling:
+		body.grapple.release(body)
+		return
+	if skill_wait > 0.0:
+		return
+	match skill:
+		Skill.Kind.SCAN:
+			scan()
+			return
+		Skill.Kind.GRAPPLE:
+			if not body.grapple.start(body, yaw, pitch): # 届く所に何もなければ、使わなかったことにする
+				return
+			_start_wait(skill, Grapple.INTERVAL)
+		Skill.Kind.BOOST:
+			body.boost_left = Boost.TIME
+			_start_wait(skill, Boost.INTERVAL)
+		Skill.Kind.SWAP: # 場所は判定する側が決めるので、答えが届いてから飛ぶ
+			var clone: Snapshot.PlayerView = swap_target()
+			if clone != null:
+				_swapping = clone
+				session.use_skill(_pose(), skill, clone.id)
+			return
+	session.use_skill(_pose(), skill)
+
+
+## いま使うと入れ替わる分身。入れ替えを選んでいないか、待っているか、画面に自分の分身が見えていなければ null。
+func swap_target() -> Snapshot.PlayerView:
+	if skill != Skill.Kind.SWAP or skill_wait > 0.0 or not _can_act():
+		return null
+	return Swap.aim(body, yaw, pitch, sight, buffer.sample(_now), session.my_id)
+
+
+func has_clone() -> bool:
+	return buffer.latest() != null and buffer.latest().players.any(func(p: Snapshot.PlayerView) -> bool: return p.owner == session.my_id and p.alive)
+
+
+## 描く人。ほかの人は少し過去の場所に映るので、入れ替わった直後の分身は、まだ自分のいる所に残っている。飛んだ後のようすが映るまで描かない。
+func drawn(players: Array[Snapshot.PlayerView]) -> Array[Snapshot.PlayerView]:
+	return players.filter(func(p: Snapshot.PlayerView) -> bool: return p.id != _swapped or p.warp >= _swapped_warp)
+
+
+func _start_wait(kind: Skill.Kind, wait: float) -> void:
+	cooling = kind
+	skill_wait = wait
+
+
 ## 使えるかどうかは判定する側が決める。表示も待ち時間も、その答えが届いてから始める。
 func scan() -> void:
-	if _can_act() and scan_wait <= 0.0:
+	if _can_act() and skill_wait <= 0.0:
 		session.scan(_pose())
 
 
@@ -173,6 +238,7 @@ func _shoot() -> void:
 	if weapon.try_fire(0.0, scoped) == 0:
 		return
 	session.fire(_pose(), buffer.view_time(_now), scoped)
+	shield_left = 0.0 # 撃つと盾は消える
 	shot.emit(scoped)
 	if scoped: # 必ず空になるので、続けてリロードする
 		controls.firing = false
@@ -191,12 +257,13 @@ func _shoot_shotgun() -> void:
 		return
 	_shotgun_left = 0.0
 	session.fire(_pose(), buffer.view_time(_now), false, true)
+	shield_left = 0.0
 	shotgun_fired.emit()
 	reload() # スコープの一発と同じく、必ず空になる
 
 
 ## 押していたボタンを忘れる。撃つのも覗くのも、押し直してから。
-func _drop_triggers() -> void:
+func drop_triggers() -> void:
 	controls.firing = false
 	controls.drop_aim()
 	_shotgun_left = 0.0
@@ -221,8 +288,9 @@ func _on_snapshot(snapshot: Snapshot) -> void:
 		life = me.life
 		weapon.refill()
 		scan_left = 0.0
+		shield_left = 0.0
 		# 倒される前から押していたボタンでは撃たず、覗かない。押し直したクリックで無敵が終わる
-		_drop_triggers()
+		drop_triggers()
 		_jump_spent = controls.jump # 復活に使った Space で跳ばない
 	hp = me.hp
 	alive = me.alive
@@ -233,17 +301,33 @@ func _on_snapshot(snapshot: Snapshot) -> void:
 func _fit_rules() -> void:
 	body.fit_rules()
 	weapon.fit_rules()
-	scan_wait = minf(scan_wait, Rules.SCAN_INTERVAL)
+	skill_wait = minf(skill_wait, Skill.interval(cooling))
+	shield_left = minf(shield_left, Shield.TIME)
 	scan_left = minf(scan_left, Rules.SCAN_SHOW_TIME)
 
 
 func _on_event(event: GameEvent) -> void:
 	if event.kind == GameEvent.Kind.SCAN:
-		scan_wait = event.wait
+		skill_wait = event.wait
 		if not event.accepted:
 			return
+		cooling = Skill.Kind.SCAN
 		_marks = event.marks
 		scan_left = Rules.SCAN_SHOW_TIME
+	elif event.kind == GameEvent.Kind.SKILL:
+		skill_wait = event.wait
+		if event.accepted:
+			cooling = event.skill
+			if event.skill == Skill.Kind.SHIELD:
+				shield_left = Shield.TIME
+			elif event.skill == Skill.Kind.SWAP:
+				_swapped = _swapping.id
+				_swapped_warp = _swapping.warp + 1
+				body.swap_to(event.to)
+		elif event.skill == Skill.Kind.GRAPPLE:
+			body.grapple.release(body)
+		elif event.skill == Skill.Kind.BOOST:
+			body.boost_left = 0.0
 	elif event.kind == GameEvent.Kind.HIT:
 		if event.target == session.my_id and event.amount > 0:
 			hurt.emit()

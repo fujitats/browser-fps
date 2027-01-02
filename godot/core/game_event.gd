@@ -2,7 +2,7 @@ class_name GameEvent
 extends RefCounted
 ## 試合で起きたこと。画面と音はこれを受け取って動く。使わない欄は初期値のまま。
 
-enum Kind { SHOT, HIT, KILL, SCAN, SCANNED, JOINED, LEFT }
+enum Kind { SHOT, HIT, KILL, SCAN, SCANNED, JOINED, LEFT, SKILL }
 
 
 ## サーチで見つけた相手の、押した瞬間の位置と姿勢。
@@ -45,9 +45,11 @@ var target_clone: bool = false
 var healed: int = 0
 ## 部屋に入った人・抜けた人
 var name: String = ""
-## サーチを次に使えるまでの秒
+## 使ったスキル(SKILL)。サーチの結果だけは SCAN で届く。入れ替えでは、to に飛ぶ先の足元が入る
+var skill: Skill.Kind = Skill.Kind.SCAN
+## スキルを次に使えるまでの秒(SCAN と SKILL)
 var wait: float = 0.0
-## サーチが使えたか。false なら marks は空で、待ち時間だけを知らせる(まだ使えないときと、復活で待ち時間が消えたとき)
+## スキルが使えたか。false なら marks は空で、待ち時間だけを知らせる(まだ使えないときと、復活で待ち時間が消えたとき)
 var accepted: bool = false
 var marks: Array[Mark] = []
 

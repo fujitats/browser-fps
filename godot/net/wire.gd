@@ -25,6 +25,7 @@ const EVENT_FIELDS: Dictionary[String, Dictionary] = {
 	"scanned": {"only": Is.ID},
 	"joined": {"name": Is.TEXT},
 	"left": {"name": Is.TEXT},
+	"skill": {"only": Is.ID, "wait": Is.NUMBER, "skill": Is.TEXT, "accepted": Is.FLAG},
 }
 ## 1つの知らせに載せる、連射で増えた分の着弾点の上限。人・ボット・分身の全員が同時に撃っても、知らせの大きさの上限を超えないようにする。
 ## 既定の数値では届かない。デバッグで人数や弾を大きく増やして超えた分は、弾の線だけを省く(命中と体力は変わらない)
@@ -53,6 +54,9 @@ class GuestMessage extends RefCounted:
 	var view_time: float = 0.0
 	var scoped: bool = false
 	var shotgun: bool = false
+	var skill: Skill.Kind = Skill.Kind.SCAN
+	## 入れ替わる分身の番号
+	var target: int = 0
 	## 投票で選んだマップの番号
 	var map: int = 0
 
@@ -66,7 +70,7 @@ static func hello(name: String, skin: int = Skins.PLAIN) -> Dictionary:
 	return made
 
 
-## type は state か scan。
+## type は state か scan か skill。
 static func with_pose(type: String, pose: Pose) -> Dictionary:
 	var made: Dictionary = {"type": type, "x": pose.x, "y": pose.y, "z": pose.z, "yaw": pose.yaw, "pitch": pose.pitch,
 		"crouch": pose.crouch, "sliding": pose.sliding, "stepOffset": pose.step_offset, "life": pose.life}
@@ -74,6 +78,18 @@ static func with_pose(type: String, pose: Pose) -> Dictionary:
 		made.airborne = true
 	if pose.scoping: # スコープを覗いているときだけに付ける欄
 		made.scoping = true
+	if not pose.hook.is_empty(): # グラップルのワイヤーを撃ち込んでいる間だけに付ける欄
+		made.hook = Array(pose.hook)
+	if pose.warp != 0: # 入れ替えで飛んだことがあるときだけに付ける欄
+		made.warp = pose.warp
+	return made
+
+
+## サーチのほかのスキルを使う。サーチは前からある "scan" で送る。
+static func skill(pose: Pose, kind: Skill.Kind, target: int = 0) -> Dictionary:
+	var made: Dictionary = with_pose("skill", pose).merged({"skill": Skill.KEYS[kind]})
+	if kind == Skill.Kind.SWAP:
+		made.target = target
 	return made
 
 
@@ -105,10 +121,18 @@ static func parse_guest(m: Dictionary) -> GuestMessage:
 			parsed.name = PlayerName.clean(m.name if m.get("name") is String else "")
 			parsed.skin = int(m.skin) if _is_skin(m.get("skin")) else Skins.PLAIN # おかしな値でも、いつもの姿で入れる
 			return parsed
-		"state", "scan", "fire":
+		"state", "scan", "fire", "skill":
 			parsed.pose = _parse_pose(m)
 			if parsed.pose == null:
 				return null
+			if parsed.type == "skill":
+				if not Skill.is_key(m.get("skill")):
+					return null
+				parsed.skill = Skill.from_key(m.skill)
+				if parsed.skill == Skill.Kind.SWAP:
+					if not _is(m.get("target"), Is.ID):
+						return null
+					parsed.target = int(m.target)
 			if parsed.type == "fire":
 				if not _within(m.get("viewTime"), 0.0, 1e9) or not m.get("scoped") is bool or not m.get("shotgun", false) is bool or (m.scoped and m.get("shotgun", false)):
 					return null
@@ -150,7 +174,23 @@ static func _parse_pose(m: Dictionary) -> Pose:
 	pose.on_ground = not m.get("airborne", false)
 	pose.scoping = m.get("scoping", false)
 	pose.life = int(m.life)
+	if m.has("hook"):
+		if not _is_hook(m.hook, pose):
+			return null
+		pose.hook = PackedFloat64Array(m.hook)
+	if m.has("warp"):
+		if not _is(m.warp, Is.COUNT):
+			return null
+		pose.warp = int(m.warp)
 	return pose
+
+
+## ワイヤーの先は、体から届く所だけ。撃ち込んでから着くまで、体は近づくだけで離れない。
+static func _is_hook(v: Variant, pose: Pose) -> bool:
+	if not _is(v, Is.POINT):
+		return false
+	var far: float = (v[0] - pose.x) ** 2 + (v[1] - pose.y) ** 2 + (v[2] - pose.z) ** 2
+	return far <= (Grapple.REACH + Rules.HEIGHT) ** 2 # 届く距離は目から測り、pose は足元
 
 
 static func _is_number(v: Variant) -> bool:
@@ -295,6 +335,14 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 			row.scoping = true
 		if p.reload > 0.0: # リロードしているときだけに付ける欄
 			row.reload = p.reload
+		if not p.hook.is_empty(): # ここから4つは、スキルの効果が出ている人と、入れ替えで飛んだ人だけに付ける欄
+			row.hook = Array(p.hook)
+		if p.shield:
+			row.shield = true
+		if p.boost:
+			row.boost = true
+		if p.warp != 0:
+			row.warp = p.warp
 		if p.vote != 0: # 投票した人だけに付ける欄
 			row.vote = p.vote
 		if p.total_clone_kills != 0: # 敵の分身を倒した人だけに付ける欄
@@ -376,7 +424,8 @@ static func to_snapshot(value: Variant) -> Snapshot:
 	for d: Variant in value.players:
 		if not _has(d, PLAYER_FIELDS) or (d.has("owner") and not _is(d.owner, Is.ID)) or (d.has("skin") and not _is_skin(d.skin)) or (d.has("vote") and not _is_map(d.vote)) \
 				or ((d.has("cloneKills") or d.has("totalCloneKills")) and not _has(d, {"cloneKills": Is.COUNT, "totalCloneKills": Is.COUNT})) \
-				or not d.get("airborne", false) is bool or not d.get("scoping", false) is bool or not _within(d.get("reload", 0.0), 0.0, 1e3):
+				or not d.get("airborne", false) is bool or not d.get("scoping", false) is bool or not _within(d.get("reload", 0.0), 0.0, 1e3) \
+				or (d.has("hook") and not _is(d.hook, Is.POINT)) or (d.has("warp") and not _is(d.warp, Is.COUNT)):
 			return null
 		var p: Snapshot.PlayerView = Snapshot.PlayerView.new()
 		p.id = int(d.id)
@@ -407,6 +456,10 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		p.vote = int(_number(d, "vote"))
 		p.clone_kills = int(_number(d, "cloneKills"))
 		p.total_clone_kills = int(_number(d, "totalCloneKills"))
+		p.hook = _point(d.get("hook"))
+		p.shield = _flag(d, "shield")
+		p.boost = _flag(d, "boost")
+		p.warp = int(_number(d, "warp"))
 		snapshot.players.append(p)
 	return snapshot
 
@@ -443,6 +496,11 @@ static func from_event(e: GameEvent) -> Dictionary:
 			return {"type": "scan", "only": e.only, "wait": e.wait, "marks": marks}
 		GameEvent.Kind.SCANNED:
 			return {"type": "scanned", "only": e.only}
+		GameEvent.Kind.SKILL:
+			var used: Dictionary = {"type": "skill", "only": e.only, "wait": e.wait, "skill": Skill.KEYS[e.skill], "accepted": e.accepted}
+			if not e.to.is_empty(): # 入れ替えで飛ぶ先
+				used.to = Array(e.to)
+			return used
 		GameEvent.Kind.JOINED:
 			return {"type": "joined", "name": e.name}
 		_:
@@ -478,6 +536,14 @@ static func to_event(value: Variant) -> GameEvent:
 			return null
 		for i: int in range(0, (d.more as Array).size(), 3):
 			e.more.append(PackedFloat64Array([e.to[0] + d.more[i] / 100.0, e.to[1] + d.more[i + 1] / 100.0, e.to[2] + d.more[i + 2] / 100.0]))
+	if e.kind == GameEvent.Kind.SKILL:
+		if not Skill.is_key(d.skill):
+			return null
+		e.skill = Skill.from_key(d.skill)
+		e.accepted = d.accepted
+		if e.skill == Skill.Kind.SWAP and e.accepted and not _is(d.get("to"), Is.POINT):
+			return null
+		return e
 	if d.has("hits"):
 		if not _is(d.hits, Is.ID):
 			return null

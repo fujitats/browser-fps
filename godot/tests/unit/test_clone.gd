@@ -552,7 +552,7 @@ func test_低い通路でダッシュしても抜けて立ち_スライディン
 	var clone: Fighter = _clone_of(_me, _foe)
 	_put(clone, low.x, low.y)
 	clone.crouch = 1.0
-	clone.strength = BotStrength.new(0.07, 0.5, 0.0, 0.0, 0.0, 1000.0, 0.0, 0.0) # いつでもダッシュしようとする
+	clone.strength = BotStrength.new(0.07, 0.5, 0.0, 0.0, 0.0, 1000.0, 0.0, 0.0, 0.0) # いつでもダッシュしようとする
 	clone.brain._moves.dash(1.0)
 	for i: int in 900:
 		_foe.guard_until = INF

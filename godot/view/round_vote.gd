@@ -172,7 +172,7 @@ func _draw() -> void:
 	_line("クリックか数字キーで選びます。締め切りまで、何度でも選び直せます。", bottom + 34.0 * k, 16.0, MenuLook.TEXT)
 	_line("いちばん票の多いマップになります。同じ票数のときと、投票がないときは、ランダムに決まります。", bottom + 60.0 * k, 14.0, MenuLook.SOFT)
 	if _draws_pointer:
-		_draw_pointer()
+		draw_arrow(self, _pointer, maxf(1.0, _scale))
 
 
 func _draw_card(card: Card) -> void:
@@ -219,11 +219,11 @@ func _text(text: String, at: Vector2, width: float, font_size: float, rgb: int, 
 	draw_string(font, at, text, align, width, fitted, Shapes.color(rgb))
 
 
-func _draw_pointer() -> void:
-	var k: float = maxf(1.0, _scale)
+## マウスの矢印の絵。at が先端、k が倍率。
+static func draw_arrow(on: CanvasItem, at: Vector2, k: float) -> void:
 	var shape: PackedVector2Array = PackedVector2Array()
 	for corner: Vector2 in [Vector2(0, 0), Vector2(0, 21), Vector2(5, 16), Vector2(9, 24), Vector2(12, 22.5), Vector2(8.5, 15), Vector2(15, 15)]:
-		shape.append(_pointer + corner * k)
-	draw_colored_polygon(shape, Color.WHITE)
+		shape.append(at + corner * k)
+	on.draw_colored_polygon(shape, Color.WHITE)
 	shape.append(shape[0])
-	draw_polyline(shape, Color.BLACK, 1.5 * k)
+	on.draw_polyline(shape, Color.BLACK, 1.5 * k)
