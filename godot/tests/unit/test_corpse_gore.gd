@@ -101,7 +101,8 @@ func test_頭を撃たれた体だけ頭がなく_首の切り口が出る() -> 
 		var cut: CorpseFigure = autofree(CorpseFigure.new(_view(true, 10.0, skin)))
 		var avatars: Array[Avatar] = [whole._body.get_child(0) as Avatar, cut._body.get_child(0) as Avatar]
 		assert_eq(avatars.map(func(a: Avatar) -> bool: return a._head.visible), [true, false])
-		assert_eq(avatars[1].get_child_count() - avatars[0].get_child_count(), CorpseGore.stump().size(), "切り口")
+		assert_gt(cut._cut.size(), 0)
+		assert_eq(avatars[1].get_child_count() - avatars[0].get_child_count(), cut._cut.size(), "切り口")
 
 
 func test_どの体にも血が付き_広がってから_体と一緒に薄くなる() -> void:
