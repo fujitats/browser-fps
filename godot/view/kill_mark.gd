@@ -20,12 +20,11 @@ func _init() -> void:
 
 
 ## count は続けて倒した数。2 から文字を出す。gained は入った点で、0 なら出さない。
-## 一射で何人か倒したときは、続けて呼ばれる。点は合計を、派手さは懸賞金のほうを見せる。
+## 一射で何人か倒したときは、その一射の合計(HitTally)を渡して呼び直す。
 func strike(style: KillStyle, count: int, gained: int = 0) -> void:
-	var together: bool = _age == 0.0
-	_style = _style if together and _style.rings > style.rings else style
+	_style = style
 	_count = count
-	_gained = gained + (_gained if together else 0)
+	_gained = gained
 	_age = 0.0
 	queue_redraw()
 

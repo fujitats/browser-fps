@@ -507,7 +507,9 @@ func _process(delta: float) -> void:
 	var players: Array[Snapshot.PlayerView] = play.buffer.sample(now)
 	sounds.mixer.listen(PackedFloat64Array([play.body.x, play.body.eye_height(), play.body.z]), play.yaw)
 	soundscape.others(players, play.session.my_id, now)
-	arena.show_players(play.drawn(players), play.session.my_id, not play.alive, now)
+	var latest: Snapshot = play.buffer.latest()
+	# 位置は少し過去を映すが、懸賞金は得点の表と同じ、いちばん新しい得点で決める
+	arena.show_players(play.drawn(players), play.session.my_id, not play.alive, now, Bounty.shown(latest.players))
 	arena.show_corpses(play.buffer.corpses(now), not play.alive)
 	arena.show_marks(play.shown_marks(), minf(1.0, play.scan_left))
 	arena.show_play(play, delta)
@@ -518,7 +520,6 @@ func _process(delta: float) -> void:
 	if play.resting:
 		hud.select.close()
 	hud.show_play(play, spread, delta)
-	var latest: Snapshot = play.buffer.latest()
 	menu.match_state.show_match(latest.find(play.session.my_id).hp, latest.clock)
 
 
@@ -557,7 +558,8 @@ func _on_event(e: GameEvent) -> void:
 func _show_kill(e: GameEvent) -> void:
 	var style: KillStyle = KillStyle.of(e.target_clone, play.streak.stage, e.bounty)
 	arena.burst(e.target, style)
-	hud.kill_mark.strike(style, play.streak.count, e.gained)
+	_own_hits.add_kill(style, e.gained)
+	hud.kill_mark.strike(_own_hits.style, play.streak.count, _own_hits.gained)
 
 
 func _on_shot(scoped: bool) -> void:

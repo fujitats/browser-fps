@@ -107,21 +107,6 @@ func test_点は続けた数と同じ長さだけ出て_点がなければ出な
 	assert_false(mark.is_shown())
 
 
-func test_一射で何人か倒すと_点は合計で_懸賞金の演出が残る() -> void:
-	var mark: KillMark = add_child_autofree(KillMark.new())
-	var wanted: KillStyle = KillStyle.of(false, 1, true)
-	for wanted_first: bool in [true, false]:
-		mark.clear()
-		mark.strike(wanted if wanted_first else KillStyle.of(false, 1), 1, 15 if wanted_first else 10)
-		mark.strike(KillStyle.of(false, 2) if wanted_first else wanted, 2, 10 if wanted_first else 15)
-		assert_same(mark._style, wanted)
-		assert_eq([mark._count, mark._gained], [2, 25])
-	mark.update(DT)
-	mark.strike(KillStyle.of(false, 3), 3, 10)
-	assert_same(mark._style, KillStyle.of(false, 3), "次の一射は、その分だけ")
-	assert_eq(mark._gained, 10)
-
-
 class CueKeeper extends Sounds:
 	var cues: Array[SoundCue] = []
 
@@ -130,8 +115,7 @@ class CueKeeper extends Sounds:
 		return null
 
 
-## 実際の試合で倒して、画面と音に届くところまでを見る。
-func test_懸賞金のかかった1位を倒すと_画面と音に届く() -> void:
+func _start() -> Main:
 	var main: Main = (load("res://main.tscn") as PackedScene).instantiate()
 	add_child_autofree(main)
 	main.set_process(false)
@@ -139,6 +123,79 @@ func test_懸賞金のかかった1位を倒すと_画面と音に届く() -> vo
 	main._joining = SoloSession.new("自分", 1, SeededRandom.new(1))
 	main._on_entered()
 	main.play.tick(DT, Main._now())
+	return main
+
+
+## 自分の一射で、並べた [入った点, 懸賞金か] の人たちを倒した知らせを、描く間を置かずに届ける。
+func _shoot(main: Main, kills: Array) -> Array:
+	var shot: GameEvent = GameEvent.new(GameEvent.Kind.SHOT)
+	shot.by = main.play.session.my_id
+	shot.from = PackedFloat64Array([0.0, 1.6, 0.0])
+	shot.to = PackedFloat64Array([0.0, 1.6, -5.0])
+	main.play._on_event(shot)
+	for row: Array in kills:
+		var kill: GameEvent = GameEvent.new(GameEvent.Kind.KILL)
+		kill.by = shot.by
+		kill.target = 99
+		kill.gained = row[0]
+		kill.bounty = row[1]
+		main.play._on_event(kill)
+	var mark: KillMark = main.hud.kill_mark
+	return [mark._gained, mark._style == KillStyle.of(false, 1, true), mark._count]
+
+
+func test_点と演出は一射ごとにまとめ_描く前に次の一射が届いても混ざらない() -> void:
+	var main: Main = _start()
+	assert_eq(_shoot(main, [[15, true]]), [15, true, 1])
+	assert_eq(_shoot(main, [[10, false]]), [10, false, 2], "描く間を置かずに届いた、別の一射")
+	assert_eq(_shoot(main, [[15, true], [10, false]]), [25, true, 4], "一射で2人なら合計")
+	assert_eq(_shoot(main, [[10, false], [15, true]]), [25, true, 6], "倒れた順によらない")
+	assert_eq(_shoot(main, [[1, false]]), [1, false, 7])
+	assert_eq(_shoot(main, []), [1, false, 7], "外した一射では、前の表示を変えない")
+	main.leave()
+
+
+## 線がピンク寄りの人たちと、表に的の印がある人たちの名前。
+func _wanted_names(main: Main) -> Array:
+	var pink: Array = []
+	for p: Snapshot.PlayerView in main.play.buffer.latest().players:
+		if main.arena._avatars.has(p.id) and main.arena._avatars[p.id]._wanted:
+			pink.append(p.name)
+	var marked: Array = []
+	var cells: Array = main.hud._scores.get_children()
+	for i: int in cells.size():
+		if cells[i].get_children().any(func(node: Node) -> bool: return node is BountyMark):
+			marked.append(cells[i - i % Hud.SCORE_COLUMNS].text.lstrip("　 ")) # 前の空きは、顔の分
+	return [pink, marked]
+
+
+## 位置は 0.1 秒前を映すので、得点が変わった直後は、映している人の得点が古い。
+func test_得点が変わった直後も_輪郭の線と得点の表が同じ人を指す() -> void:
+	var main: Main = _start()
+	var world: GameWorld = (main.play.session as SoloSession)._world
+	world.add("相手")
+	world.add("もう1人")
+	var names: Array = world.players.values().slice(-2).map(func(p: Fighter) -> String: return p.name)
+	for row: Array in [[[1, 0], [1, 1], []], [[0, 0], [1, 0], [names[0]]], [[2, 1], [2, 3], [names[1]]]]: # [前の撃破, 今の撃破, 今かかっている人]
+		main.play.buffer.forget()
+		var now: float = Main._now()
+		for i: int in 2:
+			var snapshot: Snapshot = world.snapshot()
+			snapshot.time = now + i * 0.05
+			for n: int in 2:
+				snapshot.players[-2 + n].kills = row[i][n]
+				snapshot.players[-2 + n].x += i
+			main.play.buffer.push(snapshot, now + i * 0.05)
+		main._process(DT)
+		var drawn: Snapshot.PlayerView = main.play.buffer.sample(Main._now())[-2]
+		assert_eq(drawn.kills, row[0][0], "映しているのは、まだ前の状態")
+		assert_eq(_wanted_names(main), [row[2], row[2]], "%s から %s" % [row[0], row[1]])
+	main.leave()
+
+
+## 実際の試合で倒して、画面と音に届くところまでを見る。
+func test_懸賞金のかかった1位を倒すと_画面と音に届く() -> void:
+	var main: Main = _start()
 	var world: GameWorld = (main.play.session as SoloSession)._world
 	var me: Fighter = world.players[main.play.session.my_id]
 	var foe: Fighter = world.players.values()[1]

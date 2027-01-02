@@ -73,7 +73,7 @@ func test_懸賞金がかかった1位の本人だけ_線がピンク寄りに�
 			me.kills = row[0]
 			foe.kills = row[1]
 			bot.kills = row[2]
-			_arena.show_players(players, ME)
+			_arena.show_players(players, ME, false, -1.0, Bounty.shown(players))
 			assert_eq([_colors_of(FOE), _colors_of(3)], [row[3], row[4]], "撃破 %s、無敵 %s" % [row.slice(0, 3), guard])
 			assert_eq([_colors_of(4), _colors_of(5)], [orange, orange], "分身は変わらない")
 

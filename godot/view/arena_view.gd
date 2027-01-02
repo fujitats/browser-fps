@@ -243,12 +243,12 @@ func _hold(skin: int, tint: int) -> void:
 
 
 ## fallen は、自分が倒れているか。now は、players の位置を読んだ時刻(秒)。省くと、体の動きをつながない。
-func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool = false, now: float = -1.0) -> void:
+## wanted は、懸賞金がかかっている人の番号。players の得点は少し古いので、ここでは求めない。
+func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool = false, now: float = -1.0, wanted: int = 0) -> void:
 	var drawn_at: int = Time.get_ticks_usec()
 	_skills.show_others(players, my_id, (drawn_at - _shown_at) / 1e6)
 	_shown_at = drawn_at
 	var gone: Array[int] = _avatars.keys()
-	var wanted: int = Bounty.shown(players)
 	for p: Snapshot.PlayerView in players:
 		if p.id == my_id:
 			_hold(p.skin, p.tint)
