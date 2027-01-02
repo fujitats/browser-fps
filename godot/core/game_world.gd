@@ -545,8 +545,9 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 			heads += int(impact.head)
 	var shares: Array[int] = Rules.share_damage(sums, pellets)
 	var head: bool = heads * 2 >= landed # 射撃全体で、当たった弾の半分以上が頭なら、頭に当てたことにする(表示と音だけに使う)
+	var wanted: int = Bounty.among(players.values()) # 1回の射撃で何人倒しても、倒した順で変わらないよう、得点が入る前に1度だけ決める
 	for i: int in victims.size(): # 何発当たっても、知らせは1人に1つ
-		_damage(shooter, victims[i], head, shares[i], hits[i], head_hits[i] * 2 >= hits[i])
+		_damage(shooter, victims[i], head, shares[i], hits[i], head_hits[i] * 2 >= hits[i], wanted)
 	return true
 
 
@@ -572,7 +573,8 @@ func _trace(shooter: Fighter, origin: PackedFloat64Array, dir: PackedFloat64Arra
 
 
 ## headless は、これで倒れたら頭をなくすか。同時に何人かに当たった弾でも、その人に当たった分の半分以上が頭かどうかで、1人ずつ決める。
-func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: int = 1, headless: bool = head) -> void:
+## wanted は、この射撃の前に懸賞金がかかっていた人の番号。省けば、今かかっている人。
+func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: int = 1, headless: bool = head, wanted: int = Bounty.among(players.values())) -> void:
 	if guard_left(victim) > 0.0:
 		return
 	victim.hp = maxi(0, victim.hp - amount)
@@ -591,7 +593,6 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 		fall.pose = Pose.of(victim, victim.yaw, victim.pitch, victim.life)
 		fall.place = Ranking.place_of(victim, players.values())
 		_fallen[victim.id] = fall
-	var wanted: bool = Bounty.among(players.values()) == victim.id # この倒された分の得点が入る前の差で決める
 	corpses.leave(victim, headless)
 	victim.alive = false
 	_end_effects(victim)
@@ -603,7 +604,7 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 		if victim.owner == 0:
 			scorer.kills += 1
 			scorer.total_kills += 1
-			if wanted:
+			if victim.id == wanted:
 				scorer.bounties += 1
 				scorer.total_bounties += 1
 		elif not shooter.is_ally(victim): # 自分の分身を倒しても、得点にはならない

@@ -79,6 +79,37 @@ func test_1位の分身を倒しても付かず_分身が1位を倒した分は�
 	assert_eq([_me.kills, _me.bounties], [1, 1])
 
 
+## ショットガンの一射で、懸賞金のかかった1位と、もう1人を同時に倒す。どちらに先に当たったことになるかは、散り方で変わる。
+func test_一射で何人倒しても_倒した順で点が変わらない() -> void:
+	var firsts: Dictionary[int, int] = {}
+	for seed: int in 24:
+		_world = GameWorld.new(SeededRandom.new(seed + 1))
+		_me = _world.add("自分")
+		_foe = _world.add("相手")
+		var other: Fighter = _world.add("もう1人")
+		_foe.kills = 1
+		_foe.total_kills = 1
+		other.deaths = 1
+		other.total_deaths = 1
+		assert_eq(_holder(), _foe.id)
+		for row: Array in [[_me, 0.0, 0.0], [_foe, -0.45, -2.0], [other, 0.45, -2.0]]:
+			var p: Fighter = row[0]
+			p.x = row[1]
+			p.y = 30.0 # 壁や箱のない高さ
+			p.z = row[2]
+			p.guard_until = 0.0
+			p.hp = 1 if p != _me else Rules.MAX_HP
+		_world.take_events()
+		assert_true(_world.fire(_me, 0.0, -0.2, _world.time, false, true))
+		var fallen: Array = _world.take_events().filter(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.KILL).map(func(e: GameEvent) -> int: return e.target)
+		if fallen.size() < 2: # 片方にしか当たらない散り方
+			continue
+		firsts[fallen[0]] = firsts.get(fallen[0], 0) + 1
+		var view: Snapshot.PlayerView = _world.snapshot().find(_me.id)
+		assert_eq([view.round_points(), view.total_points(), view.bounties, view.total_bounties], [25, 25, 1, 1], "先に倒れたのは %d" % fallen[0])
+	assert_eq(firsts.size(), 2, "どちらが先に倒れる場合も通る %s" % firsts)
+
+
 func test_次のラウンドでは_ラウンドの分だけが0に戻る() -> void:
 	_foe.kills = 1
 	_kill(_me, _foe)
