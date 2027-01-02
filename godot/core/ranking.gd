@@ -20,7 +20,7 @@ static func place_of(who: Fighter, players: Array[Fighter]) -> int:
 
 
 static func _round_key(p: Fighter) -> Array[int]:
-	return _key(Points.of(p.kills, p.deaths), p.kills, p.deaths, p.id)
+	return _key(Points.of(p.kills, p.deaths, p.clone_kills), p.kills, p.deaths, p.id)
 
 
 ## このラウンドの順位の順。分身が倒した分は持ち主に付くので、分身は入れない。
