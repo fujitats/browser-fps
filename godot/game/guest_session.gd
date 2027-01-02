@@ -127,6 +127,8 @@ func _on_received(_from: int, raw: Dictionary) -> void:
 			_happen(m.get("event"))
 		"rules":
 			_take_rules(m)
+		"roomRules":
+			_use_room(Wire.to_room(m))
 		"bye":
 			_end("部屋を作った人が退出しました。")
 
@@ -146,6 +148,7 @@ func _on_answer(m: Dictionary) -> void:
 			my_id = id
 			can_respawn = Wire.can_respawn(m)
 			_silent = 0.0
+			_use_room(Wire.to_room(m))
 			_take_rules(m) # 体と武器を用意する前に、部屋の決まりに合わせる
 			entered.emit()
 			snapshot_ready.emit(snapshot)

@@ -10,6 +10,8 @@ var name: String
 var look: SkinLook = null
 ## この画面と同じ版か。違うと入れない
 var same_version: bool
+## 部屋のルール。版が違って分からなければ、既定のもの
+var room: RoomRules = RoomRules.new()
 var humans: int
 var max_humans: int
 ## マップの番号

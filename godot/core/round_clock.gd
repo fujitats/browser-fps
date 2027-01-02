@@ -11,6 +11,8 @@ static var RESULT_SECONDS: float = 8.0
 static var VOTE_SECONDS: float = 10.0
 ## 次のラウンドの初めに、投票で決まったマップを知らせる長さ(秒)。試合はもう始まっている
 const NEWS_SECONDS: float = 4.0
+## 途中でラウンドを短くしたとき、急に終わらないように残す長さ(秒)
+const SHORTENED_SECONDS: float = 30.0
 
 ## 何回目のラウンドか(1 から)
 var number: int = 1
@@ -38,8 +40,11 @@ func set_length(seconds: float) -> void:
 
 ## 決まりの数値が変わったとき、過ぎた時間はそのままで、残りを新しい長さに合わせる。
 func fit_rules() -> void:
-	left = maxf(0.0, left + _full_length() - _length)
+	var least: float = 0.0 if resting else minf(left, SHORTENED_SECONDS)
+	left = maxf(least, left + _full_length() - _length)
 	_length = _full_length()
+	if voting and MapVote.FIXED != 0: # 投票の途中でマップが決まったので、待たずに始める
+		left = 0.0
 
 
 func _full_length() -> float:
@@ -54,9 +59,9 @@ func advance(dt: float) -> bool:
 	news_left = maxf(0.0, news_left - dt)
 	if left > 1e-6: # 足し引きの誤差で、1回ぶん遅れないようにする
 		return false
-	# 戦う → 結果 → 投票 → 戦う
-	var voted: bool = voting
-	voting = resting and not voting
+	# 戦う → 結果 → 投票 → 戦う。マップが決まっていれば、投票を飛ばす
+	var voted: bool = voting or (resting and MapVote.FIXED != 0)
+	voting = resting and not voted
 	resting = not voted
 	_length = _full_length()
 	left = _length
@@ -67,9 +72,9 @@ func advance(dt: float) -> bool:
 	return true
 
 
-## 戦っている間はラウンドの残り、合間は次のラウンドまでの残り(秒)。結果を見せている間は、この後の投票の時間も入れる。
+## 戦っている間はラウンドの残り、合間は次のラウンドまでの残り(秒)。結果を見せている間は、この後に投票があれば、その時間も入れる。
 func until_change() -> float:
-	return left + (VOTE_SECONDS if resting and not voting else 0.0)
+	return left + (VOTE_SECONDS if resting and not voting and MapVote.FIXED == 0 else 0.0)
 
 
 func copy() -> RoundClock:

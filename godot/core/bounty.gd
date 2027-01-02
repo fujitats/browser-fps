@@ -5,10 +5,14 @@ extends RefCounted
 
 ## 懸賞金がかかる、2位との差(0.1 点が 1)
 const LEAD: int = 10
+## 懸賞金をかけるか。変えるのは RoomRules だけ
+static var OFFERED: bool = true
 
 
 ## 懸賞金がかかっている人の番号。だれにもかかっていなければ 0。points は、分身を除く全員の、番号とラウンドのポイント。
 static func holder(points: Dictionary[int, int]) -> int:
+	if not OFFERED:
+		return 0
 	var first: int = 0
 	var second: int = 0
 	for id: int in points:

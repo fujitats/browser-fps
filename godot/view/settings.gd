@@ -43,6 +43,8 @@ var fov: float = DEFAULT_FOV
 var max_fps: int = AUTO_FPS
 var sensitivities: Dictionary[Sensitivity, float] = {Sensitivity.NORMAL: DEFAULT_SENSITIVITY, Sensitivity.SCOPE: DEFAULT_SENSITIVITY}
 var bot_level: BotStrength.Level = BotStrength.DEFAULT
+## 自分が作る部屋と、1人で遊ぶときのルール
+var room: RoomRules = RoomRules.new()
 
 
 static func read() -> Settings:
@@ -63,6 +65,7 @@ static func read() -> Settings:
 		for kind: Sensitivity in settings.sensitivities:
 			settings.sensitivities[kind] = _sensitivity(file.get_value(MOUSE_SECTION, _sensitivity_key(kind), DEFAULT_SENSITIVITY))
 		settings.bot_level = _bot_level(file.get_value(SECTION, "bot_level", ""))
+		settings.room = RoomRules.from_dict(file.get_value(SECTION, "room", {}))
 	return settings
 
 
@@ -73,6 +76,7 @@ func save() -> void:
 	file.set_value(SECTION, "skill", Skill.KEYS[skill])
 	file.set_value(SECTION, "reticle", "cross" if cross_reticle else "dot")
 	file.set_value(SECTION, "bot_level", BOT_LEVEL_KEYS[bot_level])
+	file.set_value(SECTION, "room", room.to_dict())
 	for kind: Volume in volumes:
 		file.set_value(VOLUME_SECTION, _key(kind), volumes[kind])
 	file.set_value(DISPLAY_SECTION, "horizontal_fov", fov)

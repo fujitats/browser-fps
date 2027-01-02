@@ -510,7 +510,7 @@ func _show_skill(play: Play, dt: float) -> void:
 		_no_target = missing
 		_skill.reset() # 分身が画面に出入りするたびに光らせない
 	_skill.show_state(now, dt)
-	var note: String = "Tab で変更" if not missing else "分身が画面にいません" if play.has_clone() else "分身がいません"
+	var note: String = "Tab で変更" if not missing else "分身なしのルールです" if Clone.LIMIT == 0 else "分身が画面にいません" if play.has_clone() else "分身がいません"
 	_skill_name.text = "%s\n%s" % [SkillArt.NAMES[play.skill], note]
 	aim.warped = 1.0 if play.body.warp > _warp else maxf(0.0, aim.warped - dt * 2.5)
 	_warp = play.body.warp

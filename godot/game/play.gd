@@ -75,6 +75,9 @@ func _init(p_session: Session, now: float = 0.0) -> void:
 	session.snapshot_ready.connect(_on_snapshot)
 	session.event_happened.connect(_on_event)
 	session.rules_changed.connect(_fit_rules)
+	session.room_changed.connect(func(before: RoomRules) -> void: kill_log.add_parts(["ルール変更: " + "・".join(session.room.changes_from(before))]))
+	if not session.is_host and not session.room.differences().is_empty(): # 入った人に、いつもと違うことを知らせる
+		kill_log.add_parts(["この部屋のルール: " + "・".join(session.room.differences())])
 
 
 ## now は画面の時計(秒)。

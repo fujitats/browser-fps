@@ -124,6 +124,8 @@ static func digit_of(key: Key) -> int:
 
 ## 決まったわけ。次のラウンドの初めに、マップの名前と一緒に出す。
 static func reason(snapshot: Snapshot) -> String:
+	if MapVote.FIXED != 0:
+		return "ルールで決まっているマップです"
 	if snapshot.won_votes == 0:
 		return "投票がなかったので、ランダムに決まりました"
 	return ("投票で決まりました（%d票）" if snapshot.tied_maps == 1 else "%d票ずつで並んだので、ランダムに決まりました") % snapshot.won_votes

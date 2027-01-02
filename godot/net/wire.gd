@@ -214,11 +214,23 @@ static func _whole(v: Variant) -> bool:
 # ---- 部屋の親から参加者へ ----
 
 ## tuned は、デバッグの画面で既定から変えた決まりの数値。
-static func welcome(id: int, snapshot: Snapshot, tuned: Dictionary = {}) -> Dictionary:
+static func welcome(id: int, snapshot: Snapshot, tuned: Dictionary = {}, room_rules: RoomRules = null) -> Dictionary:
 	var made: Dictionary = {"type": "welcome", "id": id, "snapshot": from_snapshot(snapshot), "canRespawn": true}
 	if not tuned.is_empty(): # 既定から変えたときだけに付ける欄
 		made.rules = tuned
+	if room_rules != null and not room_rules.to_dict().is_empty(): # 既定と違うルールの部屋だけに付ける欄
+		made.room = room_rules.to_dict()
 	return made
+
+
+## 部屋のルールが変わった知らせ。既定と違うものだけを入れる。
+static func room(room_rules: RoomRules) -> Dictionary:
+	return {"type": "roomRules", "room": room_rules.to_dict()}
+
+
+## 入室の返事・roomRules の知らせ・一覧の知らせに入っている、部屋のルール。欄がなければ既定のルール。
+static func to_room(m: Dictionary) -> RoomRules:
+	return RoomRules.from_dict(m.get("room"))
 
 
 ## 試合の途中で、決まりの数値が変わった知らせ。
@@ -294,9 +306,12 @@ static func _short(value: Variant) -> Variant:
 
 
 ## 一覧を見ている人に知らせる、部屋のようす。この形を変えても、VERSION の印は変えなくてよい(部屋の中の通信には使わない)。
-static func card(code: String, name: String, humans: int, map: int, clock: RoundClock, look: SkinLook = null) -> Dictionary:
-	return _with_looks({"type": "room", "version": VERSION, "code": code, "name": name, "humans": humans, "max": Rules.MAX_HUMANS,
+static func card(code: String, name: String, humans: int, map: int, clock: RoundClock, look: SkinLook = null, room_rules: RoomRules = null) -> Dictionary:
+	var made: Dictionary = _with_looks({"type": "room", "version": VERSION, "code": code, "name": name, "humans": humans, "max": Rules.MAX_HUMANS,
 		"map": map, "resting": clock.resting, "left": snappedf(clock.until_change(), 0.1)}, {"look": look})
+	if room_rules != null and not room_rules.to_dict().is_empty(): # 既定と違うルールの部屋だけに付ける欄
+		made.room = room_rules.to_dict()
+	return made
 
 
 ## 相手の画面は信用しない。一覧に出せないものは null。
@@ -315,6 +330,8 @@ static func to_card(m: Dictionary) -> RoomCard:
 		made.look = _to_look(m, "look")
 	if made.same_version and (m.max != Rules.MAX_HUMANS or not Arena.has(int(m.map))): # 同じ版なら、上限とマップも同じはず
 		return null
+	if made.same_version: # 違う版のルールは、ここの選べるものと合わないことがある
+		made.room = to_room(m)
 	made.humans = int(m.humans)
 	made.max_humans = int(m.max)
 	made.map = int(m.map)

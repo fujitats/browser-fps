@@ -58,7 +58,7 @@ func _init() -> void:
 
 func show_result(snapshot: Snapshot, my_id: int) -> void:
 	_title.text = "ラウンド %d の結果" % snapshot.clock.number
-	_next.text = "次のマップの投票まで %d秒" % ceili(snapshot.clock.left)
+	_next.text = ("次のマップの投票まで %d秒" if MapVote.FIXED == 0 else "次のラウンドまで %d秒") % ceili(snapshot.clock.left)
 	var by_round: PackedStringArray = PackedStringArray()
 	var by_total: PackedStringArray = PackedStringArray()
 	var round_ids: Array[int] = []
