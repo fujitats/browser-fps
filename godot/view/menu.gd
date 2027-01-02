@@ -123,7 +123,7 @@ func show_pause() -> void:
 func _show_screen(title: bool) -> void:
 	visible = true
 	_shade.visible = not title # タイトルでは、後ろのマップをそのまま見せる
-	_heading.text = "ブロックアリーナ" if title else "一時停止"
+	_heading.text = str(ProjectSettings.get_setting("application/config/name")) if title else "一時停止"
 	_title.visible = title
 	_pause.visible = not title
 	_leave.visible = not title
