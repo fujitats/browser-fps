@@ -416,11 +416,18 @@ func test_試合の途中で初めて出る見た目は_始める前に一度描
 	arena.show_shots()
 	arena.add_tracer(_shot_event(false), true)
 	arena.burst(6, KillStyle.of(false, 1)) # 倒したときの爆発と血の跡
+	var corpse: Snapshot.CorpseView = Snapshot.CorpseView.new() # 血の付いた、薄くなりかけの体
+	corpse.id = 7
+	corpse.left = 1.0
+	corpse.headless = true
+	arena.show_corpses([corpse], false)
 	arena.prepare_maps()
 	for plain: StandardMaterial3D in [Shapes.lit(0), Shapes.flat(0)]: # 銃と地形がいつも使っている
 		kept.append(_drawing_of(plain))
 	for part: MeshInstance3D in arena.find_children("*", "MeshInstance3D", true, false):
 		assert_has(kept, _drawing_of(part.material_override))
+		if part.material_overlay != null:
+			assert_has(kept, _drawing_of(part.material_overlay))
 
 
 ## 描くためのプログラムを分ける、素材の設定。
