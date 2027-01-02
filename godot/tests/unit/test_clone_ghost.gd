@@ -58,15 +58,15 @@ func test_どの体力でも_敵の赤とオレンジから離れ_暗くなら�
 
 
 func test_分身ごとに_自分の体力の色になり_減ると変わる() -> void:
-	_arena.show_players([_view(5, 100), _view(6, 50), _view(7, 10), _view(8, 100, 2)] as Array[Snapshot.PlayerView], ME)
+	_arena.show_players([_view(5, 50), _view(6, 25), _view(7, 5), _view(8, 50, 2)] as Array[Snapshot.PlayerView], ME)
 	assert_eq([_colors_of(5), _colors_of(6), _colors_of(7)], [["1ff2ff"], ["8cff1e"], ["ffff2e"]], "塗りも輪郭も同じ色")
 	assert_false(_arena._own_clones.has(8), "敵の分身には付かない")
-	_arena.show_players([_view(5, 50), _view(6, 10), _view(7, 100)] as Array[Snapshot.PlayerView], ME)
+	_arena.show_players([_view(5, 25), _view(6, 5), _view(7, 50)] as Array[Snapshot.PlayerView], ME)
 	assert_eq([_colors_of(5), _colors_of(6), _colors_of(7)], [["8cff1e"], ["ffff2e"], ["1ff2ff"]])
 
 
 func test_体力の上限を変えても_満タンに対する割合で決まる() -> void:
 	Tuning.apply({"Rules.MAX_HP": 200})
 	assert_eq(Rules.MAX_HP, 200)
-	_arena.show_players([_view(5, 200), _view(6, 100)] as Array[Snapshot.PlayerView], ME)
+	_arena.show_players([_view(5, 100), _view(6, 50)] as Array[Snapshot.PlayerView], ME)
 	assert_eq([_colors_of(5), _colors_of(6)], [["1ff2ff"], ["8cff1e"]])
