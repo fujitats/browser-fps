@@ -191,7 +191,7 @@ static func _parse_pose(m: Dictionary) -> Pose:
 	return pose
 
 
-## ワイヤーの先は、体から届く所だけ。撃ち込んでから着くまで、体は近づくだけで離れない。
+## ワイヤーの先は、体から届く所だけ。ワイヤーは伸ばせるが、届く距離(Grapple.REACH)より長くはならない。
 static func _is_hook(v: Variant, pose: Pose) -> bool:
 	if not _is(v, Is.POINT):
 		return false
