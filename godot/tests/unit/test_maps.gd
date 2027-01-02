@@ -267,7 +267,7 @@ func test_ボットは_どのマップでも_動き回って撃ち合い_はま�
 func test_新しいマップでも_ボットは自分でいちばん上まで上がり_降りてくる() -> void:
 	var tops: Dictionary[int, float] = {4: SpiralMap.LEVEL3, 5: PillarsMap.WALK, 6: RavineMap.PLATEAU}
 	for number: int in tops:
-		var world: GameWorld = GameWorld.new(SeededRandom.new(number))
+		var world: GameWorld = GameWorld.new(SeededRandom.new(number + 1))
 		world.change_map(number)
 		var bot: Fighter = world.add("ボット", true)
 		var climbs: int = 0

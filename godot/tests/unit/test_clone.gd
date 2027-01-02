@@ -63,7 +63,7 @@ func test_1位の人が倒されると_離れた所に_持ち主と同じ色の�
 	assert_eq(_world.players.size(), 3)
 	assert_true(Vector2i(roundi(clone.x), roundi(clone.z)) in Arena.spawns, "出現地点に出る")
 	assert_gt(_apart(clone, _me), CloneSpots.AWAY - 0.2)
-	assert_eq([clone.name, clone.color, clone.bot, clone.hp, clone.alive], ["自分の分身", _me.color, true, Rules.MAX_HP, true])
+	assert_eq([clone.name, clone.color, clone.bot, clone.hp, clone.alive], ["自分の分身", _me.color, true, Clone.max_hp(), true])
 	assert_eq(_me.deaths, 1)
 	assert_false(_me.alive)
 	_run(181)
@@ -92,7 +92,7 @@ func test_分身は出た瞬間から倒せ_本人は復活した直後だけ無
 			_foe.weapon.refill()
 			assert_true(_world.fire(_foe, PI / 2.0, 0.0, _world.time, false))
 			assert_almost_eq(_world.take_events()[0].to[0], -5.0, 1.0, "弾は体に届いている")
-			assert_eq(target.hp < Rules.MAX_HP, target == clone)
+			assert_eq(target.hp < target.max_hp(), target == clone)
 		_kill(_foe, owner)
 		assert_true(owner.alive, "無敵の本人は倒れない")
 		_kill(_foe, clone)
@@ -130,7 +130,7 @@ func test_ボットが倒されても_人と同じ分身が出る() -> void:
 	var clone: Fighter = _clone_of(bot, _me)
 	assert_eq(_world.clones_of(bot.id).size(), 3, "3位なので3体")
 	assert_gt(_apart(clone, bot), CloneSpots.AWAY - 0.2)
-	assert_eq([clone.name, clone.color, clone.bot, clone.hp, clone.alive], ["ボット1の分身", bot.color, true, Rules.MAX_HP, true])
+	assert_eq([clone.name, clone.color, clone.bot, clone.hp, clone.alive], ["ボット1の分身", bot.color, true, Clone.max_hp(), true])
 	assert_eq(_world.strength_of(clone), BotStrength.medium())
 	assert_eq(_world.strength_of(bot), BotStrength.of(BotStrength.Level.WEAK))
 	_run(181)
@@ -509,7 +509,7 @@ func test_同じ持ち主の分身どうしは_撃ち合わない() -> void:
 	var enemy: Fighter = _world.add("敵")
 	_put(enemy, 8.0)
 	assert_true(_world.fire(pair[0], -PI / 2.0, 0.0, _world.time, false))
-	assert_eq(pair[1].hp, Rules.MAX_HP)
+	assert_eq(pair[1].hp, pair[1].max_hp())
 	assert_lt(enemy.hp, Rules.MAX_HP, "間の分身をすり抜けて、奥の敵に当たる")
 
 
@@ -800,7 +800,7 @@ func test_復活後に近くにいる自分の分身は_見えていて_弾も�
 	var shown: Avatar = main.arena._avatars[clone.id]
 	assert_true(shown.visible)
 	assert_almost_eq(shown.position.x, -4.0, 0.2, "1m 先に映っている")
-	clone.hp = Rules.MAX_HP
+	clone.hp = clone.max_hp()
 	_foe.hp = Rules.MAX_HP # ここまでに分身が撃った分を戻す
 	main.play.controls.scoping = true
 	main.play.controls.firing = true
@@ -824,12 +824,13 @@ func test_持ち主の目が分身の体の中にあれば_弾は奥に届く() 
 			_put(_me, 15.0)
 		else:
 			_put(_foe, 15.0)
-		clone.hp = Rules.MAX_HP
+		clone.alive = true # 頭に当たると1発で倒れる
+		clone.hp = clone.max_hp()
 		_world.time += 1.0 # 前の位置の記録を使わせない
 		_world._history.clear()
 		shooter.weapon.refill()
 		assert_true(_world.fire(shooter, -PI / 2.0, 0.0, _world.time, false))
-		assert_eq([clone.hp == Rules.MAX_HP, behind.hp < Rules.MAX_HP], [row[2], row[2]], "%s から %s" % [shooter.name, row[1]])
+		assert_eq([clone.hp == clone.max_hp(), behind.hp < Rules.MAX_HP], [row[2], row[2]], "%s から %s" % [shooter.name, row[1]])
 		_world.remove(behind.id)
 
 
@@ -857,7 +858,7 @@ func test_分身が出る前の画面を見て撃った弾は_分身に当たら
 			_put(clone, 0.0)
 		_world.time += row[1]
 		assert_true(_world.fire(_me, -PI / 2.0, 0.0, seen, false))
-		assert_eq([clone.hp < Rules.MAX_HP, _foe.hp < Rules.MAX_HP], [after, not after], "遅れ %s 秒" % row[1])
+		assert_eq([clone.hp < clone.max_hp(), _foe.hp < Rules.MAX_HP], [after, not after], "遅れ %s 秒" % row[1])
 
 
 ## 画面に映り始める時刻と、弾が当たり始める時刻がそろう。

@@ -26,8 +26,8 @@ const FULL_SHOT_AIM: float = 0.35
 const CLOSE_RANGE: float = 7.0
 ## これより遠ければ、撃ちながら近づく
 const FAR_RANGE: float = 14.0
-## 体力がこれ以下か、リロード中なら、逃げる向きに動く
-const HURT_HP: int = 50
+## 体力が上限のこの割合以下か、リロード中なら、逃げる向きに動く。分身は上限が低いので、割合で見る
+const HURT_SHARE: float = 0.5
 ## 体力がこれ以下なら、相手が見えない間に、CORPSE_RANGE m までの体を吸収しに行く
 const HUNGRY_HP: int = 75
 const CORPSE_RANGE: float = 20.0
@@ -55,6 +55,8 @@ var _last_y: float = 0.0
 var _last_z: float = 0.0
 ## 直前に何かに止められたか
 var _blocked: bool = false
+## 直前に、道からの横のずれを合わせようとしたか
+var _aligning: bool = false
 var _path: Array[Nav.PathPoint] = []
 var _plan_age: float = 0.0
 var _stuck: float = 0.0
@@ -263,7 +265,7 @@ func _use_fight_skills(world: GameWorld, strength: BotStrength, dt: float) -> vo
 		_aim_left = FULL_SHOT_AIM
 		world.drop_guard(_bot.id, _bot.life) # 人が右クリックしたときと同じ
 		return
-	var weak: bool = _bot.hp <= HURT_HP or weapon.reloading
+	var weak: bool = _bot.hp <= _bot.max_hp() * HURT_SHARE or weapon.reloading
 	if _bot.on_ground and _moves.can_blink and (weak or _found_dist > CLOSE_RANGE) and random.next() < dt * strength.blink_rate:
 		if weak:
 			_blink_away()
@@ -488,7 +490,8 @@ func _follow(dt: float) -> bool:
 	var velocity: PackedFloat64Array = Nav.toward(_bot, next.x, next.z, Nav.HOP_SPEED if next.jump else Rules.SPRINT_SPEED, dt)
 	_vx = velocity[0]
 	_vz = velocity[1]
-	if _blocked and not next.jump: # 箱の角すれすれを通る道で、わずかにずれて引っかかった。先に横のずれをなくす
+	_aligning = _blocked and not next.jump and not _aligning # 合わせる向きがふさがっていても進めるように、ふつうの進み方と交互に試す
+	if _aligning: # 箱の角すれすれを通る道で、わずかにずれて引っかかった。先に横のずれをなくす
 		var dx: float = next.x - _bot.x
 		var dz: float = next.z - _bot.z
 		var along_x: bool = absf(dx) > absf(dz)
