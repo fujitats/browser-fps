@@ -688,14 +688,14 @@ func test_倒れている間だけ_視点に重なる自分の分身を描かな
 		clone.y = row[2] # 上の階と下の階なら見える
 		arena.show_players(_world.snapshot().players, row[0], true)
 		if row[0] == _me.id:
-			assert_eq(arena._own_clones[clone.id].visible, row[3], "緑の影も一緒に隠す")
+			assert_eq(arena._own_clones[clone.id].visible, row[3], "影も一緒に隠す")
 		assert_eq(arena._avatars[clone.id].visible, row[3], "%s の画面で横 %s m、高さ %s m" % [row[0], row[1], row[2]])
 		arena.show_players(_world.snapshot().players, row[0], false)
 		assert_true(arena._avatars[clone.id].visible, "生きている間は隠さない")
 	arena.clear()
 
 
-func test_緑の影は_自分の分身だけに付き_動きと姿勢に付いていく() -> void:
+func test_自分の分身の影は_ほかの人の分身には付かず_動きと姿勢に付いていく() -> void:
 	var mine: Fighter = _clone_of(_me, _foe)
 	var theirs: Fighter = _clone_of(_foe, _me)
 	var bot: Fighter = _world.add("ボット1", true)
@@ -724,7 +724,7 @@ func test_緑の影は_自分の分身だけに付き_動きと姿勢に付い�
 	arena.clear()
 
 
-func test_緑の影は_サーチの赤い影と同じ作りで_重なれば上に出る() -> void:
+func test_自分の分身の影は_サーチの赤い影と同じ作りで_重なれば上に出る() -> void:
 	var clone: Fighter = _clone_of(_me, _foe)
 	var arena: ArenaView = ArenaView.new()
 	add_child_autofree(arena)
@@ -736,15 +736,15 @@ func test_緑の影は_サーチの赤い影と同じ作りで_重なれば上�
 	arena.show_players(_world.snapshot().players, _me.id)
 	arena.show_marks([mark] as Array[GameEvent.Mark], 1.0)
 	var red: Array[Node] = arena._ghosts.get_child(0).find_children("*", "MeshInstance3D", true, false)
-	var green: Array[Node] = arena._own_clones[clone.id].find_children("*", "MeshInstance3D", true, false)
-	assert_eq([red.size(), green.size()], [4, 4], "体と頭の、塗りと輪郭")
+	var own: Array[Node] = arena._own_clones[clone.id].find_children("*", "MeshInstance3D", true, false)
+	assert_eq([red.size(), own.size()], [4, 4], "体と頭の、塗りと輪郭")
 	for i: int in red.size():
-		assert_eq(green[i].global_transform, red[i].global_transform, "同じ大きさ")
+		assert_eq(own[i].global_transform, red[i].global_transform, "同じ大きさ")
 		var under: StandardMaterial3D = red[i].material_override
-		var over: StandardMaterial3D = green[i].material_override
+		var over: StandardMaterial3D = own[i].material_override
 		assert_eq([over.no_depth_test, over.disable_fog, over.albedo_color.a], [true, true, under.albedo_color.a])
 		assert_eq([under.no_depth_test, under.disable_fog], [true, true])
-		assert_eq(over.albedo_color.to_html(false), "2eff5b")
+		assert_eq(over.albedo_color.to_html(false), "1ff2ff")
 		assert_eq(under.albedo_color.to_html(false), "ff4d2e")
 		assert_gt(over.render_priority, under.render_priority)
 	arena.clear()

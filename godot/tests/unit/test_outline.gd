@@ -39,7 +39,7 @@ func _colors_of(id: int) -> Array[Color]:
 	return colors
 
 
-func test_敵の本人は赤_敵の分身はオレンジ_自分の分身は緑() -> void:
+func test_敵の本人は赤_敵の分身はオレンジ_自分の分身は線なし() -> void:
 	var red: Array[Color] = [Shapes.color(0xff1414)]
 	var orange: Array[Color] = [Shapes.color(0xff9a00)]
 	var none: Array[Color] = []
@@ -51,8 +51,7 @@ func test_敵の本人は赤_敵の分身はオレンジ_自分の分身は緑()
 		assert_eq([_colors_of(FOE), _colors_of(3)], [red, red], "相手とボット")
 		assert_eq([_colors_of(4), _colors_of(5)], [orange, orange], "相手の分身とボットの分身")
 		assert_eq(_colors_of(6), none, "自分の分身には付かない")
-	for part: MeshInstance3D in _arena._own_clones[6].find_children("*", "MeshInstance3D", true, false):
-		assert_eq(Color((part.material_override as StandardMaterial3D).albedo_color, 1.0), Shapes.color(0x2eff5b), "自分の分身は緑の影")
+	assert_true(_arena._own_clones[6].visible, "代わりに影が付く")
 	_arena.clear()
 	_arena.show_players(players, FOE)
 	assert_eq([_colors_of(ME), _colors_of(6), _colors_of(4)], [red, orange, none], "相手の画面では逆になる")
@@ -102,7 +101,7 @@ func test_敵とその分身だけに付き_自分と自分の分身には付か
 	for id: int in [FOE, 3, 4, 5]:
 		assert_eq(_lines_of(id).size(), 4, "%d の胴・左右の脚・頭" % id)
 	assert_eq(_lines_of(6).size(), 0)
-	assert_eq(_arena._own_clones.keys(), [6], "自分の分身は緑の影のまま")
+	assert_eq(_arena._own_clones.keys(), [6], "自分の分身は影だけ")
 	_arena.clear()
 	_arena.show_players([_view(ME), _view(FOE), _view(4, FOE), _view(6, ME)], FOE)
 	assert_eq([_lines_of(ME).size(), _lines_of(6).size(), _lines_of(4).size()], [4, 4, 0], "相手の画面では逆になる")
