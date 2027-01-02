@@ -551,11 +551,11 @@ func _on_event(e: GameEvent) -> void:
 			hud.alert_seen()
 
 
-## 倒した瞬間の演出。分身は控えめにし、本人は続けて倒すほど派手にする。
+## 倒した瞬間の演出。続けて倒すほど派手にする。
 func _show_kill(e: GameEvent) -> void:
 	var style: KillStyle = KillStyle.of(e.target_clone, play.streak.stage)
 	arena.burst(e.target, style)
-	hud.kill_mark.strike(style, 0 if e.target_clone else play.streak.count)
+	hud.kill_mark.strike(style, play.streak.count)
 
 
 func _on_shot(scoped: bool) -> void:

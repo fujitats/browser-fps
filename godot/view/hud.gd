@@ -5,11 +5,24 @@ extends Control
 ## 時間がなくなる警告の色。ほかの文字は無彩色(MenuLook)
 const WARM_COLOR: int = 0xffd27a
 const KILL_LINES: int = 3
-## 画面の高さに対する割合。低い画面では文字を縮め、スコープの文字の下に撃破の行がすべて収まるようにする
+## 画面の高さに対する割合。低い画面では文字を縮める
 const SCOPE_TEXT_TOP: float = 0.78
 const SCOPE_TEXT_SIZE: float = 0.043
 const KILL_SIZE: float = 0.028
-const KILL_BOTTOM: float = 0.025
+## 撃破の行の上端(照準から下への長さ)。「無敵」と、当てたときの数字のすぐ下
+const KILL_TOP: float = 48.0
+## 下の隅に並ぶもの(左は体力、右は弾数とスキル)の高さと、縮めないときの右の幅。STACKED は、スキルの名前をアイコンの上に置いたときの幅
+const CORNER_HEIGHT: float = 80.0
+const CORNER_WIDTH: float = 372.0
+const CORNER_STACKED: float = 260.0
+## これより小さくなるなら、スキルの名前をアイコンの上に置く
+const CORNER_LEAST: float = 0.7
+## アイコンの上に置いても、右上の表に届かない大きさ
+const STACKED_MOST: float = 0.78
+## 照準の下の文字の、真ん中から端までの長さ(文字の大きさに対する割合)。名前がいちばん長いとき
+const KILL_HALF: float = 10.0
+const ABSORB_HALF: float = 7.0
+const SCOPE_HALF: float = 3.5
 const KILL_SECONDS: float = 2.5
 const HEAL_SECONDS: float = 1.5
 const ALERT_SECONDS: float = 2.0
@@ -33,7 +46,11 @@ var _hit: Label = make_text(24)
 var _hit_left: float = 0.0
 var _seen: Label = make_text(18, 0xff8a6b)
 var _seen_left: float = 0.0
-var _abilities: HBoxContainer = HBoxContainer.new()
+## 左下と右下の隅。中身は隅からの長さで置き、狭い画面では隅ごと縮める
+var _left_corner: Control = Control.new()
+var _right_corner: Control = Control.new()
+var _abilities: BoxContainer = BoxContainer.new()
+var _icons: HBoxContainer = HBoxContainer.new()
 var _skill: AbilityIcon = AbilityIcon.new(AbilityIcon.Kind.SKILL)
 ## スキルの名前と、替えるキー
 var _skill_name: Label = make_text(12)
@@ -99,10 +116,13 @@ func _init() -> void:
 	_playing.add_child(absorb_note)
 	# 場所は画面に対する割合(左, 上, 右, 下)と、そこからのずれ(同じ順)で決める
 	_place(_hit, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-100, -24, 100, 40))
+	_hit.add_theme_constant_override("line_spacing", -2) # 2行が、撃破の行の上端(KILL_TOP)までに収まるようにする
 	_place(_seen, Vector4(0, ALERT_TOP, 1, ALERT_TOP), Vector4.ZERO)
 	_place(_scope_text, Vector4(0, SCOPE_TEXT_TOP, 1, SCOPE_TEXT_TOP), Vector4.ZERO)
 	_place(_guard, Vector4(0, 0.5, 1, 0.5), Vector4(0, 22, 0, 44)) # 照準の少し下。上は、低い窓で、位置を見られた知らせに重なる
 	_place(_dead, Vector4(0, 0.4, 1, 0.4), Vector4(0, 0, 0, 40))
+	_place(_left_corner, Vector4(0, 1, 0, 1), Vector4.ZERO)
+	_place(_right_corner, Vector4(1, 1, 1, 1), Vector4.ZERO)
 	# 能力のアイコンは弾数の左に並べる
 	_place(_abilities, Vector4(1, 1, 1, 1), Vector4(-136, -28, -136, -28))
 	_abilities.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -111,8 +131,11 @@ func _init() -> void:
 	_skill_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_skill_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_abilities.add_child(_skill_name)
-	_abilities.add_child(_skill)
-	_abilities.add_child(_blink)
+	_icons.add_theme_constant_override("separation", 10)
+	_icons.alignment = BoxContainer.ALIGNMENT_END
+	_icons.add_child(_skill)
+	_icons.add_child(_blink)
+	_abilities.add_child(_icons)
 	_place(_ammo_box, Vector4(1, 1, 1, 1), Vector4(-24, -20, -24, -20))
 	_ammo_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_ammo_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -125,13 +148,17 @@ func _init() -> void:
 	_place(_heal, Vector4(0, 1, 0, 1), Vector4(24, -74, 244, -32), HORIZONTAL_ALIGNMENT_RIGHT)
 	_heal.visible = false
 	_place(_health_bar, Vector4(0, 1, 0, 1), Vector4(24, -28, 244, -20))
+	for node: Control in [_health, _heal, _health_bar]:
+		node.reparent(_left_corner, false)
+	for node: Control in [_abilities, _ammo_box]:
+		node.reparent(_right_corner, false)
 	_place(_feed, Vector4(0, 0, 0, 0), Vector4(16, 44, 16, 44), HORIZONTAL_ALIGNMENT_LEFT)
 	_place(_room, Vector4.ZERO, Vector4(16, 12, 16, 12), HORIZONTAL_ALIGNMENT_LEFT)
 	_place(_notice, Vector4(0, 0.18, 1, 0.18), Vector4.ZERO)
 	_place(_unheld, Vector4(0, 0.72, 1, 0.72), Vector4.ZERO)
 	_unheld.text = "視点を動かすには、ゲーム画面をクリックしてください。"
 	_unheld.visible = false
-	_place(_kills, Vector4(0, 1, 1, 1), Vector4.ZERO)
+	_place(_kills, Vector4(0, 0.5, 1, 0.5), Vector4(0, KILL_TOP, 0, KILL_TOP))
 	_place(_scores, Vector4(1, 0, 1, 0), Vector4(-16, SCORE_TOP, -16, SCORE_TOP))
 	_place(_clock, Vector4(0, 0, 1, 0), Vector4(0, 8, 0, 8))
 	_place(_tuned, Vector4(0, 0, 1, 0), Vector4(0, 34, 0, 34))
@@ -156,7 +183,6 @@ func _init() -> void:
 	_health_bar.show_percentage = false
 	_health_bar.add_theme_stylebox_override("background", Metal.block(MenuLook.WELL, MenuLook.OFF_TEXT, 1.0))
 	_health_bar.add_theme_stylebox_override("fill", Metal.block(MenuLook.LIT, MenuLook.LIT_SIDE, 1.0))
-	_kills.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_kills.add_theme_constant_override("separation", 0)
 	resized.connect(_fit_height)
 	_scores.columns = SCORE_COLUMNS
@@ -216,7 +242,7 @@ static func alert_row(screen_height: float) -> float:
 	return minf(24.0, screen_height * 0.05)
 
 
-## 低い画面でも、スコープの文字と撃破の行、知らせと撃たれた向き、得点表・倒された表示と能力のアイコンが重ならないようにする。
+## 低い画面でも、撃破の行・吸収の知らせ・スコープの文字、知らせと撃たれた向き、得点表・倒された表示と能力のアイコンが重ならないようにする。
 func _fit_height() -> void:
 	var row: float = alert_row(size.y)
 	_seen.add_theme_font_size_override("font_size", _scaled(18, 0.0375))
@@ -226,14 +252,33 @@ func _fit_height() -> void:
 	_scope_text.add_theme_font_size_override("font_size", _scaled(16, SCOPE_TEXT_SIZE))
 	_dead.add_theme_font_size_override("font_size", _scaled(26, 0.06))
 	_dead.offset_bottom = 0.0
-	_kills.offset_bottom = -minf(20.0, size.y * KILL_BOTTOM)
-	_kills.offset_top = _kills.offset_bottom
-	# スコープの文字は、撃破の行が最も多いときの上端に届くなら、その分だけ上げる。行が出ていなくても場所を空けておく
-	var kills_top: float = size.y + _kills.offset_bottom - KILL_LINES * ceilf(get_theme_default_font().get_height(_kill_size()))
-	_scope_text.offset_top = minf(0.0, kills_top - size.y * SCOPE_TEXT_TOP - _scope_text.get_minimum_size().y)
+	_kills.offset_bottom = _kills.offset_top # 前の大きさが残らないようにする
+	# 照準の下に、撃破の行・吸収の知らせ・スコープの文字の順に積む。撃破の行は、出ていなくても場所を空けておく
+	var line_height: float = get_theme_default_font().get_height(_kill_size())
+	var absorb_bottom: float = absorb_note.fit(size.y / 2.0 + KILL_TOP + KILL_LINES * ceilf(line_height), size.y)
+	_scope_text.offset_top = maxf(0.0, absorb_bottom - size.y * SCOPE_TEXT_TOP)
 	_scope_text.offset_bottom = _scope_text.offset_top # 前の大きさが残らないよう、文字の高さまで縮める
 	for line: Label in _kills.get_children():
 		line.add_theme_font_size_override("font_size", _kill_size())
+	_fit_corners(absorb_bottom, size.y * SCOPE_TEXT_TOP + _scope_text.offset_top + _scope_text.get_minimum_size().y)
+
+
+## 照準の下の文字が下の隅の高さまで届く低い画面では、幅が足りなければ、隅に並ぶものを縮めて横に重ならないようにする。
+func _fit_corners(absorb_bottom: float, scope_bottom: float) -> void:
+	var room: float = INF
+	if absorb_bottom > size.y - CORNER_HEIGHT:
+		room = size.x / 2.0 - maxf(KILL_HALF * _kill_size(), ABSORB_HALF * AbsorbNote.font_size(size.y))
+	if scope_bottom > size.y - CORNER_HEIGHT:
+		room = minf(room, size.x / 2.0 - SCOPE_HALF * _scaled(16, SCOPE_TEXT_SIZE))
+	var shrink: float = minf(1.0, room / CORNER_WIDTH)
+	_abilities.vertical = shrink < CORNER_LEAST
+	if _abilities.vertical:
+		shrink = clampf(room / CORNER_STACKED, 0.3, STACKED_MOST)
+	_abilities.add_theme_constant_override("separation", 0 if _abilities.vertical else 10)
+	_abilities.offset_left = _abilities.offset_right # 前の大きさが残らないようにする
+	_abilities.offset_top = _abilities.offset_bottom
+	_left_corner.scale = Vector2(shrink, shrink)
+	_right_corner.scale = _left_corner.scale
 
 
 ## 画面の高さに対する割合で決めた文字の大きさ。largest より大きくはしない。
@@ -320,10 +365,10 @@ func reset() -> void:
 		line.queue_free()
 
 
-## hits は、同時に出た弾のうち当たった数。2発以上なら、減らした体力の下に出す。
+## hits は、同時に出た弾のうち当たった数。2発以上なら、減らした体力の横に出す。下は、撃破の行に重なる。
 func flash_hit(head: bool, amount: int, hits: int = 1) -> void:
 	_hit_left = 1.0
-	_hit.text = "×\n%d" % amount + ("\n%d発" % hits if hits > 1 else "")
+	_hit.text = "×\n%d" % amount + ("　%d発" % hits if hits > 1 else "")
 	_tint(_hit, 0xff7a5c if head else 0xffffff)
 
 

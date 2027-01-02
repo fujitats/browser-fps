@@ -94,8 +94,38 @@ func test_低い画面でも_弧とアイコンがほかの表示に重ならな
 			assert_lte(window.y * Hud.ALERT_TOP + 2.0 * Hud.alert_row(window.y), window.y / 2.0 - reach, "%s の知らせの下" % window)
 
 
+## 照準の下の文字(長い名前の撃破3行・吸収・スコープ)が、左下の体力と、右下のスキルと弾数に重ならない。
+func test_狭い画面でも_撃破と吸収の文字が_下の隅の表示に重ならない() -> void:
+	var screen: Control = Control.new()
+	add_child_autofree(screen)
+	screen.size = Vector2(1280, 720)
+	var hud: Hud = Hud.new()
+	screen.add_child(hud)
+	var play: Play = Play.new(SoloSession.new("自分", 1, SeededRandom.new(1)))
+	for i: int in 3:
+		play.tick(DT, i * DT)
+	play.skill = Skill.Kind.SWAP # 分身がいないと、アイコンの横の文字がいちばん長くなる
+	play.controls.scoping = true
+	for i: int in 3:
+		hud.add_kill("ながいなまえのプレイヤーの分身")
+	hud.show_absorb(50)
+	for window: Vector2 in [Vector2(480, 270), Vector2(426, 240), Vector2(640, 360), Vector2(800, 240), Vector2(800, 360), Vector2(640, 480), Vector2(960, 480), Vector2(1280, 720)]:
+		screen.size = window
+		hud.show_play(play, 0.0, 0.0)
+		hud._skill_name.text = "入れ替え\n分身が画面にいません"
+		await wait_process_frames(2)
+		var middle: Array[Control] = [hud.absorb_note._text, hud._scope_text]
+		middle.append_array(hud._kills.get_children())
+		for text: Control in middle:
+			for corner: Control in [hud._skill, hud._blink, hud._skill_name, hud._ammo_box, hud._health, hud._heal, hud._health_bar]:
+				assert_true(_ink(text).has_area() and corner.get_global_rect().has_area())
+				assert_false(_ink(text).intersects(corner.get_global_rect()), "%s で %s が %s に重なる" % [window, _ink(text), corner.get_global_rect()])
+		assert_false(hud._skill_name.get_global_rect().intersects(hud._scores.get_global_rect()), "%s の右上の表" % window)
+		assert_eq(hud._right_corner.scale.x == 1.0, window.y >= 480.0, "%s: 重ならない画面では縮めない" % window)
+
+
 ## 画面の幅いっぱいのラベルは、中央の文字の幅だけで測る。
 func _ink(node: Control) -> Rect2:
 	var rect: Rect2 = node.get_global_rect()
-	var width: float = node.get_combined_minimum_size().x
+	var width: float = node.get_combined_minimum_size().x * node.get_global_transform().get_scale().x
 	return Rect2(rect.get_center().x - width / 2.0, rect.position.y, width, rect.size.y) if width > 0.0 else rect

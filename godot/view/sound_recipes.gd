@@ -210,9 +210,14 @@ static func _gun(s: SoundSpec, cue: SoundCue, volume: float, near: float) -> voi
 	s.bright = GUN_BRIGHT
 
 
+## 続けて倒した段階を、初めの 0 から頭打ちの 1 までにしたもの。
+static func _streak(cue: SoundCue) -> float:
+	return float(clampi(cue.stage, 1, KillStreak.STAGES) - 1) / (KillStreak.STAGES - 1)
+
+
 ## 本人を倒した音。金属バットの打球の響きと、スイカが爆ぜる湿った音を重ねる。続けて倒した段階が上がるほど、高く、厚く、大きくする。
 static func _kill(s: SoundSpec, cue: SoundCue) -> void:
-	var more: float = float(clampi(cue.stage, 1, KillStreak.STAGES) - 1) / (KillStreak.STAGES - 1)
+	var more: float = _streak(cue)
 	_place(s, OWN, lerpf(0.3, 0.46, more), lerpf(0.14, 0.24, more))
 	s.pitch = pow(2.0, KILL_RISE * more / 12.0)
 	s.variety = 3
@@ -230,11 +235,17 @@ static func _kill(s: SoundSpec, cue: SoundCue) -> void:
 		s.tone(TRIANGLE, 1597, 0, 0.6, 0.12, 0.16, 0.004)
 
 
-## 分身を倒した音。金属の響きは入れず、小さく爆ぜて、煙のように下がりながら消える。
+## 分身を倒した音。金属の響きは入れず、小さく爆ぜて、煙のように下がりながら消える。続けて倒した段階が上がるほど、高く、厚く、大きくするが、同じ段階の本人よりは小さい。
 static func _clone_kill(s: SoundSpec, cue: SoundCue) -> void:
-	_place(s, OWN, 0.22, 0.25)
+	var more: float = _streak(cue)
+	_place(s, OWN, lerpf(0.22, 0.34, more), 0.25)
+	s.pitch = pow(2.0, KILL_RISE * more / 12.0)
 	s.variety = 3
-	s.clip(SoundClips.Kind.SPLAT, cue.take, 0.45)
+	s.clip(SoundClips.Kind.SPLAT, cue.take, 0.45 + 0.25 * more)
+	if cue.stage >= 2: # 本人と同じように、もう一度、別の爆ぜ方を続ける
+		s.clip(SoundClips.Kind.SPLAT, cue.take + 1, 0.15 + 0.3 * more, 0.1)
+	if cue.stage >= 4:
+		s.clip(SoundClips.Kind.SPLAT, cue.take + 2, 0.35 * more, 0.2)
 	s.noise(BANDPASS, 3200, 400, 0.35, 0.3, 0.0, 0.01, 1.2)
 	s.tone(SINE, 880, 294, 0.3, 0.2, 0.0, 0.004)
 

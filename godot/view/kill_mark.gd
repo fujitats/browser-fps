@@ -18,7 +18,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## count は続けて倒した数。2 から文字を出す。分身なら 0 を渡す。
+## count は続けて倒した数。2 から文字を出す。
 func strike(style: KillStyle, count: int) -> void:
 	_style = style
 	_count = count
