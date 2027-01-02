@@ -139,16 +139,17 @@ func test_千本柱は_間を通れる() -> void:
 				assert_gt(gap, Rules.RADIUS * 2.0 + 0.2, "(%.1f, %.1f) の柱の隣" % [b.x0, b.z0])
 
 
-## 上に乗らせない柱・壁と、その高さ。これより低い箱・手すり・床は、すべて足場になるとみなす。
-const CLOSED: Dictionary[int, float] = {3: 6.0, 4: SpiralMap.SPIRE_TOP, 5: PillarsMap.PILLAR_TOP}
+## 上に乗らせない柱や壁があるマップ。CLOSED より低い箱・手すり・床は、すべて足場になるとみなす。
+func _closed_maps() -> Array[int]:
+	return Arena.numbers().filter(func(number: int) -> bool: return Arena.closed_of(number) < INF)
 
 
 ## 箱や手すりの上からでも、跳んで、いろいろな時点で上へブリンクして、柱や壁の上に立てない。
 func test_柱や壁の上には_どの足場から跳んでブリンクしても立てない() -> void:
 	var rise: float = Nav.jump_height() + Rules.BLINK_SPEED * Rules.BLINK_TIME + Rules.BLINK_CARRY * Rules.BLINK_CARRY / (2.0 * Rules.GRAVITY)
 	assert_gt(MapParts.OUT_OF_REACH, rise + 0.2, "跳んでブリンクして上がれる高さより、余裕をもって高い")
-	for number: int in CLOSED:
-		var tried: Climb = _try_climbing(number, CLOSED[number])
+	for number: int in _closed_maps():
+		var tried: Climb = _try_climbing(number, Arena.closed_of(number))
 		gut.p("マップ%d: %d 通り試し、最も高く上がった分 %.2f m" % [number, tried.count, tried.rise])
 		assert_gt(tried.count, 30, "マップ%d で試した数" % number)
 		assert_gt(tried.rise, 4.7, "マップ%d で、跳んでブリンクできている" % number)

@@ -194,6 +194,59 @@ func test_オンラインで入れ替わり_元の場所へ戻らず_みんな�
 		net._links.clear()
 
 
+## 答えが遅れている間に、別の分身を狙ってもう一度使っても、動いていない分身が消えない。
+func test_答えを待つ間に別の分身を選んでも_どの分身も消えない() -> void:
+	var host_net: FakeNetwork = FakeNetwork.new(_rooms)
+	var host: HostSession = HostSession.new("親", 0, host_net, SeededRandom.new(1))
+	host.open()
+	host.tick(DT)
+	var net: FakeNetwork = FakeNetwork.new(_rooms)
+	var guest: GuestSession = GuestSession.new("参加者", FakeNetwork.CODE, net)
+	var me: Play = Play.new(guest)
+	guest.open()
+	for i: int in 6:
+		host.tick(DT)
+		guest.wait(DT)
+	var clock: Array[float] = [0.0]
+	var run: Callable = func(frames: int) -> void:
+		for i: int in frames:
+			clock[0] += DT
+			host.tick(DT)
+			me.tick(DT, clock[0])
+	run.call(10)
+	me.body = PlayerBody.at(9.0, 0.0, -14.0)
+	run.call(8)
+	var user: Fighter = host._world.players[guest.my_id]
+	var first: Fighter = _clone(host._world, user, 3.0, -18.0)
+	var second: Fighter = _clone(host._world, user, 20.0, -5.0)
+	run.call(12)
+	me.skill = Skill.Kind.SWAP
+	var look: Callable = func(at: Fighter) -> void: me.yaw = atan2(me.body.x - at.x, me.body.z - at.z)
+	look.call(first)
+	assert_eq(me.swap_target().id, first.id)
+	net.silent = true # 答えだけが遅れる
+	me.use_skill()
+	run.call(4)
+	look.call(second)
+	me.use_skill()
+	run.call(4)
+	net.silent = false
+	run.call(30)
+	assert_eq([me.body.warp, first.warp, second.warp], [1, 1, 0])
+	var shown: Array = me.drawn(me.buffer.sample(clock[0])).map(func(p: Snapshot.PlayerView) -> int: return p.id)
+	assert_has(shown, first.id)
+	assert_has(shown, second.id)
+	# 使う側が2回送っても、答えにある分身だけを待つ
+	me._swapped = 0
+	var late: GameEvent = GameEvent.new(GameEvent.Kind.SKILL)
+	late.skill = Skill.Kind.SWAP
+	late.wait = 5.0
+	me._on_event(late)
+	assert_has(me.drawn(me.buffer.sample(clock[0])).map(func(p: Snapshot.PlayerView) -> int: return p.id), second.id)
+	net._links.clear()
+	host_net._links.clear()
+
+
 func test_壊れた知らせは捨てる() -> void:
 	var body: PlayerBody = PlayerBody.at(9.0, 0.0, -14.0)
 	body.warp = 2
@@ -207,7 +260,11 @@ func test_壊れた知らせは捨てる() -> void:
 	e.accepted = true
 	assert_null(Wire.to_event(Wire.from_event(e)), "飛ぶ先がない")
 	e.to = PackedFloat64Array([1.0, 2.0, 3.0])
-	assert_eq(Wire.to_event(Wire.from_event(e)).to, e.to)
+	e.target = 7
+	e.warp = 2
+	var got: GameEvent = Wire.to_event(Wire.from_event(e))
+	assert_eq([got.to, got.target, got.warp], [e.to, 7, 2])
+	assert_null(Wire.to_event(Wire.from_event(e).merged({"warp": -1}, true)))
 
 
 func test_ほかの人の画面では_飛んだときだけ_光と音が出る() -> void:

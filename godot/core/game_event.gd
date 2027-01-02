@@ -45,8 +45,9 @@ var target_clone: bool = false
 var healed: int = 0
 ## 部屋に入った人・抜けた人
 var name: String = ""
-## 使ったスキル(SKILL)。サーチの結果だけは SCAN で届く。入れ替えでは、to に飛ぶ先の足元が入る
+## 使ったスキル(SKILL)。サーチの結果だけは SCAN で届く。入れ替えでは、to に飛ぶ先の足元、target に入れ替わった分身、warp にその分身が飛んだ回数が入る
 var skill: Skill.Kind = Skill.Kind.SCAN
+var warp: int = 0
 ## スキルを次に使えるまでの秒(SCAN と SKILL)
 var wait: float = 0.0
 ## スキルが使えたか。false なら marks は空で、待ち時間だけを知らせる(まだ使えないときと、復活で待ち時間が消えたとき)

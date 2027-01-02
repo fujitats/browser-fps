@@ -13,6 +13,8 @@ const LANE: float = 2.0
 const EDGE: float = 27.5
 ## 壁の高さ。いちばん高い床からブリンクしても届かない
 const WALL_TOP: float = 9.0
+## 上面がこの高さ以上のもの(壁・布・中庭の塔)には、グラップルを使っても乗れない
+const CLOSED: float = 6.0
 const SKIN: float = 0.5
 const ROOM: float = 3.0
 const DOORWAY: float = 1.5

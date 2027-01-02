@@ -500,6 +500,8 @@ static func from_event(e: GameEvent) -> Dictionary:
 			var used: Dictionary = {"type": "skill", "only": e.only, "wait": e.wait, "skill": Skill.KEYS[e.skill], "accepted": e.accepted}
 			if not e.to.is_empty(): # 入れ替えで飛ぶ先
 				used.to = Array(e.to)
+				used.target = e.target
+				used.warp = e.warp
 			return used
 		GameEvent.Kind.JOINED:
 			return {"type": "joined", "name": e.name}
@@ -541,8 +543,10 @@ static func to_event(value: Variant) -> GameEvent:
 			return null
 		e.skill = Skill.from_key(d.skill)
 		e.accepted = d.accepted
-		if e.skill == Skill.Kind.SWAP and e.accepted and not _is(d.get("to"), Is.POINT):
-			return null
+		if e.skill == Skill.Kind.SWAP and e.accepted:
+			if not _has(d, {"to": Is.POINT, "target": Is.ID, "warp": Is.COUNT}):
+				return null
+			e.warp = int(d.warp)
 		return e
 	if d.has("hits"):
 		if not _is(d.hits, Is.ID):

@@ -41,7 +41,6 @@ func reset_waits() -> void:
 	slide_wait = 0.0
 
 
-## 決まりの数値が変わったとき、残っている待ち時間を新しい長さに収める。
 ## 入れ替えで、別の場所へ飛ぶ。動きの勢いは残らない。
 func swap_to(at: PackedFloat64Array) -> void:
 	blink_left = 0.0
@@ -51,6 +50,7 @@ func swap_to(at: PackedFloat64Array) -> void:
 	Swap.put(self, at)
 
 
+## 決まりの数値が変わったとき、残っている待ち時間を新しい長さに収める。
 func fit_rules() -> void:
 	blink_wait = minf(blink_wait, Rules.BLINK_INTERVAL)
 	slide_wait = minf(slide_wait, Rules.SLIDE_INTERVAL)

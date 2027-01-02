@@ -15,6 +15,8 @@ const LEVEL3: float = FLOOR * 3.0
 ## いちばん上の階の箱と、塔の角の柱の高さ。柱の上には、その箱からブリンクしても乗れない
 const TOP_BOX: float = 1.0
 const SPIRE_TOP: float = LEVEL3 + TOP_BOX + OUT_OF_REACH
+## 上面がこの高さ以上のものには、グラップルを使っても乗れない
+const CLOSED: float = SPIRE_TOP
 ## 塔の外の壁。立っても越しに撃てず、跳んでも越えられない
 const FIN_HEIGHT: float = 2.6
 const FIN_THICK: float = 0.6

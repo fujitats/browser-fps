@@ -510,3 +510,159 @@ func test_他人のスピードの帯は_描くたびに位置が変わらなく
 		trail.place(trail.position, 1.0 / 144.0)
 	assert_false(streaks.visible)
 	assert_true(trail.visible)
+
+
+# ---- 登れない所 ----
+
+## goal の上の端の 10cm 下へ撃ち込み、外れた後に上へブリンクして、乗れたら true。leap なら、途中で跳んで外す。
+func _reaches_top(from: Vector3, goal: MapBox, leap: bool, yaw: float) -> bool:
+	var body: PlayerBody = PlayerBody.at(from.x, from.y, from.z)
+	var far: Vector2 = Vector2(clampf(from.x, goal.x0, goal.x1) - from.x, clampf(from.z, goal.z0, goal.z1) - from.z)
+	var input: MoveInput = MoveInput.new()
+	input.yaw = yaw
+	input.pitch = atan2(goal.y1 - 0.1 - body.eye_height(), far.length())
+	input.forward = 1.0
+	if not body.grapple.start(body, input.yaw, input.pitch):
+		return false
+	var blinked: bool = false
+	for i: int in 300:
+		var near_top: bool = body.y > goal.y1 - 3.0
+		input.jump = false
+		if body.grapple.pulling:
+			input.jump = leap and near_top
+		elif not blinked and not body.jump_held and body.vy < 4.0:
+			input.jump = true
+			blinked = true
+		body.step(input, DT)
+		if body.on_ground and i > 5:
+			return absf(body.y - goal.y1) < 0.05
+	return false
+
+
+## いまのマップで、上面が low から high までの箱それぞれへ、まわりの地面と足場から試す。乗れた数と、試した数。
+func _try_tops(low: float, high: float) -> Vector2i:
+	var made: Vector2i = Vector2i.ZERO
+	var inside: Array[MapBox] = Arena.boxes.slice(4)
+	for goal: MapBox in inside:
+		if goal.y1 < low - 1e-3 or goal.y1 > high or goal.z0 + goal.z1 > 1e-3: # 180度回すと同じ形
+			continue
+		for way: Vector2 in [Vector2(0, 1), Vector2(0, -1), Vector2(1, 0), Vector2(-1, 0)]:
+			for away: float in [0.85, 2.0]:
+				var x: float = (goal.x0 + goal.x1) / 2.0 + way.x * ((goal.x1 - goal.x0) / 2.0 + away)
+				var z: float = (goal.z0 + goal.z1) / 2.0 + way.y * ((goal.z1 - goal.z0) / 2.0 + away)
+				if absf(x) > Arena.HALF - 0.5 or absf(z) > Arena.HALF - 0.5:
+					continue
+				var floors: Array[float] = [0.0]
+				for b: MapBox in Arena.near(x, z):
+					if b.under(x, z) and b.y1 < goal.y1 - 2.5 and not floors.has(b.y1):
+						floors.append(b.y1)
+				for y: float in floors:
+					if not BodyPhysics.fits(x, y, z, 0.0):
+						continue
+					for leap: bool in [false, true]:
+						made.y += 1
+						made.x += int(_reaches_top(Vector3(x, y, z), goal, leap, atan2(way.x, way.y)))
+	return made
+
+
+func test_グラップルとブリンクを組み合わせても_柱や壁の上には立てない() -> void:
+	# レビューで見つかった2例: [マップ, 始まり, 上下の角度]
+	for found: Array in [[5, Vector3(-22.125, 0.0, -25.25), 1.353685], [3, Vector3(-23.75, 0.0, -6.5), 1.368138]]:
+		Arena.use(found[0])
+		var body: PlayerBody = PlayerBody.at(found[1].x, found[1].y, found[1].z)
+		var input: MoveInput = MoveInput.new()
+		input.pitch = found[2]
+		input.forward = 1.0
+		assert_true(body.grapple.start(body, 0.0, input.pitch))
+		for i: int in 400:
+			input.jump = false
+			if not body.grapple.pulling and body.blink_wait == 0.0 and body.vy < 4.0 and not body.on_ground:
+				input.jump = true
+				input.forward = 0.0
+			body.step(input, DT)
+		assert_true(body.on_ground)
+		assert_lt(body.y, Arena.closed_of(found[0]) - 0.5)
+	for number: int in Arena.numbers():
+		var closed: float = Arena.closed_of(number)
+		if closed == INF:
+			continue
+		Arena.use(number)
+		var tried: Vector2i = _try_tops(closed, INF)
+		gut.p("マップ%d: %d 通り" % [number, tried.y])
+		assert_gt(tried.y, 15)
+		assert_eq(tried.x, 0, "マップ%d" % number)
+	# 試し方の確かめ。乗せない印を外すと、乗れてしまう
+	Arena.use(5)
+	for b: MapBox in Arena.boxes:
+		b.closed = false
+	var open: Vector2i = _try_tops(Arena.closed_of(5), INF)
+	for b: MapBox in Arena.boxes:
+		b.closed = b.y1 >= Arena.closed_of(5) - 1e-3
+	assert_gt(open.x, 0)
+	# ふつうの屋上や足場には、今までどおり乗れる
+	Arena.use(1)
+	assert_gt(_try_tops(4.0, 9.0).x, 0)
+	Arena.use(Arena.FIRST)
+
+
+func test_シールドの答えが届く前に撃ったら_盾は出ない() -> void:
+	for shotgun: bool in [false, true]:
+		var main: Main = await _game()
+		var play: Play = main.play
+		play.skill = Skill.Kind.SHIELD
+		_key(main, KEY_E)
+		if shotgun:
+			_click(main, MOUSE_BUTTON_RIGHT)
+			_click(main, MOUSE_BUTTON_RIGHT, false)
+		else:
+			_click(main)
+			_run(main, 1)
+			_click(main, MOUSE_BUTTON_LEFT, false)
+		_run(main, 3)
+		assert_lt(play.weapon.ammo, Rules.MAGAZINE)
+		assert_false((play.session as SoloSession)._world.is_shielded((play.session as SoloSession)._world.players[play.session.my_id]))
+		assert_eq(play.shield_left, 0.0)
+		assert_gt(play.skill_wait, 10.0, "使ったことにはなる")
+		# 次に使うときは、また出る
+		play.skill_wait = 0.0
+		(play.session as SoloSession)._world.players[play.session.my_id].skill_ready_at = 0.0
+		_key(main, KEY_E)
+		_run(main, 3)
+		assert_gt(play.shield_left, 2.0)
+
+
+func test_シールド_通信の答えを待つ間に撃っても_待つ間に押し直しても_盾は出ない() -> void:
+	var host_net: FakeNetwork = FakeNetwork.new(_rooms)
+	var host: HostSession = HostSession.new("親", 0, host_net, SeededRandom.new(1))
+	host.open()
+	host.tick(DT)
+	var net: FakeNetwork = FakeNetwork.new(_rooms)
+	var guest: GuestSession = GuestSession.new("参加者", FakeNetwork.CODE, net)
+	var me: Play = Play.new(guest)
+	guest.open()
+	for i: int in 6:
+		host.tick(DT)
+		guest.wait(DT)
+	var clock: Array[float] = [0.0]
+	var run: Callable = func(frames: int) -> void:
+		for i: int in frames:
+			clock[0] += DT
+			host.tick(DT)
+			me.tick(DT, clock[0])
+	run.call(10)
+	me.skill = Skill.Kind.SHIELD
+	net.silent = true # 答えだけが遅れる
+	me.use_skill()
+	run.call(3)
+	me.controls.press_fire()
+	run.call(2)
+	me.controls.firing = false
+	me.use_skill()
+	run.call(3)
+	net.silent = false
+	run.call(8)
+	assert_eq(me.shield_left, 0.0)
+	assert_false(host._world.is_shielded(host._world.players[guest.my_id]))
+	assert_gt(me.skill_wait, 10.0)
+	net._links.clear()
+	host_net._links.clear()

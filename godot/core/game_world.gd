@@ -344,6 +344,7 @@ func shoot_from(id: int, pose: Pose, view_time: float, scoped: bool, shotgun: bo
 		return false
 	# 入れ替わったと知る前に撃った弾は、撃った場所から飛ばす
 	var here: Pose = Pose.of(p, p.yaw, p.pitch, p.life)
+	here.scoping = p.scoping
 	_put(p, pose)
 	var fired: bool = fire(p, pose.yaw, pose.pitch, view_time, scoped, shotgun)
 	_put(p, here)
@@ -419,6 +420,8 @@ func use_skill(id: int, pose: Pose, kind: Skill.Kind, target: int = 0) -> GameEv
 			Swap.trade(user, clone)
 			clone.brain = BotBrain.new() # 前の場所からの道と、見ていた相手を忘れる
 			result.to = PackedFloat64Array([user.x, user.y, user.z])
+			result.target = clone.id
+			result.warp = clone.warp
 	return result
 
 
