@@ -105,7 +105,7 @@ func step(input: MoveInput, dt: float) -> void:
 	if grapple.active:
 		sliding = false
 		running = false
-		grapple.drive(self, wish_x if input.forward != 0.0 or input.side != 0.0 else 0.0, wish_z if input.forward != 0.0 or input.side != 0.0 else 0.0, dt)
+		grapple.drive(self, input, dt)
 		vx = grapple.vx
 		vz = grapple.vz
 

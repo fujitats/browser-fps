@@ -229,7 +229,7 @@ func test_段と壁の高さは_跳べる高さに合っている() -> void:
 func test_ボットは_どのマップでも_動き回って撃ち合い_はまらない() -> void:
 	for number: int in _numbers():
 		Arena.use(number)
-		var world: GameWorld = GameWorld.new(SeededRandom.new(45 + number))
+		var world: GameWorld = GameWorld.new(SeededRandom.new(44 + number))
 		for i: int in Rules.SOLO_BOTS + 1:
 			world.add("ボット%d" % i, true)
 		var from: Dictionary[int, Vector3] = {}

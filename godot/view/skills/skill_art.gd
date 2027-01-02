@@ -15,7 +15,7 @@ const NAMES: Dictionary[Skill.Kind, String] = {
 ## 選択画面の説明。1行ずつ
 const NOTES: Dictionary[Skill.Kind, Array] = {
 	Skill.Kind.SCAN: ["壁の向こうの相手の", "位置を見る"],
-	Skill.Kind.GRAPPLE: ["ワイヤーで飛ぶ。もう一度 E で", "外すと勢いのまま進む"],
+	Skill.Kind.GRAPPLE: ["ワイヤーで飛ぶ。移動キーで", "曲がり、もう一度 E で外す"],
 	Skill.Kind.SHIELD: ["前から来る弾を防ぐ。", "撃つと消える"],
 	Skill.Kind.BOOST: ["撃ちながらでも", "速く動ける"],
 	Skill.Kind.SWAP: ["視点にいちばん近い", "自分の分身と場所を入れ替わる"],
