@@ -53,6 +53,15 @@
   $round = Invoke-Js $b 'window.__seen.searched'
   Assert-That '「一覧に出す」を外した部屋は、探し直しても出ない' ((Wait-Js $b "window.__seen.searched >= $($round + 2)" 40) -and (Invoke-Js $b $names) -eq '' -and (Invoke-Js $a 'window.__seen.listed') -eq $null)
   Save-Shot $a '20-unlisted-room'
+
+  Write-Host '--- 部屋ができる前に、別のタブへ移る ---'
+  Open-Game $a
+  Send-Cdp $a 'Emulation.setFocusEmulationEnabled' @{ enabled = $false } | Out-Null # 付けたままだと、裏に回っても見えていることになる
+  Invoke-Click $a 'create'
+  if (-not (Wait-Js $a 'window.__preparing === true' 5)) { throw '部屋の用意が始まりません' }
+  New-Page $edgeA 'D' | Out-Null # 前に出るので、$a は裏に回る
+  $early = (Invoke-Js $a "document.hidden && window.__seen.code === ''")
+  Assert-That '部屋ができる前に別のタブへ移っても、部屋ができて一覧に出る' ($early -and (Wait-Js $b "$names === 'プレイヤー1'" 40) -and (Invoke-Js $a 'document.hidden')) "$early $(Invoke-Js $b $names)"
   $script:problems = @($script:problems | Where-Object { $_ -notmatch '^\[C\].*favicon\.ico' }) # 軽いページにはアイコンの指定がないだけ
   }
 }
