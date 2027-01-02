@@ -11,7 +11,7 @@ static var RESULT_SECONDS: float = 8.0
 static var VOTE_SECONDS: float = 10.0
 ## 次のラウンドの初めに、投票で決まったマップを知らせる長さ(秒)。試合はもう始まっている
 const NEWS_SECONDS: float = 4.0
-## 途中でラウンドを短くしたとき、急に終わらないように残す長さ(秒)
+## 部屋のルールでラウンドを短くしたとき、急に終わらないように残す長さ(秒)
 const SHORTENED_SECONDS: float = 30.0
 
 ## 何回目のラウンドか(1 から)
@@ -28,6 +28,8 @@ var left: float = PLAY_SECONDS
 var _fixed_seconds: float = 0.0
 ## いまの時間(戦う・結果を見せる・投票)の、始めからの長さ
 var _length: float = PLAY_SECONDS
+## 急に終わらないように、残りに足した秒。長さを戻したとき、その分が残らないように引く
+var _extra: float = 0.0
 
 
 ## 今のラウンドから、長さを変える。
@@ -36,15 +38,24 @@ func set_length(seconds: float) -> void:
 	if not resting:
 		left = seconds
 		_length = seconds
+		_extra = 0.0
 
 
 ## 決まりの数値が変わったとき、過ぎた時間はそのままで、残りを新しい長さに合わせる。
 func fit_rules() -> void:
-	var least: float = 0.0 if resting else minf(left, SHORTENED_SECONDS)
-	left = maxf(least, left + _full_length() - _length)
+	var due: float = left - _extra + _full_length() - _length
+	left = maxf(0.0, due)
+	_extra = left - due
 	_length = _full_length()
 	if voting and MapVote.FIXED != 0: # 投票の途中でマップが決まったので、待たずに始める
 		left = 0.0
+
+
+## 戦っている間の残りが seconds より短ければ、そこまで延ばす。
+func keep_at_least(seconds: float) -> void:
+	if not resting and left < seconds:
+		_extra += seconds - left
+		left = seconds
 
 
 func _full_length() -> float:
@@ -64,6 +75,7 @@ func advance(dt: float) -> bool:
 	voting = resting and not voted
 	resting = not voted
 	_length = _full_length()
+	_extra = 0.0
 	left = _length
 	if resting:
 		return false

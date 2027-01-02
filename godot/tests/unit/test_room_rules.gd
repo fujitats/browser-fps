@@ -132,6 +132,32 @@ func test_体力を変えると_減っている割合を保って全員に効く
 	assert_false(Tuning.is_changed(), "デバッグの値で遊んでいることにはならない")
 
 
+func test_体力の上限が下がっただけでは_撃たれた音は鳴らない() -> void:
+	for late: bool in [false, true]: # 参加者には、合わせ直した体力が後から届く
+		RoomRules.new().apply()
+		var session: SoloSession = SoloSession.new("自分", 1, SeededRandom.new(1))
+		var recorder: SoundRecorder = autofree(SoundRecorder.new())
+		var ears: Soundscape = Soundscape.new(recorder)
+		var play: Play = Play.new(session)
+		play.alive = true
+		play.hp = Rules.MAX_HP
+		ears.own(play, 0.01)
+		var full: int = Rules.MAX_HP
+		_rules({"health": 0.5}).apply()
+		if late:
+			ears.own(play, 0.01)
+		play.hp = roundi(full * 0.5)
+		ears.own(play, 0.01)
+		assert_false(_hurt_in(recorder), "合わせ直しただけ")
+		play.hp -= 10
+		ears.own(play, 0.01)
+		assert_true(_hurt_in(recorder), "その後に撃たれたら鳴る")
+
+
+func _hurt_in(recorder: SoundRecorder) -> bool:
+	return recorder.heard.any(func(row: Array) -> bool: return row[1] == "hurt")
+
+
 func test_ラウンドを短くしても_急には終わらない() -> void:
 	var session: SoloSession = SoloSession.new("自分", 0, SeededRandom.new(1))
 	var clock: RoundClock = session._world.clock
@@ -140,9 +166,11 @@ func test_ラウンドを短くしても_急には終わらない() -> void:
 	clock.left = 200.0
 	session.set_room(_rules({"minutes": 3}))
 	assert_eq(clock.left, RoundClock.SHORTENED_SECONDS)
+	session.set_room(_rules({"minutes": 10}))
+	assert_eq(clock.left, 200.0, "押し間違いを戻せば、残りも元に戻る")
 	clock.left = 10.0
-	session.set_room(_rules({}))
-	assert_eq(clock.left, 130.0, "過ぎた時間はそのままで、残りが増える")
+	session.set_room(_rules({"minutes": 3}))
+	assert_eq(clock.left, 10.0, "もともと短ければ、そのまま")
 
 
 func test_マップを決めると_投票をせずに_そのマップが続く() -> void:

@@ -104,7 +104,9 @@ func set_room(next: RoomRules) -> void:
 
 
 func _fit_room() -> void:
+	var left: float = _world.clock.left
 	_world.fit_rules()
+	_world.clock.keep_at_least(minf(left, RoundClock.SHORTENED_SECONDS))
 
 
 func set_round_seconds(seconds: float) -> void:

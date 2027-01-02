@@ -92,6 +92,8 @@ class Me extends RefCounted:
 	var life: int
 	var alive: bool
 	var hp: int
+	## 体力の上限
+	var full: int = Rules.MAX_HP
 	var scoping: bool
 	var skill_wait: float
 	var hooked: bool
@@ -137,6 +139,8 @@ var _sounds: Sounds
 ## いちばん新しい自分の射撃で、当たった合図をもう鳴らしたか
 var _hit_rung: bool = false
 var _me: Me = null
+## 体力の上限が変わり、今の体力がまだ合わせ直されていないなら、変わる前の上限。なければ 0
+var _old_full: int = 0
 var _my_steps: Steps = Steps.new()
 var _slide: SoundMixer.Voice = null
 var _others: Dictionary[int, Other] = {}
@@ -277,6 +281,7 @@ func own(play: Play, dt: float) -> void:
 		_sounds.play_name(SoundCue.Name.ROUND_END if me.resting else SoundCue.Name.ROUND_START)
 	if me.life > 0 and (last == null or me.life != last.life):
 		_end_slide()
+		_old_full = 0
 		_sounds.play_name(SoundCue.Name.RESPAWN)
 		return
 	if last == null:
@@ -288,7 +293,7 @@ func own(play: Play, dt: float) -> void:
 			_end_slide()
 			_sounds.play_name(SoundCue.Name.DEATH)
 		return
-	if me.hp < last.hp:
+	if _hurt(last, me):
 		var hurt: SoundCue = SoundCue.new(SoundCue.Name.HURT)
 		hurt.amount = last.hp - me.hp
 		_sounds.play(hurt)
@@ -297,6 +302,18 @@ func own(play: Play, dt: float) -> void:
 		scope.out = not me.scoping
 		_sounds.play(scope)
 	_own_motion(last, me, dt)
+
+
+## 撃たれて体力が減ったか。体力の上限が変わり、割合を保って減っただけなら違う。
+## 参加者には、上限が先に、合わせ直した体力が後から届く。
+func _hurt(last: Me, me: Me) -> bool:
+	if me.full != last.full and _old_full == 0:
+		_old_full = last.full
+	if me.hp == last.hp:
+		return false
+	var fitted: bool = _old_full != 0 and absi(me.hp - maxi(1, roundi(float(last.hp) * me.full / _old_full))) <= 1
+	_old_full = 0
+	return me.hp < last.hp and not fitted
 
 
 func _own_motion(last: Me, me: Me, dt: float) -> void:
