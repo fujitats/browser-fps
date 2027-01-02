@@ -41,9 +41,13 @@ func update(dt: float) -> void:
 	queue_redraw()
 
 
+static func font_size(screen_height: float) -> int:
+	return clampi(floori(screen_height * 0.035), 10, 22)
+
+
 ## 文字の上端(画面の上からの長さ)と、画面の高さに合う大きさを決める。文字の下端を返す。
 func fit(top: float, screen_height: float) -> float:
-	_text.add_theme_font_size_override("font_size", clampi(floori(screen_height * 0.035), 10, 22))
+	_text.add_theme_font_size_override("font_size", font_size(screen_height))
 	_text.offset_top = top
 	_text.offset_bottom = top + _text.get_minimum_size().y
 	return _text.offset_bottom
