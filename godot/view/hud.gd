@@ -5,11 +5,12 @@ extends Control
 const READY_COLOR: int = 0x7ae8ff
 const WARM_COLOR: int = 0xffd27a
 const KILL_LINES: int = 3
-## 画面の高さに対する割合。低い画面では文字を縮め、スコープの文字の下に撃破の行がすべて収まるようにする
+## 画面の高さに対する割合。低い画面では文字を縮める
 const SCOPE_TEXT_TOP: float = 0.78
 const SCOPE_TEXT_SIZE: float = 0.043
 const KILL_SIZE: float = 0.028
-const KILL_BOTTOM: float = 0.025
+## 撃破の行の上端(照準から下への長さ)。「無敵」と、当てたときの数字のすぐ下
+const KILL_TOP: float = 48.0
 const KILL_SECONDS: float = 2.5
 const HEAL_SECONDS: float = 1.5
 const ALERT_SECONDS: float = 2.0
@@ -131,7 +132,7 @@ func _init() -> void:
 	_place(_unheld, Vector4(0, 0.72, 1, 0.72), Vector4.ZERO)
 	_unheld.text = "視点を動かすには、ゲーム画面をクリックしてください。"
 	_unheld.visible = false
-	_place(_kills, Vector4(0, 1, 1, 1), Vector4.ZERO)
+	_place(_kills, Vector4(0, 0.5, 1, 0.5), Vector4(0, KILL_TOP, 0, KILL_TOP))
 	_place(_scores, Vector4(1, 0, 1, 0), Vector4(-16, SCORE_TOP, -16, SCORE_TOP))
 	_place(_clock, Vector4(0, 0, 1, 0), Vector4(0, 8, 0, 8))
 	_place(_tuned, Vector4(0, 0, 1, 0), Vector4(0, 34, 0, 34))
@@ -154,7 +155,6 @@ func _init() -> void:
 	_health_bar.show_percentage = false
 	_health_bar.add_theme_stylebox_override("background", _bar_style(Color(0.0, 0.0, 0.0, 0.5)))
 	_health_bar.add_theme_stylebox_override("fill", _bar_style(Shapes.color(0x5fd17a)))
-	_kills.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_kills.add_theme_constant_override("separation", 0)
 	resized.connect(_fit_height)
 	_scores.columns = SCORE_COLUMNS
@@ -202,7 +202,7 @@ static func alert_row(screen_height: float) -> float:
 	return minf(24.0, screen_height * 0.05)
 
 
-## 低い画面でも、スコープの文字と撃破の行、知らせと撃たれた向き、得点表・倒された表示と能力のアイコンが重ならないようにする。
+## 低い画面でも、撃破の行・吸収の知らせ・スコープの文字、知らせと撃たれた向き、得点表・倒された表示と能力のアイコンが重ならないようにする。
 func _fit_height() -> void:
 	var row: float = alert_row(size.y)
 	_seen.add_theme_font_size_override("font_size", _scaled(18, 0.0375))
@@ -212,9 +212,12 @@ func _fit_height() -> void:
 	_scope_text.add_theme_font_size_override("font_size", _scaled(16, SCOPE_TEXT_SIZE))
 	_dead.add_theme_font_size_override("font_size", _scaled(26, 0.06))
 	_dead.offset_bottom = 0.0
-	_scope_text.offset_bottom = 0.0 # 前の大きさが残らないよう、文字の高さまで縮める
-	_kills.offset_bottom = -minf(20.0, size.y * KILL_BOTTOM)
-	_kills.offset_top = _kills.offset_bottom
+	_kills.offset_bottom = _kills.offset_top # 前の大きさが残らないようにする
+	# 照準の下に、撃破の行・吸収の知らせ・スコープの文字の順に積む。撃破の行は、出ていなくても場所を空けておく
+	var line_height: float = get_theme_default_font().get_height(_kill_size())
+	var absorb_bottom: float = absorb_note.fit(size.y / 2.0 + KILL_TOP + KILL_LINES * ceilf(line_height), size.y)
+	_scope_text.offset_top = maxf(0.0, absorb_bottom - size.y * SCOPE_TEXT_TOP)
+	_scope_text.offset_bottom = _scope_text.offset_top # 前の大きさが残らないよう、文字の高さまで縮める
 	for line: Label in _kills.get_children():
 		line.add_theme_font_size_override("font_size", _kill_size())
 
@@ -303,10 +306,10 @@ func reset() -> void:
 		line.queue_free()
 
 
-## hits は、同時に出た弾のうち当たった数。2発以上なら、減らした体力の下に出す。
+## hits は、同時に出た弾のうち当たった数。2発以上なら、減らした体力の横に出す。下は、撃破の行に重なる。
 func flash_hit(head: bool, amount: int, hits: int = 1) -> void:
 	_hit_left = 1.0
-	_hit.text = "×\n%d" % amount + ("\n%d発" % hits if hits > 1 else "")
+	_hit.text = "×\n%d" % amount + ("　%d発" % hits if hits > 1 else "")
 	_tint(_hit, 0xff7a5c if head else 0xffffff)
 
 

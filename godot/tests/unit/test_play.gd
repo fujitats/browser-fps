@@ -360,8 +360,8 @@ func test_無敵の相手は体が半透明に光り_終わると戻る() -> voi
 			assert_eq(material.emission_enabled, guard > 0.0)
 
 
-## 左上の記録・スコープの残弾・倒した相手の3行が、低い画面でも重ならず画面に収まるか。
-func test_低い画面でも撃破の表示とスコープの文字が重ならない() -> void:
+## 照準の下の、無敵・当てた数字・倒した相手の3行・吸収・スコープの残弾が、この順に重ならず、低い画面にも収まるか。
+func test_撃破の表示は無敵のすぐ下に出て_低い画面でもほかの表示と重ならない() -> void:
 	var screen: Control = Control.new()
 	add_child_autofree(screen)
 	screen.size = Vector2(960, 720)
@@ -373,14 +373,18 @@ func test_低い画面でも撃破の表示とスコープの文字が重なら�
 	hud.show_play(_main.play, 0.0, DT)
 	for i: int in 3:
 		hud.add_kill("ボット%d" % (i + 1))
+	hud.flash_hit(true, 120, 9)
+	hud.show_absorb(50)
+	hud._guard.visible = true
 	for height: int in [1080, 720, 480, 360, 240]: # 表示したまま窓の高さを変えても合う
 		screen.size = Vector2(960, height)
 		await wait_process_frames(2)
 		assert_true(hud._scope_text.visible)
 		assert_eq(hud._kills.get_child_count(), 3)
-		var above: Rect2 = hud._scope_text.get_global_rect()
-		assert_lte(hud._feed.get_global_rect().end.y, above.position.y, "高さ %d の左上の記録" % height)
-		for line: Label in hud._kills.get_children():
+		assert_lte(hud._feed.get_global_rect().end.y, hud._scope_text.get_global_rect().position.y, "高さ %d の左上の記録" % height)
+		var above: Rect2 = hud._guard.get_global_rect().merge(hud._hit.get_global_rect())
+		assert_almost_eq(hud._kills.get_global_rect().position.y, hud._guard.get_global_rect().end.y, 6.0, "無敵のすぐ下")
+		for line: Label in hud._kills.get_children() + [hud.absorb_note._text, hud._scope_text]:
 			var rect: Rect2 = line.get_global_rect()
 			assert_gte(rect.position.y, above.end.y, "高さ %d の「%s」の上端" % [height, line.text])
 			above = rect

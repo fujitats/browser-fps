@@ -1,6 +1,6 @@
 class_name KillStyle
 extends RefCounted
-## 倒したときの見た目の強さ。分身は控えめにし、本人は続けて倒した段階ごとに派手にする。数値はここだけで決める。
+## 倒したときの見た目の強さ。続けて倒した段階ごとに派手にし、1人目が分身のときだけ控えめにする。数値はここだけで決める。
 
 ## 爆ぜる前に、形を止めて見せる秒。試合は止めず、絵だけを止める
 const HOLD: float = 0.05
@@ -49,6 +49,6 @@ static var _stages: Array[KillStyle] = [
 ]
 
 
-## stage は続けて倒した段階(KillStreak.stage)。分身では使わない。
+## stage は続けて倒した段階(KillStreak.stage)。2人目からは、分身でも本人と同じ強さにする。
 static func of(clone: bool, stage: int) -> KillStyle:
-	return _clone if clone else _stages[clampi(stage, 1, _stages.size()) - 1]
+	return _clone if clone and stage <= 1 else _stages[clampi(stage, 1, _stages.size()) - 1]

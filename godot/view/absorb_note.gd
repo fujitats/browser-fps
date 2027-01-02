@@ -5,8 +5,6 @@ extends Control
 const SECONDS: float = 1.5
 const GLOW_SECONDS: float = 0.5
 const GLOW_DEPTH: float = 120.0
-## 文字の上端(画面の高さに対する割合)。照準の下の「無敵」と、スコープの文字の間
-const TOP: float = 0.62
 
 var _left: float = 0.0
 var _text: Label = Hud.make_text(22, CorpseFigure.COLOR)
@@ -16,8 +14,6 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_text.anchor_right = 1.0
-	_text.anchor_top = TOP
-	_text.anchor_bottom = TOP
 	add_child(_text)
 	clear()
 
@@ -41,9 +37,16 @@ func is_shown() -> bool:
 func update(dt: float) -> void:
 	_left = maxf(0.0, _left - dt)
 	visible = is_shown()
-	_text.add_theme_font_size_override("font_size", clampi(floori(size.y * 0.035), 10, 22))
 	_text.modulate.a = minf(1.0, _left / 0.4)
 	queue_redraw()
+
+
+## 文字の上端(画面の上からの長さ)と、画面の高さに合う大きさを決める。文字の下端を返す。
+func fit(top: float, screen_height: float) -> float:
+	_text.add_theme_font_size_override("font_size", clampi(floori(screen_height * 0.035), 10, 22))
+	_text.offset_top = top
+	_text.offset_bottom = top + _text.get_minimum_size().y
+	return _text.offset_bottom
 
 
 func _draw() -> void:

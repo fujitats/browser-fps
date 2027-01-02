@@ -1,5 +1,5 @@
 extends GutTest
-## 倒したときの演出。本人は分身より派手で、倒されずに続けるほど段階が上がって頭打ちになり、倒されると戻る。
+## 倒したときの演出。本人と分身を合わせ、倒されずに続けるほど段階が上がって頭打ちになり、倒されると戻る。金属の音は本人だけ。
 
 const DT: float = 1.0 / 60.0
 const ME: int = 1
@@ -18,16 +18,15 @@ func _kill_event(by: int, target: int, clone: bool = false) -> GameEvent:
 	return e
 
 
-func test_本人を続けて倒すと段階が上がって頭打ちになり_倒されると戻る() -> void:
+func test_本人と分身を続けて倒すと段階が上がって頭打ちになり_倒されると戻る() -> void:
 	var streak: KillStreak = KillStreak.new()
 	var stages: Array[int] = []
 	for i: int in 8:
-		streak.hear(_kill_event(ME, FOE), ME)
+		streak.hear(_kill_event(ME, 5 if i % 2 == 0 else FOE, i % 2 == 0), ME)
 		stages.append(streak.stage)
-		streak.hear(_kill_event(ME, 5, true), ME)
 		streak.hear(_kill_event(3, FOE), ME)
 		streak.hear(_kill_event(6, FOE), ME) # 自分の分身が倒した分は、自分が倒した数に入れない
-	assert_eq(stages, [1, 2, 3, 4, 5, 5, 5, 5] as Array[int], "分身とほかの人の撃破では、増えも途切れもしない")
+	assert_eq(stages, [1, 2, 3, 4, 5, 5, 5, 5] as Array[int], "ほかの人と自分の分身の撃破では、増えも途切れもしない")
 	assert_eq(streak.count, 8, "頭打ちの後も数は続く")
 	streak.hear(_kill_event(FOE, ME), ME)
 	assert_eq([streak.count, streak.stage], [0, 1])
@@ -40,14 +39,15 @@ func _strength(style: KillStyle) -> Array[float]:
 	return [style.drops, style.speed, style.stains, style.stain_size, style.blast, style.mark, style.glow, style.roll, style.zoom]
 
 
-func test_見た目は_分身がいちばん弱く_段階ごとにすべて強くなる() -> void:
-	var last: Array[float] = _strength(KillStyle.of(true, KillStreak.STAGES))
-	assert_eq(_strength(KillStyle.of(true, 1)), last, "分身は、続けていても控えめなまま")
+func test_見た目は_1人目の分身がいちばん弱く_段階ごとにすべて強くなる() -> void:
+	var last: Array[float] = _strength(KillStyle.of(true, 1))
 	for stage: int in range(1, KillStreak.STAGES + 1):
 		var now: Array[float] = _strength(KillStyle.of(false, stage))
 		for i: int in now.size():
 			assert_gt(now[i], last[i], "段階 %d の %d 番目" % [stage, i])
 		last = now
+		if stage >= 2:
+			assert_same(KillStyle.of(true, stage), KillStyle.of(false, stage), "2人目からは、分身でも同じ")
 	assert_gt(KillStyle.of(false, 1).drops, KillStyle.of(true, 1).drops * 3, "本人は、1人目でもはっきり派手")
 	assert_same(KillStyle.of(false, KillStreak.STAGES + 4), KillStyle.of(false, KillStreak.STAGES))
 
@@ -73,10 +73,9 @@ func _has_bat(spec: SoundSpec) -> bool:
 
 
 func test_音は_分身が小さく_段階ごとに高く厚く大きくなる() -> void:
-	var clone: SoundSpec = _spec(true, KillStreak.STAGES)
-	assert_false(_has_bat(clone), "金属バットの響きは本人だけ")
-	var loud: float = _loudness(clone)
+	var loud: float = _loudness(_spec(true, 1))
 	assert_gt(_loudness(_spec(false, 1)), loud * 2.0, "本人は分身の2倍より大きい")
+	var clone_loud: float = 0.0
 	var pitch: float = 0.0
 	var layers: int = 0
 	for stage: int in range(1, KillStreak.STAGES + 1):
@@ -88,6 +87,12 @@ func test_音は_分身が小さく_段階ごとに高く厚く大きくなる()
 		pitch = spec.pitch
 		loud = _loudness(spec)
 		layers = spec.layers.size()
+		var clone: SoundSpec = _spec(true, stage)
+		assert_false(_has_bat(clone), "金属バットの響きは本人だけ")
+		assert_eq(clone.pitch, pitch)
+		assert_gt(_loudness(clone), clone_loud, "分身の段階 %d" % stage)
+		clone_loud = _loudness(clone)
+		assert_lt(clone_loud, loud, "同じ段階なら、本人のほうが大きい")
 	assert_eq(_spec(false, KillStreak.STAGES + 3).contents(), _spec(false, KillStreak.STAGES).contents(), "頭打ち")
 	assert_lt(loud, _loudness(SoundRecipes.make(SoundCue.new(SoundCue.Name.HEAVY_SHOT))) * 1.5, "耳に痛いほど大きくしない")
 	assert_eq(_spec(false, 1).takes(), 3, "録音と同じように、鳴らすたびに替える")
@@ -174,8 +179,10 @@ func test_倒した相手と続けた数が_画面と音に届く() -> void:
 	for p: Fighter in [me, foe]:
 		p.bot = false
 		p.brain = null
+	var sounds: CueKeeper = autofree(CueKeeper.new())
+	main.soundscape._sounds = sounds
 	var seen: Array = []
-	for victim: String in ["foe", "foe", "clone", "foe", "me", "foe"]:
+	for victim: String in ["clone", "clone", "foe", "clone", "me", "foe"]:
 		main.arena.clear()
 		if victim == "clone":
 			world._add_clone(foe, Body.new())
@@ -193,10 +200,12 @@ func test_倒した相手と続けた数が_画面と音に届く() -> void:
 			if not p.alive:
 				world.respawn(p.id, p.life)
 			p.guard_until = 0.0
-	assert_eq(seen[0], [KillStyle.of(false, 1), 1, 1])
-	assert_eq(seen[1], [KillStyle.of(false, 2), 2, 1])
-	assert_eq(seen[2], [KillStyle.of(true, 1), 0, 1], "分身")
-	assert_eq(seen[3], [KillStyle.of(false, 3), 3, 1], "分身を挟んでも続く")
+	var kills: Array = sounds.cues.map(func(cue: SoundCue) -> SoundCue.Name: return cue.name).filter(func(sound: SoundCue.Name) -> bool: return sound in [SoundCue.Name.KILL, SoundCue.Name.CLONE_KILL])
+	assert_eq(seen[0], [KillStyle.of(true, 1), 1, 1], "分身")
+	assert_eq(seen[1], [KillStyle.of(true, 2), 2, 1], "分身だけでも続く")
+	assert_eq(seen[2], [KillStyle.of(false, 3), 3, 1], "本人と合わせて数える")
+	assert_eq(seen[3], [KillStyle.of(true, 4), 4, 1])
+	assert_eq(kills, [SoundCue.Name.CLONE_KILL, SoundCue.Name.CLONE_KILL, SoundCue.Name.KILL, SoundCue.Name.CLONE_KILL, SoundCue.Name.KILL], "金属の音は本人だけ")
 	assert_null(seen[4][0], "倒されたときは出さない")
 	assert_eq(seen[5], [KillStyle.of(false, 1), 1, 1], "倒された後は戻る")
 	main.leave()
@@ -208,7 +217,8 @@ func test_音の頼みにも_段階が付く() -> void:
 	ears.event(_kill_event(ME, FOE), ME, 4)
 	ears.event(_kill_event(3, FOE), ME, 4)
 	assert_eq(sounds.cues.size(), 1, "ほかの人の撃破では鳴らない")
-	assert_eq([sounds.cues[0].name, sounds.cues[0].stage], [SoundCue.Name.KILL, 4])
+	ears.event(_kill_event(ME, 5, true), ME, 5)
+	assert_eq(sounds.cues.map(func(cue: SoundCue) -> Array: return [cue.name, cue.stage]), [[SoundCue.Name.KILL, 4], [SoundCue.Name.CLONE_KILL, 5]])
 
 
 class CueKeeper extends Sounds:

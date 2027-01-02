@@ -280,7 +280,7 @@ func test_当たった表示は_2発以上なら弾の数も出す() -> void:
 	hud.flash_hit(false, 25)
 	assert_eq(hud._hit.text, "×\n25")
 	hud.flash_hit(false, 17, 6)
-	assert_eq(hud._hit.text, "×\n17\n6発")
+	assert_eq(hud._hit.text, "×\n17　6発")
 
 
 ## 音と画面の用意ができて、自分で進めるゲームの画面。
@@ -377,7 +377,7 @@ func test_撃った人の画面には_1回の射撃の合計を出す() -> void:
 			hit.amount = row[1]
 			hit.from = shot.from
 			main._on_event(hit)
-		assert_eq(main.hud._hit.text, "×\n25\n2発")
+		assert_eq(main.hud._hit.text, "×\n25　2発")
 
 
 # ---- 知らせの形 ----
