@@ -28,7 +28,7 @@ const CLOSE_RANGE: float = 7.0
 const FAR_RANGE: float = 14.0
 ## 体力が上限のこの割合以下か、リロード中なら、逃げる向きに動く。分身は上限が低いので、割合で見る
 const HURT_SHARE: float = 0.5
-## 体力がこれ以下なら、相手が見えない間に、CORPSE_RANGE m までの体を吸収しに行く
+## 体力がこれ以下なら、相手が見えない間に、CORPSE_RANGE m までの体を吸収しに行く。胴に1発当たった後(75)から行き、戻る分(Corpse.HEAL)は上限で余らない
 const HUNGRY_HP: int = 75
 const CORPSE_RANGE: float = 20.0
 ## 滑る・ブリンクする先に、これだけ空きが要る(m)
