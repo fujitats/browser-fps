@@ -224,6 +224,22 @@ func test_つながらないときは理由を出し_自動でやり直す() -> 
 	assert_false(main.browser._message.visible)
 
 
+func test_部屋はあるのにつながらないときは_そう知らせる() -> void:
+	var main: Main = _main()
+	main._open_browser()
+	var network: FakeNetwork = main._rooms._network
+	network.missed = 1
+	_step(main, 2)
+	assert_string_starts_with(main.browser._message.text, "部屋はありますが、この回線からはつながりません。")
+	_host("あおい", "AAAAAA")
+	_step(main, 2)
+	assert_eq(main.browser._rows.size(), 1)
+	assert_string_starts_with(main.browser._message.text, "ほかにも部屋はありますが、")
+	network.missed = 0
+	_step(main, 2)
+	assert_false(main.browser._message.visible)
+
+
 func test_知らない人とつながることを_押す前に知らせる() -> void:
 	var main: Main = _main()
 	await wait_process_frames(2)

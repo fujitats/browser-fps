@@ -1,0 +1,22 @@
+# 中継サーバーの接続情報を渡す Workers の設定。入れ方は docs/turn.md。秘密の値はここに書かない。
+name = "gunbage-turn"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+SITES = "https://fujitats.github.io" # 呼んでよいサイト。増やすときは空白で区切る。http://localhost は、いつでも呼べる
+
+# この2つを入れるまで、デプロイは失敗する
+[secrets]
+required = ["TURN_KEY_ID", "TURN_KEY_API_TOKEN"]
+
+# 60秒あたりの回数。Cloudflare の拠点ごとに、おおよそで数える
+[[ratelimits]]
+name = "PER_VISITOR" # 同じ IP アドレスから
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "EVERYONE" # 全員の合計
+namespace_id = "1002"
+simple = { limit = 120, period = 60 }

@@ -128,7 +128,6 @@ static func _plain(numbers: Array) -> String:
 # ---- 動き ----
 
 const FORWARD: Dictionary = {"forward": 1}
-const RUN: Dictionary = {"forward": 1, "sprint": true}
 
 
 ## segments は、同じ操作を続けるフレーム数と操作の列。every フレームごとの体の状態を残す。
@@ -138,7 +137,7 @@ static func _run(name: String, start: Array, segments: Array, rate: int = 60, ev
 	var samples: Array = []
 	var frame: int = 0
 	for segment: Dictionary in segments:
-		var s: Dictionary = {"forward": 0, "side": 0, "yaw": 0, "pitch": 0, "jump": false, "sprint": false, "crouch": false}.merged(segment, true)
+		var s: Dictionary = {"forward": 0, "side": 0, "yaw": 0, "pitch": 0, "jump": false, "crouch": false}.merged(segment, true)
 		full.append(s)
 		var input: MoveInput = MoveInput.new()
 		for key: String in s:
@@ -149,7 +148,7 @@ static func _run(name: String, start: Array, segments: Array, rate: int = 60, ev
 			frame += 1
 			if frame % every == 0:
 				samples.append([body.x, body.y, body.z, body.vy, body.crouch, body.step_offset, body.slide_speed, body.blink_wait,
-					int(body.on_ground), int(body.sprinting), int(body.sliding)])
+					int(body.on_ground), int(body.running), int(body.sliding)])
 	return {"name": name, "start": start, "rate": rate, "every": every, "segments": full, "samples": samples}
 
 
@@ -164,22 +163,22 @@ static func _movement() -> Array:
 	var jump: Dictionary = {"jump": true}
 	var crouch: Dictionary = {"crouch": true}
 	var made: Array = [
-		_run("歩く", [0, 0, -18], [_keep(30, FORWARD)]),
-		_run("斜めに歩いても速くならない", [0, 0, -18], [_keep(30, FORWARD, {"side": 1, "yaw": 0.7})]),
-		_run("ダッシュ", corner, [_keep(40, RUN)]),
+		_run("走る", [0, 0, -18], [_keep(30, FORWARD)]),
+		_run("斜めに走っても速くならない", [0, 0, -18], [_keep(30, FORWARD, {"side": 1, "yaw": 0.7})]),
+		_run("後ろへ走る", corner, [_keep(40, {"forward": -1, "yaw": PI})]),
 		_run("しゃがみ歩き", corner, [_keep(40, FORWARD, crouch), _keep(20)]),
 		_run("ジャンプ", corner, [_keep(1, jump), _keep(60)]),
-		_run("ダッシュジャンプは着地まで勢いが続く", corner, [_keep(10, RUN), _keep(2, RUN, jump), _keep(60, FORWARD)]),
-		_run("スライディング", corner, [_keep(10, RUN), _keep(90, RUN, crouch), _keep(20)]),
-		_run("空中で押して着地で滑り出す", corner, [_keep(10, RUN), _keep(1, RUN, jump), _keep(10, RUN), _keep(90, FORWARD, crouch)]),
-		_run("続けて滑れない", corner, [_keep(10, RUN), _keep(20, RUN, crouch), _keep(5, RUN), _keep(40, RUN, crouch)]),
+		_run("走って跳ぶ", corner, [_keep(10, FORWARD), _keep(2, FORWARD, jump), _keep(60, FORWARD)]),
+		_run("スライディング", corner, [_keep(10, FORWARD), _keep(90, FORWARD, crouch), _keep(20)]),
+		_run("空中で押して着地で滑り出す", corner, [_keep(10, FORWARD), _keep(1, FORWARD, jump), _keep(10, FORWARD), _keep(90, FORWARD, crouch)]),
+		_run("続けて滑れない", corner, [_keep(10, FORWARD), _keep(20, FORWARD, crouch), _keep(5, FORWARD), _keep(40, FORWARD, crouch)]),
 	]
 	var ways: Dictionary[String, Dictionary] = {"前": {"yaw": 0}, "後ろ": {"forward": -1}, "右": {"side": 1}, "左上": {"side": -1, "pitch": 0.6}, "真上": {"pitch": 1.5}, "下": {"pitch": -1}}
 	for way: String in ways:
 		made.append(_run("ブリンク(%s)" % way, side, [_keep(1, jump), _keep(15), _keep(1, jump, ways[way]), _keep(150, ways[way])]))
 	made.append_array([
 		_run("細かい刻みのブリンク", side, [_keep(2, jump), _keep(40), _keep(2, jump, {"pitch": 0.5}), _keep(200, {"pitch": 0.5})], 144),
-		_run("階段を上って橋を渡る", [-9, 0, 12.2], [_keep(100, FORWARD), _keep(60, FORWARD, {"yaw": 0.2}), _keep(120, RUN, {"yaw": -PI / 2.0})]),
+		_run("階段を上って橋を渡る", [-9, 0, 12.2], [_keep(100, FORWARD), _keep(60, FORWARD, {"yaw": 0.2}), _keep(120, FORWARD, {"yaw": -PI / 2.0})]),
 		_run("2階の踊り場から屋上へ上がる", [-15.75, 3.3, 3.6], [_keep(90, FORWARD), _keep(40, FORWARD, {"yaw": -PI / 2.0})]),
 		_run("離れの上から屋上へ上がる", [-13.2, 3.3, -11.8], [_keep(90, FORWARD, {"yaw": PI})]),
 		_run("低い通路をしゃがんで通り、出るまで立てない", [-5.5, 0, -10], [_keep(60, FORWARD, {"yaw": -PI / 2.0, "crouch": true}), _keep(200, FORWARD, {"yaw": -PI / 2.0})]),
@@ -198,7 +197,7 @@ static func _movement() -> Array:
 			yaw += (random.next() - 0.5) * 2.0
 			segments.append({"frames": 1 + floori(random.next() * 30.0), "forward": 1 if random.next() < 0.75 else 0 if random.next() < 0.5 else -1,
 				"side": [-1, 0, 0, 1][floori(random.next() * 4.0)], "yaw": yaw, "pitch": (random.next() - 0.4) * 2.4,
-				"jump": random.next() < 0.35, "sprint": random.next() < 0.6, "crouch": random.next() < 0.35})
+				"jump": random.next() < 0.35, "crouch": random.next() < 0.35})
 		made.append(_run("でたらめな操作 %d" % (n + 1), starts[n % starts.size()], segments, rates[n % rates.size()], 25))
 	return made
 

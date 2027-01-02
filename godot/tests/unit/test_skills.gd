@@ -221,9 +221,9 @@ func test_スピード_効いている間だけ速い() -> void:
 	walk.side = 1.0
 	body.boost_left = DT * 10.0
 	_step(body, 10, walk)
-	assert_almost_eq(body.x, -9.0 + Rules.WALK_SPEED * Boost.SPEED * DT * 10.0, 0.05)
+	assert_almost_eq(body.x, -9.0 + Rules.SPRINT_SPEED * Boost.SPEED * DT * 10.0, 0.05)
 	_step(body, 2, walk)
-	assert_almost_eq(_speed(body), Rules.WALK_SPEED, 1e-6)
+	assert_almost_eq(_speed(body), Rules.SPRINT_SPEED, 1e-6)
 	assert_lt(Rules.SPRINT_SPEED * Boost.SPEED, 16.0, "ほかの人の画面で、ブリンクの音にならない速さ")
 
 
@@ -303,7 +303,7 @@ func _move_mouse(main: Main, by: Vector2) -> void:
 	main._input(event)
 
 
-func test_Tab_数字キーで選べ_歩き続けられ_次も覚えている() -> void:
+func test_Tab_数字キーで選べ_走り続けられ_次も覚えている() -> void:
 	var main: Main = await _game()
 	var x: float = main.play.body.x
 	var z: float = main.play.body.z
@@ -311,7 +311,7 @@ func test_Tab_数字キーで選べ_歩き続けられ_次も覚えている() -
 	_key(main, KEY_TAB)
 	assert_true(main.hud.select.visible)
 	_run(main, 10)
-	assert_almost_eq(sqrt((main.play.body.x - x) ** 2 + (main.play.body.z - z) ** 2), 1.0, 0.05, "選んでいる間も歩く")
+	assert_almost_eq(sqrt((main.play.body.x - x) ** 2 + (main.play.body.z - z) ** 2), 1.5, 0.05, "選んでいる間も走る")
 	_key(main, KEY_3)
 	assert_false(main.hud.select.visible)
 	assert_eq(main.play.skill, Skill.Kind.SHIELD)

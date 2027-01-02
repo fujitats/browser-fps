@@ -1,12 +1,13 @@
 class_name PlayerBody
 extends Body
-## 人が操る体。歩く・ダッシュ・しゃがみ・スライディング・ブリンクを決めて、体を動かす。
-## ダッシュしていないときのしゃがむキーはしゃがみ、ダッシュ中はスライディングになる。
+## 人が操る体。走る・しゃがみ・スライディング・ブリンクを決めて、体を動かす。立って動けば、いつも走る。
+## しゃがむキーは、前へ走っている間に押すとスライディング、それ以外ではしゃがみになる。
 
 ## 壁に30度で当たったときの、壁へ向かう成分。ちょうど30度が丸め誤差で漏れないよう、わずかに緩める
 static var _crash: float = sin(PI / 6.0) - 1e-6
 
-var sprinting: bool = false
+## 前へ走っているか。この間にしゃがむキーを押すと滑る
+var running: bool = false
 var slide_x: float = 0.0
 var slide_z: float = 0.0
 var slide_speed: float = 0.0
@@ -44,7 +45,7 @@ func reset_waits() -> void:
 ## 入れ替えで、別の場所へ飛ぶ。動きの勢いは残らない。
 func swap_to(at: PackedFloat64Array) -> void:
 	blink_left = 0.0
-	sprinting = false
+	running = false
 	grapple.pulling = false
 	grapple.flying = false
 	Swap.put(self, at)
@@ -72,7 +73,7 @@ func step(input: MoveInput, dt: float) -> void:
 	# 頭の上がふさがっている間は、キーを離していても低い姿勢のまま。空いたら自分で立つ
 	var blocked: bool = crouch > 0.0 and not BodyPhysics.fits(x, y, z, 0.0)
 	if grapple.pulling:
-		on_ground = false # 床をかすめても、歩きには戻らない
+		on_ground = false # 床をかすめても、走りには戻らない
 		if input.jump and not jump_held: # このキーではブリンクしない
 			jump_held = true
 			grapple.leap(self)
@@ -85,11 +86,9 @@ func step(input: MoveInput, dt: float) -> void:
 
 	var low: bool = input.crouch or blocked
 	if sliding:
-		sprinting = false
-	elif on_ground:
-		sprinting = input.sprint and forward > 0.0 and (not low or jump)
-	else: # 勢いは踏み切ったときに決まり、前進を押していれば着地まで続く
-		sprinting = sprinting and forward > 0.0
+		running = false
+	else:
+		running = forward > 0.0 and not (low and on_ground and not jump)
 
 	var vx: float
 	var vz: float
@@ -97,11 +96,7 @@ func step(input: MoveInput, dt: float) -> void:
 		vx = slide_x * slide_speed
 		vz = slide_z * slide_speed
 	else:
-		var speed: float = Rules.WALK_SPEED
-		if sprinting:
-			speed = Rules.SPRINT_SPEED
-		elif low and on_ground and not jump:
-			speed = Rules.CROUCH_SPEED
+		var speed: float = Rules.CROUCH_SPEED if low and on_ground and not jump else Rules.SPRINT_SPEED
 		if boost_left > 0.0:
 			speed *= Boost.SPEED
 		vx = wish_x * speed
@@ -109,7 +104,7 @@ func step(input: MoveInput, dt: float) -> void:
 	boost_left = maxf(0.0, boost_left - dt)
 	if grapple.active:
 		sliding = false
-		sprinting = false
+		running = false
 		grapple.drive(self, input, dt)
 		vx = grapple.vx
 		vz = grapple.vz
@@ -155,9 +150,9 @@ func _update_slide_start(input: MoveInput, wish_x: float, wish_z: float, dt: flo
 	var pressed: bool = input.crouch and not crouch_held
 	crouch_held = input.crouch
 	slide_wait = maxf(0.0, slide_wait - dt)
-	if pressed and sprinting:
+	if pressed and running:
 		slide_queued = true
-	if not input.crouch or not sprinting or input.forward <= 0.0:
+	if not input.crouch or not running or input.forward <= 0.0:
 		slide_queued = false
 	if slide_queued and on_ground:
 		slide_queued = false

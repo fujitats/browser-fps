@@ -125,6 +125,8 @@ func show_list(list: RoomList) -> void:
 		_rows[link].show_card(list.cards[link])
 	if not list.problem.is_empty():
 		_message.text = list.problem
+	elif list.missed > 0:
+		_message.text = "%s、この回線からはつながりません。別の回線で試してください。" % ("部屋はありますが" if list.cards.is_empty() else "ほかにも部屋はありますが")
 	elif not list.cards.is_empty():
 		_message.text = ""
 	else:

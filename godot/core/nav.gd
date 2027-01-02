@@ -96,11 +96,6 @@ static var _read: Dictionary[int, Roads] = {}
 static var _roads: Roads = null
 
 
-## ボットが道をたどる速さ(m/秒)。試し歩きも同じ速さで行う。
-static func travel_speed() -> float:
-	return Rules.WALK_SPEED * 0.7
-
-
 static func jump_height() -> float:
 	return Rules.JUMP_SPEED * Rules.JUMP_SPEED / (2.0 * Rules.GRAVITY)
 
@@ -147,17 +142,21 @@ static func _unpack(number: int, data: RoadData) -> Roads:
 	return roads
 
 
+## 跳んで次の地点へ移るときに、ボットが進む速さ(m/秒)。走ったまま跳ぶと乗れない所があるので、ゆっくり進む。道を作るときの試し歩きも、この速さで行う
+const HOP_SPEED: float = 4.2
+
+
 ## 地点へまっすぐ向かうときの、差分に掛ける倍率。行き過ぎない。
-static func _pace(dx: float, dz: float, dt: float) -> float:
+static func _pace(dx: float, dz: float, speed: float, dt: float) -> float:
 	var dist: float = sqrt(dx * dx + dz * dz)
-	return minf(travel_speed(), dist / dt) / dist if dist > 0.0 else 0.0
+	return minf(speed, dist / dt) / dist if dist > 0.0 else 0.0
 
 
-## 地点へまっすぐ向かう、水平の速さ(x, z)。
-static func toward(body: Body, x: float, z: float, dt: float) -> PackedFloat64Array:
+## 地点へまっすぐ speed m/秒で向かう、水平の速さ(x, z)。
+static func toward(body: Body, x: float, z: float, speed: float, dt: float) -> PackedFloat64Array:
 	var dx: float = x - body.x
 	var dz: float = z - body.z
-	var k: float = _pace(dx, dz, dt)
+	var k: float = _pace(dx, dz, speed, dt)
 	return PackedFloat64Array([dx * k, dz * k])
 
 

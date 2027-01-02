@@ -546,14 +546,13 @@ func test_低い通路と空中で倒されても_床に立って出る() -> voi
 	assert_eq([clone.y, clone.on_ground], [0.0, true])
 
 
-## 低い通路に入った分身がダッシュしても、その場で止まり続けない。滑っている間は、立てる所でも低い姿勢のまま。
-func test_低い通路でダッシュしても抜けて立ち_スライディングは途中で止まらない() -> void:
+## 低い通路に入った分身が滑ろうとしても、その場で止まり続けない。滑っている間は、立てる所でも低い姿勢のまま。
+func test_低い通路でも抜けて立ち_スライディングは途中で止まらない() -> void:
 	var low: Vector2 = _low_spot()
 	var clone: Fighter = _clone_of(_me, _foe)
 	_put(clone, low.x, low.y)
 	clone.crouch = 1.0
-	clone.strength = BotStrength.new(0.07, 0.5, 0.0, 0.0, 0.0, 1000.0, 0.0, 0.0, 0.0) # いつでもダッシュしようとする
-	clone.brain._moves.dash(1.0)
+	clone.strength = BotStrength.new(0.07, 0.5, 0.0, 0.0, 0.0, 1000.0, 0.0, 0.0) # いつでも滑ろうとする
 	for i: int in 900:
 		_foe.guard_until = INF
 		_run(1)
@@ -599,6 +598,7 @@ func test_分身の強さは中で_ふつうのボットの強さに左右され
 	var used: Dictionary[String, bool] = {}
 	for level: BotStrength.Level in [BotStrength.Level.WEAK, BotStrength.Level.NORMAL, BotStrength.Level.STRONG]:
 		before_each()
+		_world.random = SeededRandom.new(7) # 分身が、途中でスキルを使う種
 		_world.bot_level = level
 		assert_eq(_world.strength_of(_world.add("ボット1", true)), BotStrength.of(level), "ふつうのボットは設定に従う")
 		_world.remove(3)
@@ -609,9 +609,8 @@ func test_分身の強さは中で_ふつうのボットの強さに左右され
 			_foe.hp = Rules.MAX_HP
 			_run(1)
 			track.append_array([clone.x, clone.y, clone.z, clone.yaw, clone.weapon.ammo])
-			for skill: String in ["dashing", "sliding"]:
-				if clone.brain._moves.get(skill):
-					used[skill] = true
+			if clone.brain._moves.sliding:
+				used["slide"] = true
 			if clone.brain._moves._body.blink_wait > 0.0:
 				used["blink"] = true
 		tracks.append(track)
@@ -854,7 +853,9 @@ func test_分身が出る前の画面を見て撃った弾は_分身に当たら
 		_world._history.clear() # 置き直す前の位置の記録を使わせない
 		assert_eq(clone.born_at, _world.time)
 		var seen: float = clone.born_at if after else before
-		_run(5)
+		for i: int in 5: # 分身が走り出して、射線から外れないようにする
+			_run(1)
+			_put(clone, 0.0)
 		_world.time += row[1]
 		assert_true(_world.fire(_me, -PI / 2.0, 0.0, seen, false))
 		assert_eq([clone.hp < clone.max_hp(), _foe.hp < Rules.MAX_HP], [after, not after], "遅れ %s 秒" % row[1])

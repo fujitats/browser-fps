@@ -13,6 +13,8 @@ var cards: Dictionary[int, RoomCard] = {}
 var searching: bool = true
 ## 探せない理由。探せていれば空
 var problem: String = ""
+## 部屋はあるのに、この回線からはつながらなかった数
+var missed: int = 0
 var _network: Network
 var _silent: Dictionary[int, float] = {}
 var _retry: float = 0.0
@@ -66,6 +68,7 @@ func _on_failed(message: String) -> void:
 	_retry = RETRY
 
 
-func _on_searched() -> void:
+func _on_searched(p_missed: int) -> void:
 	searching = false
+	missed = p_missed
 	problem = ""

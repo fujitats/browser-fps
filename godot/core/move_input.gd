@@ -7,5 +7,4 @@ var side: float = 0.0
 var yaw: float = 0.0
 var pitch: float = 0.0
 var jump: bool = false
-var sprint: bool = false
 var crouch: bool = false

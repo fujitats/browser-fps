@@ -54,13 +54,13 @@ func test_どの数値も_既定が範囲と刻みに乗り_変えて戻せる()
 
 
 func test_書き出して読み込むと_同じ値になる() -> void:
-	Tuning.apply({"Rules.BODY_DAMAGE": 40, "Rules.WALK_SPEED": 7.5, "BotStrength.WEAK.aim_error": 0.07})
+	Tuning.apply({"Rules.BODY_DAMAGE": 40, "Rules.SPRINT_SPEED": 7.5, "BotStrength.WEAK.aim_error": 0.07})
 	var text: String = Tuning.to_text(Tuning.changed())
 	var values: Dictionary = Tuning.changed()
 	Tuning.apply({})
 	Tuning.apply(Tuning.from_text(text).values)
 	assert_eq(Tuning.changed(), values)
-	assert_eq([Rules.BODY_DAMAGE, Rules.WALK_SPEED, BotStrength.of(BotStrength.Level.WEAK).aim_error], [40, 7.5, 0.07])
+	assert_eq([Rules.BODY_DAMAGE, Rules.SPRINT_SPEED, BotStrength.of(BotStrength.Level.WEAK).aim_error], [40, 7.5, 0.07])
 
 
 func test_おかしな値は_飛ばすか端に寄せる() -> void:
@@ -76,7 +76,7 @@ func test_おかしな値は_飛ばすか端に寄せる() -> void:
 # ---- 試合に効く ----
 
 func test_変えた数値が_威力と動きの計算に効く() -> void:
-	Tuning.apply({"Rules.BODY_DAMAGE": 80, "Rules.SCOPED_HEAD_DAMAGE": 33, "Rules.FALLOFF_MIN": 1.0, "Rules.WALK_SPEED": 12.0, "Rules.JUMP_SPEED": 10.0})
+	Tuning.apply({"Rules.BODY_DAMAGE": 80, "Rules.SCOPED_HEAD_DAMAGE": 33, "Rules.FALLOFF_MIN": 1.0, "Rules.SPRINT_SPEED": 12.0, "Rules.JUMP_SPEED": 10.0})
 	assert_eq(Rules.bullet_damage(false, 100.0, false), 80, "離れても下がらない")
 	assert_eq(Rules.bullet_damage(true, 0.0, true), 33)
 	Arena.use(Arena.FIRST)
@@ -391,18 +391,18 @@ func test_保存しないで試すと_次に開いたときは前の値() -> voi
 
 func test_画面から書き出して読み込める() -> void:
 	var main: Main = _main(true)
-	main._on_change_wanted({"Rules.WALK_SPEED": 9.0})
+	main._on_change_wanted({"Rules.SPRINT_SPEED": 12.0})
 	main.tuning._toggle_exchange()
 	var text: String = main.tuning._sheet.text
-	assert_eq(JSON.parse_string(text), {"Rules.WALK_SPEED": 9.0})
+	assert_eq(JSON.parse_string(text), {"Rules.SPRINT_SPEED": 12.0})
 	main._on_change_wanted({})
 	main.tuning._sheet.text = "こわれた文字"
 	main.tuning._load.pressed.emit()
 	assert_string_contains(main.tuning._message.text, "読み込めません")
-	assert_eq(Rules.WALK_SPEED, 6.0)
+	assert_eq(Rules.SPRINT_SPEED, 9.0)
 	main.tuning._sheet.text = text
 	main.tuning._load.pressed.emit()
-	assert_eq(Rules.WALK_SPEED, 9.0)
+	assert_eq(Rules.SPRINT_SPEED, 12.0)
 
 
 func test_参加者の画面では見るだけで_出ると自分の値に戻る() -> void:

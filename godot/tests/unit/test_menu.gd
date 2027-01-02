@@ -46,7 +46,7 @@ func _fill() -> void:
 	_menu.bots.show_rule(true)
 	_menu.sound.show_volume({Settings.Volume.MASTER: 100, Settings.Volume.EFFECTS: 100})
 	_menu.display.show_fov(Settings.DEFAULT_FOV)
-	_menu.show_status("相手と直接つながりませんでした。会社や学校の回線、一部の携帯回線では接続できないことがあります。別の回線で試してください。")
+	_menu.show_status("部屋はありますが、この回線からはつながりませんでした。少し待ってからやり直すか、別の回線で試してください。")
 
 
 func _resize(size: Vector2i) -> void:

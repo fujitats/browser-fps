@@ -43,7 +43,7 @@ if (-not $Profiles) {
     # 使われているポートで始めると、よその確認のサーバーや Edge につながり、結果が混ざる。順番を待たない古い版の既定(8123 から)も避ける
     $used = @([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | ForEach-Object Port)
     $offsets = if ($Part -eq 'all') { 1..$names.Count } else { 0 }
-    $busy = { param($from) foreach ($n in $offsets) { foreach ($use in 0, 500, 1000, 1100) { if ($used -contains ($from + $n + $use)) { $from + $n + $use } } } } # ページ、接続サーバー、Edge 2つ
+    $busy = { param($from) foreach ($n in $offsets) { foreach ($use in 0, 500, 600, 1000, 1100) { if ($used -contains ($from + $n + $use)) { $from + $n + $use } } } } # ページ、接続サーバー、中継サーバー、Edge 2つ
     if ($Port) { if ($taken = @(& $busy $Port)) { throw "ポート $($taken -join ', ') が使われています。-Port を省くと、空いている所を選びます。" } }
     else { $Port = 18123; while (@(& $busy $Port)) { $Port += 10 } }
     # 強制終了されると、一時フォルダーは自分では消せない。代わりに消す係を、一緒に止められないように自分の子ではない所(WMI)から起動する。
@@ -226,9 +226,9 @@ $watch = @'
 (() => {
   const unpack = async (m) => (m.z ? JSON.parse(await new Response(new Blob([Uint8Array.from(atob(m.z), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate'))).text()) : m);
   // code: できた部屋の招待コード、joined: 入ろうとしたコード、failed: つながらなかった理由、sent: 参加者として送ったもの、closed: 切れた相手の数
-  // rooms: 一覧に出ている部屋(つながりの番号ごと)、searched: 一通り探し終えた回数、listed: 作った部屋が一覧に出ているか
+  // rooms: 一覧に出ている部屋(つながりの番号ごと)、searched: 一通り探し終えた回数、missed: 部屋はあるのにつながらなかった数、listed: 作った部屋が一覧に出ているか
   // id・players・events・answers: 部屋の親が配った、自分の番号・全員の様子・出来事・ほかの返事
-  const seen = window.__seen = { code: '', joined: '', failed: '', sent: [], closed: 0, rooms: {}, searched: 0, listed: null, id: 0, players: [], events: [], answers: [] };
+  const seen = window.__seen = { code: '', joined: '', failed: '', sent: [], closed: 0, rooms: {}, searched: 0, missed: 0, listed: null, id: 0, players: [], events: [], answers: [] };
   seen.player = (id) => seen.players.find((p) => p.id === id);
   let order = Promise.resolve();
   const note = (packed) => { order = order.then(async () => {
@@ -251,7 +251,7 @@ $watch = @'
           if (kind === 'opened') seen.code = first;
           else if (kind === 'failed') seen.failed = first;
           else if (kind === 'closed') { seen.closed++; delete seen.rooms[first]; }
-          else if (kind === 'searched') seen.searched++;
+          else if (kind === 'searched') { seen.searched++; seen.missed = first; }
           else if (kind === 'listed') seen.listed = first;
           else if (kind === 'message' && message?.type === 'room') seen.rooms[first] = message;
           else if (kind === 'message' && guest) note(message);
