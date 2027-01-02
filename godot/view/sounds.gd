@@ -67,6 +67,11 @@ static func _common() -> Array[SoundCue]:
 				cue.far = far
 				cue.strength = 0.3
 				cues.append(cue)
+	for skin: int in range(Skins.PLAIN + 1, Skins.KEYS.size()): # スキンごとに重ねる短い音
+		for sound: SoundCue.Name in [SoundCue.Name.STEP_WALK, SoundCue.Name.SHOT]:
+			var cue: SoundCue = SoundCue.new(sound, away)
+			cue.skin = skin
+			cues.append(cue)
 	return cues
 
 

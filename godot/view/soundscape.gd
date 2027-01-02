@@ -117,6 +117,9 @@ var _me: Me = null
 var _my_steps: Steps = Steps.new()
 var _slide: SoundMixer.Voice = null
 var _others: Dictionary[int, Other] = {}
+## 全員のスキン。倒れた人の、後から届いた射撃にも使う
+var _skins: Dictionary[int, int] = {}
+var _my_skin: int = Skins.PLAIN
 ## 相手を一度でも見渡したか。試合に入ったときにいた人は、現れた音を鳴らさない
 var _looked: bool = false
 var _landings: Array[Landing] = []
@@ -131,6 +134,14 @@ static func landing(fall: float, crouch: float) -> float:
 	return clampf((fall - 2.0) / 16.0, 0.0, 1.0) * (1.0 - 0.4 * crouch)
 
 
+## 届いた試合のようすから、全員のスキンを覚える。描くより先に射撃が届くこともあるので、受け取るたびに、一緒に届いた出来事より先に呼ぶ。
+func meet(players: Array[Snapshot.PlayerView], my_id: int) -> void:
+	for p: Snapshot.PlayerView in players:
+		_skins[p.id] = p.skin
+		if p.id == my_id:
+			_my_skin = p.skin
+
+
 ## stage は、自分が続けて倒した段階。
 func event(e: GameEvent, my_id: int, stage: int = 1) -> void:
 	var mine: bool = e.by == my_id
@@ -140,6 +151,7 @@ func event(e: GameEvent, my_id: int, stage: int = 1) -> void:
 				_hit_rung = false
 			else:
 				var shot: SoundCue = SoundCue.new(SoundCue.Name.HEAVY_SHOT if e.scoped else SoundCue.Name.SHOT, e.from)
+				shot.skin = _skins.get(e.by, Skins.PLAIN)
 				shot.indoor = Footing.at(e.from[0], e.from[1] - Rules.EYE, e.from[2]).indoor
 				_heard(shot, e.from)
 				shot.far = _me != null and _distance(_me.ear, e.from) > FAR_SHOT
@@ -181,7 +193,9 @@ func settle() -> void:
 ## 自分の射撃。撃った瞬間に、判定を待たずに鳴らす。
 func own_shot(scoped: bool) -> void:
 	var sound: SoundCue.Name = SoundCue.Name.HEAVY_SHOT if scoped else SoundCue.Name.SHOT
-	_sounds.play(_underfoot(sound) if _me != null else SoundCue.new(sound))
+	var cue: SoundCue = _underfoot(sound) if _me != null else SoundCue.new(sound)
+	cue.skin = _my_skin
+	_sounds.play(cue)
 
 
 static func _distance(a: PackedFloat64Array, b: PackedFloat64Array) -> float:
@@ -280,6 +294,7 @@ func _own_motion(last: Me, me: Me, dt: float) -> void:
 func _underfoot(sound: SoundCue.Name) -> SoundCue:
 	var footing: Footing = Footing.at(_me.x, _me.y, _me.z)
 	var cue: SoundCue = SoundCue.new(sound)
+	cue.skin = _my_skin
 	cue.floor_kind = footing.kind
 	cue.indoor = footing.indoor
 	return cue
@@ -295,6 +310,7 @@ func _end_slide() -> void:
 func from(sound: SoundCue.Name, p: Snapshot.PlayerView) -> SoundCue:
 	var footing: Footing = Footing.at(p.x, p.y, p.z)
 	var cue: SoundCue = SoundCue.new(sound, _feet(p))
+	cue.skin = p.skin
 	cue.floor_kind = footing.kind
 	cue.indoor = footing.indoor
 	if _me == null:

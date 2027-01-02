@@ -262,6 +262,7 @@ func _on_entered() -> void:
 	play = Play.new(session, _now())
 	session.status_changed.connect(hud.show_notice)
 	session.ended.connect(func(reason: String) -> void: _ended = reason)
+	session.snapshot_ready.connect(func(snapshot: Snapshot) -> void: soundscape.meet(snapshot.players, session.my_id))
 	play.event_happened.connect(_on_event)
 	play.shot.connect(_on_shot)
 	play.reload_started.connect(sounds.play_name.bind(SoundCue.Name.RELOAD))
