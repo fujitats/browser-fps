@@ -475,7 +475,7 @@ func _pose_at(player: Fighter, at: float) -> Pose:
 
 
 ## scoped なら残弾をすべて使い、その威力を合わせた1発を撃つ(弾1発の威力は、通常の射撃より低い)。
-## shotgun なら、同じく残弾をすべて使い、同じ威力を Shotgun.PELLETS 発に分けて散らす。scoped と一緒には使わない。
+## shotgun なら、同じく残弾をすべて使い、その威力(Shotgun.bullet_damage)を Shotgun.PELLETS 発に分けて散らす。scoped と一緒には使わない。
 ## 通常の射撃は、連射で広がるほど同時に出る弾が増え、威力をその数で分ける。
 ## view_time は撃った人の画面に映っていた時刻。相手をその時点の位置と姿勢に戻して判定する。
 func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: bool, shotgun: bool = false) -> bool:
@@ -532,7 +532,8 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 			victims.append(impact.victim)
 			sums.append(0)
 			hits.append(0)
-		sums[at] += Rules.bullet_damage(impact.head, impact.dist, scoped or shotgun) * (bullets if scoped or shotgun else 1)
+		var damage: int = Shotgun.bullet_damage(impact.head, impact.dist) if shotgun else Rules.bullet_damage(impact.head, impact.dist, scoped)
+		sums[at] += damage * (bullets if scoped or shotgun else 1)
 		hits[at] += 1
 		if guard_left(impact.victim) <= 0.0: # 無敵の相手に当たった弾は効かず、知らせも出ないので数えない
 			landed += 1
