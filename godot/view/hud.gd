@@ -2,7 +2,7 @@ class_name Hud
 extends Control
 ## 試合中の文字と照準の表示。
 
-const READY_COLOR: int = 0x7ae8ff
+## 時間がなくなる警告の色。ほかの文字は無彩色(MenuLook)
 const WARM_COLOR: int = 0xffd27a
 const KILL_LINES: int = 3
 ## 画面の高さに対する割合。低い画面では文字を縮め、スコープの文字の下に撃破の行がすべて収まるようにする
@@ -51,24 +51,24 @@ var _heal: Label = make_text(24, 0x7dff9a)
 var _heal_left: float = 0.0
 var _ammo_box: VBoxContainer = VBoxContainer.new()
 var _ammo: Label = make_text(30)
-var _reloading: Label = make_text(14, WARM_COLOR)
-var _scope_text: Label = make_text(16, READY_COLOR)
+var _reloading: Label = make_text(14)
+var _scope_text: Label = make_text(16)
 ## 復活後の無敵の残り秒
-var _guard: Label = make_text(14, READY_COLOR)
+var _guard: Label = make_text(14, Shapes.GUARD_COLOR)
 var _dead: Label = make_text(26)
 var _killer: String = ""
 ## 誰が誰を倒したかの記録
 var _feed: Label = make_text(13)
 var _room: Label = make_text(14)
 ## 通信のようす
-var _notice: Label = make_text(18, WARM_COLOR)
+var _notice: Label = make_text(18)
 ## マウスが固定されていない間の案内
-var _unheld: Label = make_text(20, WARM_COLOR)
+var _unheld: Label = make_text(20)
 var _kills: VBoxContainer = VBoxContainer.new()
 ## ラウンドの番号と残り時間
 var _clock: Label = make_text(18)
 ## デバッグの画面で、既定から変えた数値で遊んでいる印。部屋の全員に出す
-var _tuned: Label = make_text(12, WARM_COLOR)
+var _tuned: Label = make_text(12, MenuLook.SOFT)
 var _result: RoundResult = RoundResult.new()
 ## 次のマップの投票
 var ballot: RoundVote = RoundVote.new()
@@ -151,9 +151,11 @@ func _init() -> void:
 	ballot.visible = false
 	add_child(ballot)
 	_unheld.reparent(self, false) # ラウンドの結果を見せている間も、上に重ねて出す
+	for number: Label in [_health, _ammo, _clock]:
+		Metal.polish(number)
 	_health_bar.show_percentage = false
-	_health_bar.add_theme_stylebox_override("background", _bar_style(Color(0.0, 0.0, 0.0, 0.5)))
-	_health_bar.add_theme_stylebox_override("fill", _bar_style(Shapes.color(0x5fd17a)))
+	_health_bar.add_theme_stylebox_override("background", Metal.block(MenuLook.WELL, MenuLook.OFF_TEXT, 1.0))
+	_health_bar.add_theme_stylebox_override("fill", Metal.block(MenuLook.LIT, MenuLook.LIT_SIDE, 1.0))
 	_kills.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_kills.add_theme_constant_override("separation", 0)
 	resized.connect(_fit_height)
@@ -176,7 +178,7 @@ func _place(node: Control, anchors: Vector4, offsets: Vector4, align: Horizontal
 	_playing.add_child(node)
 
 
-static func make_text(font_size: int, rgb: int = 0xeef2f8) -> Label:
+static func make_text(font_size: int, rgb: int = MenuLook.TEXT) -> Label:
 	var label: Label = Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", font_size)
@@ -190,11 +192,23 @@ static func _tint(label: Label, rgb: int) -> void:
 	label.add_theme_color_override("font_color", Shapes.color(rgb))
 
 
-static func _bar_style(color: Color) -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(4)
-	return style
+## 表の1マス。自分の行は、明るい帯に暗い文字で見せる。gap はマスの間で、帯がつながるように両側へ半分ずつ広げる。
+static func make_cell(font_size: int, mine: bool) -> Label:
+	var cell: Label = make_text(font_size, MenuLook.DARK_TEXT if mine else MenuLook.TEXT)
+	if mine:
+		cell.add_theme_constant_override("outline_size", 0)
+		cell.add_theme_stylebox_override("normal", StyleBoxFlat.new())
+	return cell
+
+
+static func fit_cell(cell: Label, font_size: int, gap: int) -> void:
+	cell.add_theme_font_size_override("font_size", font_size)
+	if cell.has_theme_stylebox_override("normal"):
+		var band: StyleBoxFlat = cell.get_theme_stylebox("normal")
+		band.bg_color = Shapes.color(MenuLook.LIT, 0.9)
+		band.anti_aliasing = false
+		band.expand_margin_left = ceilf(gap / 2.0)
+		band.expand_margin_right = floorf(gap / 2.0)
 
 
 ## 知らせの行の高さ。下の hurt_from の弧との間に、もう1行ぶん空ける。
@@ -212,9 +226,12 @@ func _fit_height() -> void:
 	_scope_text.add_theme_font_size_override("font_size", _scaled(16, SCOPE_TEXT_SIZE))
 	_dead.add_theme_font_size_override("font_size", _scaled(26, 0.06))
 	_dead.offset_bottom = 0.0
-	_scope_text.offset_bottom = 0.0 # 前の大きさが残らないよう、文字の高さまで縮める
 	_kills.offset_bottom = -minf(20.0, size.y * KILL_BOTTOM)
 	_kills.offset_top = _kills.offset_bottom
+	# スコープの文字は、撃破の行が最も多いときの上端に届くなら、その分だけ上げる。行が出ていなくても場所を空けておく
+	var kills_top: float = size.y + _kills.offset_bottom - KILL_LINES * ceilf(get_theme_default_font().get_height(_kill_size()))
+	_scope_text.offset_top = minf(0.0, kills_top - size.y * SCOPE_TEXT_TOP - _scope_text.get_minimum_size().y)
+	_scope_text.offset_bottom = _scope_text.offset_top # 前の大きさが残らないよう、文字の高さまで縮める
 	for line: Label in _kills.get_children():
 		line.add_theme_font_size_override("font_size", _kill_size())
 
@@ -240,7 +257,7 @@ func _size_scores(top: float) -> void:
 	var font_size: int = clampi(floori(row * 0.65), 1, _top_size())
 	_scores.add_theme_constant_override("h_separation", floori(font_size * SCORE_GAP))
 	for cell: Label in _scores.get_children():
-		cell.add_theme_font_size_override("font_size", font_size)
+		fit_cell(cell, font_size, floori(font_size * SCORE_GAP))
 	if _scores.get_child_count() > 0:
 		_scores.add_theme_constant_override("v_separation", maxi(0, floori(row - (_scores.get_child(0) as Label).get_minimum_size().y)))
 	_scores.offset_left = _scores.offset_right # 前の大きさが残らないようにする
@@ -343,7 +360,7 @@ func show_unheld(shown: bool) -> void:
 
 ## 自分が倒した相手。新しいものを下に足し、3人まで積む。
 func add_kill(target_name: String) -> void:
-	var line: Label = make_text(_kill_size(), 0xff9a7a)
+	var line: Label = make_text(_kill_size())
 	line.text = "%s を撃破" % target_name
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_kills.add_child(line)
@@ -473,7 +490,7 @@ func _show_round(latest: Snapshot, my_id: int) -> void:
 	if text != _clock.text:
 		_clock.text = text
 		_fit_scores()
-	_tint(_clock, WARM_COLOR if left <= HURRY_SECONDS else 0xeef2f8)
+	_tint(_clock, WARM_COLOR if left <= HURRY_SECONDS else MenuLook.TEXT)
 	_show_scores(latest.players, my_id)
 
 
@@ -492,7 +509,7 @@ func _show_scores(players: Array[Snapshot.PlayerView], my_id: int) -> void:
 		cell.queue_free()
 	for i: int in cells.size():
 		var row: int = floori(i / float(SCORE_COLUMNS))
-		var cell: Label = make_text(13, WARM_COLOR if row > 1 and sorted[row - 2].id == my_id else 0xeef2f8)
+		var cell: Label = make_cell(13, row > 1 and sorted[row - 2].id == my_id)
 		cell.text = cells[i]
 		if i % SCORE_COLUMNS != 0:
 			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

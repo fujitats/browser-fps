@@ -121,7 +121,7 @@ func _prepare_tuning() -> void:
 	tuning.change_wanted.connect(_on_change_wanted)
 	tuning.copy_wanted.connect(func(text: String) -> void: Browser.copy(text, tuning.show_copied))
 	tuning.close_pressed.connect(_close_tuning)
-	var hint: Label = Hud.make_text(12, 0x9fb0cc)
+	var hint: Label = Hud.make_text(12, MenuLook.SOFT)
 	hint.text = "F2: ゲームの数値を変える（デバッグ）"
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 8)
 	menu.add_child(hint)

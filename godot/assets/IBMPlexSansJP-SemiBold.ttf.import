@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://cjf4r5fbvqbec"
-path="res://.godot/imported/MPLUS1p-Regular.ttf-88f775887141d832c6abba3b366953f0.fontdata"
+uid="uid://cctdw2odw0scc"
+path="res://.godot/imported/IBMPlexSansJP-SemiBold.ttf-659fb25ac4d547583f2beae11e28d822.fontdata"
 
 [deps]
 
-source_file="res://assets/MPLUS1p-Regular.ttf"
-dest_files=["res://.godot/imported/MPLUS1p-Regular.ttf-88f775887141d832c6abba3b366953f0.fontdata"]
+source_file="res://assets/IBMPlexSansJP-SemiBold.ttf"
+dest_files=["res://.godot/imported/IBMPlexSansJP-SemiBold.ttf-659fb25ac4d547583f2beae11e28d822.fontdata"]
 
 [params]
 

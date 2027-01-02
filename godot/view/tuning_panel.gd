@@ -10,9 +10,8 @@ signal close_pressed
 
 const WIDTH: float = 960.0
 const HEIGHT: float = 0.94
-const ACCENT: int = 0xe0793d
-const FAINT: int = 0x9fb0cc
-const WARM: int = 0xffd27a
+## 既定から変えた数値と、気を付けることの文字の色
+const WARM: int = Hud.WARM_COLOR
 const READ_ONLY: String = "部屋を作った人が決めた数値です。見るだけで、変えられません。"
 
 
@@ -48,20 +47,17 @@ var _scroll: ScrollContainer = ScrollContainer.new()
 
 
 func _init() -> void:
+	theme = MenuLook.theme(1.0)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	var shade: ColorRect = ColorRect.new()
-	shade.color = Color(0.04, 0.055, 0.086, 0.5)
+	shade.color = Shapes.color(MenuLook.BACK, 0.5)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Shapes.color(0x1a2130)
-	style.border_color = Shapes.color(ACCENT)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(10)
+	var style: StyleBoxTexture = Metal.wall(MenuLook.PANE, 1.0, 1.0)
 	style.set_content_margin_all(14)
 	var panel: PanelContainer = PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", style)
@@ -96,12 +92,6 @@ func _init() -> void:
 	for group: Tuning.Group in Tuning.groups():
 		var tab: Button = _button(group.name, show_page.bind(_tabs.size()))
 		tab.toggle_mode = true
-		var chosen: StyleBoxFlat = (tab.get_theme_stylebox("pressed") as StyleBoxFlat).duplicate()
-		chosen.bg_color = Shapes.color(ACCENT)
-		for state: String in ["pressed", "hover_pressed"]:
-			tab.add_theme_stylebox_override(state, chosen)
-		for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
-			tab.add_theme_color_override(state, Shapes.color(0x1a2130))
 		_tabs.append(tab)
 		tabs.add_child(tab)
 		var page: VBoxContainer = VBoxContainer.new()
@@ -143,7 +133,7 @@ func show_values(values: Dictionary, p_read_only: bool) -> void:
 		row.bar.editable = not read_only
 		row.number.editable = not read_only
 		row.reset.disabled = read_only or same
-		row.label.add_theme_color_override("font_color", Shapes.color(0xeef2f8 if same else WARM))
+		row.label.add_theme_color_override("font_color", Shapes.color(MenuLook.TEXT if same else WARM))
 
 
 func show_message(text: String) -> void:
@@ -190,7 +180,7 @@ func _fill_exchange() -> void:
 		_sheet.text = Tuning.to_text(_values)
 		copy_wanted.emit(_sheet.text)))
 	buttons.add_child(_load)
-	var help: Label = _text("既定から変えた値だけが入ります。読み込むと、書いていない値は既定に戻ります。", 12, FAINT)
+	var help: Label = _text("既定から変えた値だけが入ります。読み込むと、書いていない値は既定に戻ります。", 12, MenuLook.SOFT)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for item: Control in [help, _sheet, buttons]:
 		_exchange.add_child(item)
@@ -221,7 +211,7 @@ func _row(item: Tuning.Item) -> HFlowContainer:
 	names.size_flags_stretch_ratio = 1.5
 	names.add_theme_constant_override("separation", -2)
 	names.add_child(row.label)
-	var small: Label = _text(item.key if item.note.is_empty() else "%s　%s" % [item.note, item.key], 11, FAINT)
+	var small: Label = _text(item.key if item.note.is_empty() else "%s　%s" % [item.note, item.key], 11, MenuLook.SOFT)
 	small.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	names.add_child(small)
 	row.bar = HSlider.new()
@@ -256,7 +246,7 @@ func _want(value: float, item: Tuning.Item) -> void:
 	change_wanted.emit(_values.merged({item.key: value}, true))
 
 
-static func _text(text: String, font_size: int, rgb: int = 0xeef2f8) -> Label:
+static func _text(text: String, font_size: int, rgb: int = MenuLook.TEXT) -> Label:
 	var label: Label = Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", font_size)
