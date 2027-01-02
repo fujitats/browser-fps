@@ -380,6 +380,8 @@ static func _from_corpse(c: Snapshot.CorpseView) -> Dictionary:
 		row.skin = c.skin
 	if c.tint != 0:
 		row.tint = c.tint
+	if c.headless: # 頭のない体だけに付ける欄
+		row.headless = true
 	return row
 
 
@@ -505,7 +507,7 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		if not value.corpses is Array:
 			return null
 		for d: Variant in value.corpses:
-			if not _has(d, CORPSE_FIELDS) or (d.has("skin") and not _is_skin(d.skin)) or not _is_tint(d.get("tint", 0)):
+			if not _has(d, CORPSE_FIELDS) or (d.has("skin") and not _is_skin(d.skin)) or not _is_tint(d.get("tint", 0)) or (d.has("headless") and not _is(d.headless, Is.FLAG)):
 				return null
 			var c: Snapshot.CorpseView = Snapshot.CorpseView.new()
 			c.id = int(d.id)
@@ -516,6 +518,7 @@ static func to_snapshot(value: Variant) -> Snapshot:
 			c.color = int(d.color)
 			c.skin = int(_number(d, "skin"))
 			c.tint = int(_number(d, "tint"))
+			c.headless = _flag(d, "headless")
 			c.left = d.left
 			snapshot.corpses.append(c)
 	return snapshot

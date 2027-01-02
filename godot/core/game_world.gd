@@ -523,6 +523,7 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 	var victims: Array[Fighter] = []
 	var sums: Array[int] = []
 	var hits: Array[int] = []
+	var head_hits: Array[int] = []
 	var landed: int = 0
 	var heads: int = 0
 	for impact: Impact in impacts:
@@ -534,16 +535,18 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 			victims.append(impact.victim)
 			sums.append(0)
 			hits.append(0)
+			head_hits.append(0)
 		var damage: int = Shotgun.bullet_damage(impact.head, impact.dist) if shotgun else Rules.bullet_damage(impact.head, impact.dist, scoped)
 		sums[at] += damage * (bullets if scoped or shotgun else 1)
 		hits[at] += 1
+		head_hits[at] += int(impact.head)
 		if guard_left(impact.victim) <= 0.0: # 無敵の相手に当たった弾は効かず、知らせも出ないので数えない
 			landed += 1
 			heads += int(impact.head)
 	var shares: Array[int] = Rules.share_damage(sums, pellets)
 	var head: bool = heads * 2 >= landed # 射撃全体で、当たった弾の半分以上が頭なら、頭に当てたことにする(表示と音だけに使う)
 	for i: int in victims.size(): # 何発当たっても、知らせは1人に1つ
-		_damage(shooter, victims[i], head, shares[i], hits[i])
+		_damage(shooter, victims[i], head, shares[i], hits[i], head_hits[i] * 2 >= hits[i])
 	return true
 
 
@@ -568,7 +571,8 @@ func _trace(shooter: Fighter, origin: PackedFloat64Array, dir: PackedFloat64Arra
 	return impact
 
 
-func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: int = 1) -> void:
+## headless は、これで倒れたら頭をなくすか。同時に何人かに当たった弾でも、その人に当たった分の半分以上が頭かどうかで、1人ずつ決める。
+func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: int = 1, headless: bool = head) -> void:
 	if guard_left(victim) > 0.0:
 		return
 	victim.hp = maxi(0, victim.hp - amount)
@@ -587,7 +591,7 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 		fall.pose = Pose.of(victim, victim.yaw, victim.pitch, victim.life)
 		fall.place = Ranking.place_of(victim, players.values())
 		_fallen[victim.id] = fall
-	corpses.leave(victim)
+	corpses.leave(victim, headless)
 	victim.alive = false
 	_end_effects(victim)
 	victim.deaths += 1
@@ -727,6 +731,7 @@ func snapshot() -> Snapshot:
 		c.color = corpse.color
 		c.skin = corpse.skin
 		c.tint = corpse.tint
+		c.headless = corpse.headless
 		c.left = corpse.left
 		s.corpses.append(c)
 	return s

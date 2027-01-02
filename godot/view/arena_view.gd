@@ -164,7 +164,7 @@ static func _make_samples() -> Array[Material]:
 			if glowing:
 				Avatar.glow(material, true, 1.0)
 			made.append(material)
-	for material: Material in [_tracer_material(false), Ghost.material(MARK_COLOR), Outline.material(), BloodStain.sample()] + KillBurst.samples():
+	for material: Material in [_tracer_material(false), Ghost.material(MARK_COLOR), Outline.material(), BloodStain.sample(), CorpseGore.sample()] + KillBurst.samples():
 		made.append(material)
 	return made
 

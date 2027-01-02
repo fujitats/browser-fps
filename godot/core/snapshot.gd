@@ -109,6 +109,8 @@ class CorpseView extends RefCounted:
 	var color: int
 	var skin: int = Skins.PLAIN
 	var tint: int = 0
+	## 頭を撃たれて倒され、頭がなくなったか
+	var headless: bool = false
 	## 消えるまでの残りの秒
 	var left: float
 

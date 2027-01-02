@@ -18,6 +18,11 @@ var _ring: MeshInstance3D
 var _ring_material: StandardMaterial3D = Shapes.flat(COLOR, 0.99)
 var _line: ShaderMaterial = Outline.colored(COLOR)
 var _materials: Array[StandardMaterial3D] = []
+## 首の切り口の素材。胴より後に描き、薄くなるときに胴の中の根元が透けないようにする
+var _cut: Array[StandardMaterial3D] = []
+var _gore: CorpseGore
+## 体の上の端の高さ(m)
+var _top: float = 1.7
 ## 頭が向く向き
 var _way: float
 ## 吸い込まれ始めてからの秒。負なら、まだ吸収されていない
@@ -36,13 +41,23 @@ func _init(c: Snapshot.CorpseView) -> void:
 	var avatar: Avatar = Avatar.new(p, true)
 	avatar.show_state(p)
 	avatar._gun.visible = false # 仰向けになると、銃が真上へ突き出る
+	if c.headless:
+		avatar._head.visible = false
+		_top = CorpseGore.NECK.y
+		for part: MeshInstance3D in CorpseGore.stump():
+			avatar.add_child(part)
+			_cut.append(part.material_override)
 	_body.add_child(avatar)
 	add_child(_body)
+	var flesh: Array[MeshInstance3D] = []
 	for part: MeshInstance3D in avatar.find_children("*", "MeshInstance3D", true, false):
 		if part.material_override is ShaderMaterial: # 敵の輪郭の線
 			part.material_override = _line
-		elif part.material_override is StandardMaterial3D:
+		elif _is_shown(part, avatar):
 			_materials.append(part.material_override)
+			if _cut.find(part.material_override) < 1: # 切り口の肉と骨は、血に紛れないようにする
+				flesh.append(part)
+	_gore = CorpseGore.new(avatar, flesh, c.id, c.headless)
 	var points: PackedVector3Array = PackedVector3Array()
 	for i: int in 48:
 		for n: int in [i, i + 1]:
@@ -52,6 +67,15 @@ func _init(c: Snapshot.CorpseView) -> void:
 	add_child(_ring)
 	_way = _clear_way(c)
 	show_state(c)
+
+
+## 隠した部品(銃・弾を込める手・なくなった頭)の中ではないか。
+static func _is_shown(part: Node3D, avatar: Avatar) -> bool:
+	while part != avatar:
+		if not part.visible:
+			return false
+		part = part.get_parent_node_3d()
+	return true
 
 
 func show_state(c: Snapshot.CorpseView) -> void:
@@ -64,6 +88,7 @@ func show_state(c: Snapshot.CorpseView) -> void:
 	_ring_material.albedo_color.a = opacity * 0.6
 	_line.set_shader_parameter("opacity", opacity)
 	_paint(opacity, 0.0)
+	_gore.paint(clampf((Corpse.SECONDS - c.left) / CorpseGore.SOAK_SECONDS, 0.0, 1.0), opacity, 0.0)
 
 
 ## 残りの秒での濃さ。消える前の Corpse.FADE 秒で、点滅しながら薄くなる。
@@ -86,6 +111,7 @@ func _paint(opacity: float, light: float) -> void:
 	var on: bool = opacity < 1.0 or light > 0.0
 	for material: StandardMaterial3D in _materials:
 		Avatar.glow(material, on, 0.0)
+		material.render_priority = (-2 if material in _cut else -3) if on else 0 # 血(-1)より先に描く
 		material.albedo_color.a = opacity
 		material.emission = Shapes.color(COLOR)
 		material.emission_energy_multiplier = light
@@ -123,7 +149,7 @@ func suck() -> void:
 	for i: int in BITS:
 		_bits.append(Shapes.box(Vector3.ONE * randf_range(0.03, 0.09), Shapes.flat(BLOOD if i % 3 else COLOR, 0.99), Vector3.ZERO))
 		_bits[-1].top_level = true
-		_starts.append(_from + _body.transform * Vector3(randf_range(-0.35, 0.35), randf_range(0.1, 1.7), randf_range(-0.2, 0.2)))
+		_starts.append(_from + _body.transform * Vector3(randf_range(-0.35, 0.35), randf_range(0.1, _top), randf_range(-0.2, 0.2)))
 		add_child(_bits[-1])
 		_bits[-1].global_position = _starts[-1]
 
@@ -140,6 +166,7 @@ func advance(dt: float, to: Vector3) -> bool:
 	rotation.y = share * share * 5.0
 	scale = Vector3.ONE * maxf(0.02, 1.0 - share ** 2)
 	_paint(1.0 - 0.5 * share, 0.3 + 1.2 * share)
+	_gore.paint(1.0, 1.0 - 0.5 * share, 0.3 + 1.2 * share)
 	for i: int in BITS: # 体より先に、渦を巻いて飛ぶ
 		var late: float = 0.35 * i / BITS
 		var own: float = clampf((share - late) / (1.0 - 0.35), 0.0, 1.0)

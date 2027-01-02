@@ -161,6 +161,20 @@ func test_分身と残った体と自分の銃も_同じ色違いになる() -> 
 		assert_same(arena._avatars[2]._gun.mesh, GunArt.mesh(CAT, tint), "途中で変わっても、体を作り直す")
 
 
+func test_血まみれで頭のない体も_持ち主と同じ色違いで_血はその上に重なる() -> void:
+	var world: GameWorld = GameWorld.new(SeededRandom.new(1))
+	var people: Array[Fighter] = [world.add("先の人"), world.add("後の人")]
+	for p: Fighter in people:
+		world.wear(p.id, CAT)
+		world.corpses.leave(p, true)
+	var shown: Snapshot = Wire.to_snapshot(JSON.parse_string(JSON.stringify(Wire.from_snapshot(world.snapshot()))))
+	assert_eq(shown.corpses.map(func(c: Snapshot.CorpseView) -> Array: return [c.headless, c.skin, c.tint]), [[true, CAT, 0], [true, CAT, 1]])
+	for c: Snapshot.CorpseView in shown.corpses:
+		var torso: MeshInstance3D = (autofree(CorpseFigure.new(c)) as CorpseFigure)._body.get_child(0)._torso.get_child(0)
+		assert_same(torso.material_override.albedo_texture, SkinArt.texture(CAT, c.tint))
+		assert_not_null(torso.material_overlay, "血")
+
+
 func test_知らせに載って_全員に同じ見た目が届く() -> void:
 	for kind: GameEvent.Kind in [GameEvent.Kind.KILL, GameEvent.Kind.JOINED, GameEvent.Kind.LEFT]:
 		var event: GameEvent = GameEvent.new(kind)
