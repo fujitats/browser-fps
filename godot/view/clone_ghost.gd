@@ -1,6 +1,6 @@
 class_name CloneGhost
 extends Ghost
-## 自分の分身の影。残り体力が満タンなら水色、半分なら黄緑、少なければ黄色で、間はなめらかに変わる。
+## 自分の分身の影。残り体力が分身の満タン(Clone.max_hp)なら水色、半分なら黄緑、少なければ黄色で、間はなめらかに変わる。
 ## 敵の線(Outline)の赤とオレンジには近づけない。
 
 const FULL: int = 0x1ff2ff
@@ -22,7 +22,7 @@ func _init() -> void:
 
 
 func show_hp(hp: int) -> void:
-	var now: Color = color_of(float(hp) / Rules.MAX_HP)
+	var now: Color = color_of(float(hp) / Clone.max_hp())
 	_fill.albedo_color = Color(now, _fill.albedo_color.a)
 	_edge.albedo_color = Color(now, _edge.albedo_color.a)
 

@@ -48,7 +48,7 @@ var bot_level: BotStrength.Level = BotStrength.DEFAULT
 var bots_use_skills: bool = true
 ## ボットに着せるスキンの順番。空なら、いつもの姿
 var bot_skins: Array[int] = []
-## いまの体力が、いくつ満タンのときのものか
+## いまの体力が、本人の上限がいくつのときのものか
 var _max_hp: int = Rules.MAX_HP
 var _events: Array[GameEvent] = []
 var _history: Array[PastFrame] = []
@@ -130,7 +130,7 @@ func _add_clone(owner: Fighter, at: Body) -> void:
 	clone.y = at.y
 	clone.z = at.z
 	clone.yaw = atan2(at.x, at.z) # 復活と同じく、マップの中心を向く
-	clone.hp = Rules.MAX_HP
+	clone.hp = clone.max_hp()
 	clone.life = 1
 	clone.brain = BotBrain.new()
 	players[clone.id] = clone
