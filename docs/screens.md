@@ -16,4 +16,4 @@
 - ほかの人の弾の線は、その人の体が持つ銃の、いまの銃口から着弾点へ引きます（`Avatar.muzzle`）。射撃が届いてもすぐには引かず、その描画で体を動かした後に、線と銃口の光を同時に出します（`ArenaView.show_shots`）。当たるかどうかは、目の位置から計算したままです。銃の形を変えるときは、銃口の位置（`GunArt.carried_muzzle`）も合わせます。
 - スキンの一覧（番号と保存する名前）は `godot/core/skins.gd`、画面に出す名前と体への貼り方は `godot/view/skin_art.gd`、銃の形は `godot/view/gun_art.gd`、選ぶ画面は `godot/view/skin_picker.gd` にあります。絵は `godot/assets/skins/` の SVG で、1枚に頭・胴・脚の6面ずつを並べ、どの面かを中に書いてあります。スキンを足すときは、一覧・名前・SVG・銃の4つを足します。体の形は変えません。敵の線に近い赤やオレンジは、面の縁に使うとテストが失敗します。
 - SVG を足したら、できた `.import` の `mipmaps/generate` を `true`、`detect_3d/compress_to` を `0` にします。遠くでちらつかず、画質も落ちません。
-- 残っている体の見た目（倒れる向き・輪郭・輪・薄くなり方・吸い込まれる動き）は `godot/view/corpse_figure.gd`、吸収したときの表示は `godot/view/absorb_note.gd` にあります。体には、試合中の体と同じ素材だけを使います。
+- 残っている体の見た目（倒れる向き・輪郭・輪・薄くなり方・吸い込まれる動き）は `godot/view/corpse_figure.gd`、吸収したときの表示は `godot/view/absorb_note.gd` にあります。線と輪の色は、本人の体も分身の体も同じ淡い緑です。体には、試合中の体と同じ素材だけを使います。

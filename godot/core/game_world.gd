@@ -585,7 +585,7 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 		fall.pose = Pose.of(victim, victim.yaw, victim.pitch, victim.life)
 		fall.place = Ranking.place_of(victim, players.values())
 		_fallen[victim.id] = fall
-		corpses.leave(victim)
+	corpses.leave(victim)
 	victim.alive = false
 	_end_effects(victim)
 	victim.deaths += 1
