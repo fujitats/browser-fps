@@ -1,6 +1,6 @@
 class_name Corpse
 extends Body
-## 倒されたプレイヤーかボットの、その場に残る体。触れた1人が吸収して、体力と弾を戻す。分身は体を残さない。
+## 倒されたプレイヤー・ボット・その分身の、その場に残る体。触れた1人が吸収して、体力と弾を戻す。分身の体も、効果・残る時間・消え方は本人と同じ。
 ## だれが吸収できるか・置き方・消え方は Corpses が決める。変えたいときは、まずここの数値を直す。
 
 ## 吸収すると戻る体力。Rules.MAX_HP は超えない
@@ -21,6 +21,8 @@ var yaw: float = 0.0
 ## 倒された人の見た目
 var color: int
 var skin: int = Skins.PLAIN
+## 分身の体か。違うのは見た目(線の色)だけ
+var clone: bool = false
 ## 消えるまでの残りの秒
 var left: float = SECONDS
 var age: float = 0.0
@@ -34,6 +36,7 @@ static func of(player: Fighter) -> Corpse:
 	made.yaw = player.yaw
 	made.color = player.color
 	made.skin = player.skin
+	made.clone = player.owner != 0
 	made.on_ground = false # 空中で倒されたら、床まで落ちる
 	made.crouch = 1.0 # 倒れた体は低い
 	return made

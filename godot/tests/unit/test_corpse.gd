@@ -58,7 +58,6 @@ func test_倒しても_その場では回復も弾込めもしない() -> void:
 		_world.update(DT)
 		_kill(by, _world.clones_of(_foe.id)[0])
 		assert_eq([by.hp, by.weapon.ammo], [10, 3], by.name)
-	assert_eq(_world.corpses.all.size(), 2, "残るのは本人の体だけで、分身は残さない")
 
 
 func test_目の前で倒しても_倒れきるまでは吸収できない() -> void:

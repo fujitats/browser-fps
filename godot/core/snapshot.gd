@@ -105,6 +105,8 @@ class CorpseView extends RefCounted:
 	var yaw: float
 	var color: int
 	var skin: int = Skins.PLAIN
+	## 分身の体か
+	var clone: bool = false
 	## 消えるまでの残りの秒
 	var left: float
 

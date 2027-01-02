@@ -2,7 +2,7 @@ class_name CorpseFigure
 extends Node3D
 ## その場に残った体の1つの見た目。倒れ、横たわり、消える前に薄くなり、吸収されると吸った人へ吸い込まれる。いつ消えるかは試合(Corpses)が決める。
 
-## 体の線と、触れられる範囲の輪の色。敵の赤や分身のオレンジと違い、取りに行くものだと分かる淡い緑
+## 体の線と、触れられる範囲の輪の色。生きている敵の線と違い、取りに行くものだと分かる淡い緑。分身の体は、線だけを分身の色(Outline.CLONE_COLOR)にする
 const COLOR: int = 0x8dffd0
 const BLOOD: int = 0xb8000c
 ## 立った姿から倒れきるまでの秒
@@ -16,7 +16,7 @@ const BLINKS: float = 2.0
 var _body: Node3D = Node3D.new()
 var _ring: MeshInstance3D
 var _ring_material: StandardMaterial3D = Shapes.flat(COLOR, 0.99)
-var _line: ShaderMaterial = Outline.colored(COLOR)
+var _line: ShaderMaterial
 var _materials: Array[StandardMaterial3D] = []
 ## 頭が向く向き
 var _way: float
@@ -28,6 +28,7 @@ var _starts: PackedVector3Array = PackedVector3Array()
 
 
 func _init(c: Snapshot.CorpseView) -> void:
+	_line = Outline.colored(Outline.CLONE_COLOR if c.clone else COLOR)
 	var p: Snapshot.PlayerView = Snapshot.PlayerView.new()
 	p.skin = c.skin
 	p.color = c.color
