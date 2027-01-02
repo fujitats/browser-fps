@@ -70,5 +70,6 @@ func sample(now: float) -> Array[Snapshot.PlayerView]:
 		mid.yaw = q.yaw + turn * k
 		mid.pitch = q.pitch + (p.pitch - q.pitch) * k
 		mid.crouch = q.crouch + (p.crouch - q.crouch) * k
+		mid.reload = maxf(0.0, q.reload - gap * k) # 始まりと終わりの間をならすと、進み具合が飛ぶので、前の残りから減らす
 		shown.append(mid)
 	return shown

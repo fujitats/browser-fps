@@ -480,7 +480,7 @@ func _process(delta: float) -> void:
 	var players: Array[Snapshot.PlayerView] = play.buffer.sample(now)
 	sounds.mixer.listen(PackedFloat64Array([play.body.x, play.body.eye_height(), play.body.z]), play.yaw)
 	soundscape.others(players, play.session.my_id, now)
-	arena.show_players(players, play.session.my_id, not play.alive)
+	arena.show_players(players, play.session.my_id, not play.alive, now)
 	arena.show_marks(play.shown_marks(), minf(1.0, play.scan_left))
 	arena.show_play(play, delta)
 	var spread: float = 0.0

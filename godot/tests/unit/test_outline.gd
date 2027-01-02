@@ -100,12 +100,12 @@ func test_敵とその分身だけに付き_自分と自分の分身には付か
 	_arena.show_players([_view(ME), _view(FOE), _view(3), _view(4, FOE), _view(5, 3), _view(6, ME)], ME)
 	assert_false(_arena._avatars.has(ME), "自分の体は描かない")
 	for id: int in [FOE, 3, 4, 5]:
-		assert_eq(_lines_of(id).size(), 3, "%d の胴・脚・頭" % id)
+		assert_eq(_lines_of(id).size(), 4, "%d の胴・左右の脚・頭" % id)
 	assert_eq(_lines_of(6).size(), 0)
 	assert_eq(_arena._own_clones.keys(), [6], "自分の分身は緑の影のまま")
 	_arena.clear()
 	_arena.show_players([_view(ME), _view(FOE), _view(4, FOE), _view(6, ME)], FOE)
-	assert_eq([_lines_of(ME).size(), _lines_of(6).size(), _lines_of(4).size()], [3, 3, 0], "相手の画面では逆になる")
+	assert_eq([_lines_of(ME).size(), _lines_of(6).size(), _lines_of(4).size()], [4, 4, 0], "相手の画面では逆になる")
 
 
 ## どの姿勢でも、線の形・位置・描き方は本人と同じ。違うのは色だけ。
@@ -177,7 +177,7 @@ func test_無敵で透けた体の中に_線が透けない() -> void:
 func test_線は_頭と胴と脚を囲む() -> void:
 	_arena.show_players([_view(FOE)], ME)
 	var avatar: Avatar = _arena._avatars[FOE]
-	for row: Array in [[avatar._torso, 1], [avatar._legs, 2], [avatar._head, 1]]:
+	for row: Array in [[avatar._torso, 1], [avatar._left, 1], [avatar._right, 1], [avatar._head, 1]]:
 		var parts: Array[Node] = (row[0] as Node3D).get_children()
 		var line: MeshInstance3D = parts[-1] as MeshInstance3D
 		assert_eq(line.material_override, Outline.material())

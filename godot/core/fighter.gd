@@ -10,6 +10,8 @@ var color: int
 var skin: int = Skins.PLAIN
 var yaw: float = 0.0
 var pitch: float = 0.0
+## スコープを覗いているか(ボットなら、まとめ撃ちを構えているか)。見た目だけに使う
+var scoping: bool = false
 var hp: int = Rules.MAX_HP
 var alive: bool = true
 ## 上限が変わったときに合わせた体力と、その丸める前の割合。体力がそのままなら、次もこの割合から求める

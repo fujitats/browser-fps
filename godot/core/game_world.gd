@@ -219,6 +219,7 @@ func _spawn(player: Fighter) -> void:
 	player.crouch = 0.0
 	player.sliding = false
 	player.step_offset = 0.0
+	player.scoping = false
 	player.hp = Rules.MAX_HP
 	player.alive = true
 	player.guard_until = 0.0
@@ -306,6 +307,8 @@ func move(id: int, pose: Pose) -> void:
 	p.crouch = pose.crouch
 	p.sliding = pose.sliding
 	p.step_offset = pose.step_offset
+	p.on_ground = pose.on_ground
+	p.scoping = pose.scoping
 
 
 func reload(id: int, life: int) -> void:
@@ -598,6 +601,9 @@ func snapshot() -> Snapshot:
 		v.pitch = p.pitch
 		v.crouch = p.crouch
 		v.sliding = p.sliding
+		v.airborne = not p.on_ground
+		v.scoping = p.scoping and p.alive and not clock.resting
+		v.reload = maxf(0.0, p.weapon.reload_left) if p.alive else 0.0
 		v.hp = p.hp
 		v.alive = p.alive
 		v.kills = p.kills
