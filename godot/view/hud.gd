@@ -28,6 +28,7 @@ const TOP_TEXT_WIDTH: float = 0.0154
 var aim: AimOverlay = AimOverlay.new()
 var hurt_from: HurtFrom = HurtFrom.new()
 var kill_mark: KillMark = KillMark.new()
+var absorb_note: AbsorbNote = AbsorbNote.new()
 var _hit: Label = make_text(24)
 var _hit_left: float = 0.0
 var _seen: Label = make_text(18, 0xff8a6b)
@@ -45,7 +46,7 @@ var select: SkillSelect = SkillSelect.new()
 var _blink: AbilityIcon = AbilityIcon.new(AbilityIcon.Kind.BLINK)
 var _health: Label = make_text(30)
 var _health_bar: ProgressBar = ProgressBar.new()
-## 相手を倒して戻った体力。体力の数字の右に出す
+## 体を吸収して戻った体力。体力の数字の右に出す
 var _heal: Label = make_text(24, 0x7dff9a)
 var _heal_left: float = 0.0
 var _ammo_box: VBoxContainer = VBoxContainer.new()
@@ -94,6 +95,8 @@ func _init() -> void:
 	_playing.add_child(hurt_from)
 	kill_mark.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_playing.add_child(kill_mark)
+	absorb_note.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_playing.add_child(absorb_note)
 	# 場所は画面に対する割合(左, 上, 右, 下)と、そこからのずれ(同じ順)で決める
 	_place(_hit, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-100, -24, 100, 40))
 	_place(_seen, Vector4(0, ALERT_TOP, 1, ALERT_TOP), Vector4.ZERO)
@@ -289,6 +292,7 @@ func reset() -> void:
 	aim.hurt = 0.0
 	hurt_from.clear()
 	kill_mark.clear()
+	absorb_note.clear()
 	_skill.reset()
 	select.close()
 	_blink.reset()
@@ -306,9 +310,11 @@ func flash_hit(head: bool, amount: int, hits: int = 1) -> void:
 	_tint(_hit, 0xff7a5c if head else 0xffffff)
 
 
-func show_heal(amount: int) -> void:
+## 体を吸収した。healed は、実際に戻った体力。弾はいつも満タンになる。
+func show_absorb(healed: int) -> void:
+	absorb_note.strike(healed)
 	_heal_left = HEAL_SECONDS
-	_heal.text = "+%d" % amount
+	_heal.text = "+%d" % healed if healed > 0 else ""
 
 
 func flash_hurt() -> void:
@@ -375,6 +381,7 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 		hurt_from.clear()
 	hurt_from.faint = not me.alive
 	kill_mark.update(dt)
+	absorb_note.update(dt)
 	hurt_from.update(PackedFloat64Array([play.body.x, play.body.eye_height(), play.body.z]), play.yaw, dt)
 	_health.text = "体力 %d" % me.hp
 	_heal_left = maxf(0.0, _heal_left - dt) if me.alive else 0.0
@@ -386,6 +393,7 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 		_tuned.visible = Tuning.is_changed()
 		_fit_scores()
 	_ammo.text = "%d / %d" % [play.weapon.ammo, Rules.MAGAZINE]
+	_ammo.self_modulate = Shapes.color(CorpseFigure.COLOR) if absorb_note.is_shown() else Color.WHITE # 吸収で満タンになった
 	_reloading.visible = play.weapon.reloading
 	if not _reloading.visible:
 		_ammo_box.offset_top = _ammo_box.offset_bottom # 広げた高さを戻す

@@ -2,7 +2,7 @@ class_name GameEvent
 extends RefCounted
 ## 試合で起きたこと。画面と音はこれを受け取って動く。使わない欄は初期値のまま。
 
-enum Kind { SHOT, HIT, KILL, SCAN, SCANNED, JOINED, LEFT, SKILL }
+enum Kind { SHOT, HIT, KILL, SCAN, SCANNED, JOINED, LEFT, SKILL, ABSORB }
 
 
 ## サーチで見つけた相手の、押した瞬間の位置と姿勢。
@@ -18,11 +18,11 @@ class Mark extends RefCounted:
 var kind: Kind
 ## 0 でなければ、その人だけに届ける
 var only: int = 0
-## 撃った人・倒した人
+## 撃った人・倒した人・体を吸収した人
 var by: int = 0
 ## 当たった人・倒された人
 var target: int = 0
-## 撃った時点の、撃った人の目の位置(SHOT と HIT)
+## 撃った時点の、撃った人の目の位置(SHOT と HIT)。ABSORB では、吸収された体があった所(足元)
 var from: PackedFloat64Array = PackedFloat64Array()
 var to: PackedFloat64Array = PackedFloat64Array()
 ## 連射かショットガンで同時に出た弾の、to のほかの着弾点(SHOT)。to には、人に当たった弾か、いちばん近くに届いた弾が入る
@@ -41,7 +41,9 @@ var by_name: String = ""
 var target_name: String = ""
 ## 倒されたのが分身か
 var target_clone: bool = false
-## 倒した人の体力が、実際に戻った量
+## 吸収された体の番号(Corpse.id)
+var corpse: int = 0
+## 吸収した人の体力が、実際に戻った量
 var healed: int = 0
 ## 部屋に入った人・抜けた人
 var name: String = ""

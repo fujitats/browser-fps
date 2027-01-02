@@ -125,6 +125,8 @@ func _on_received(link: int, raw: Dictionary) -> void:
 				_world.shoot_from(guest.id, m.pose, m.view_time, m.scoped, m.shotgun)
 			"reload":
 				_world.reload(guest.id, m.life)
+			"refill":
+				_world.refill(guest.id, m.life)
 			"unguard":
 				_world.drop_guard(guest.id, m.life)
 			"respawn":
@@ -183,6 +185,7 @@ func _publish(snapshot: Snapshot, events: Array[GameEvent]) -> void:
 	for link: int in _guests:
 		var id: int = _guests[link].id
 		if id != 0:
-			# 自分が受けたダメージは、撃たれた向きを出せるように、混んでいても届ける
-			_network.send(link, message, events.any(func(e: GameEvent) -> bool: return e.kind == GameEvent.Kind.HIT and e.target == id))
+			# 自分が受けたダメージは、撃たれた向きを出せるように、吸収したことは、弾を込められるように、混んでいても届ける
+			_network.send(link, message, events.any(func(e: GameEvent) -> bool:
+				return (e.kind == GameEvent.Kind.HIT and e.target == id) or (e.kind == GameEvent.Kind.ABSORB and e.by == id)))
 	super(snapshot, events)

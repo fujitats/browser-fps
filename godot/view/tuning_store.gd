@@ -3,7 +3,7 @@ extends RefCounted
 ## デバッグの画面で変えた数値の保存。Web ではブラウザの中に残る。ふつうの設定(Settings)とは別にし、デバッグで開いたときだけ読む。
 
 ## 保存先。変えるのは、手元の設定を守るためのテスト(tests/use_test_folder.gd)だけ
-static var path: String = "user://debug_rules.json"
+static var path: String = SavePath.of("debug_rules.json")
 
 
 ## 保存がないか、壊れていれば空(すべて既定)。

@@ -67,6 +67,10 @@ func reload(life: int) -> void:
 	_world.reload(my_id, life)
 
 
+func refill(life: int) -> void:
+	_world.refill(my_id, life)
+
+
 func unguard(life: int) -> void:
 	_world.drop_guard(my_id, life)
 

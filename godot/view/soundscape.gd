@@ -194,6 +194,10 @@ func event(e: GameEvent, my_id: int, stage: int = 1) -> void:
 			var kill: SoundCue = SoundCue.new(SoundCue.Name.CLONE_KILL if e.target_clone else SoundCue.Name.KILL)
 			kill.stage = stage
 			_sounds.play(kill)
+		GameEvent.Kind.ABSORB when mine:
+			_sounds.play_name(SoundCue.Name.ABSORB)
+		GameEvent.Kind.ABSORB:
+			_sounds.play(_heard(SoundCue.new(SoundCue.Name.ABSORB, e.from), PackedFloat64Array([e.from[0], e.from[1] + 0.5, e.from[2]])))
 		GameEvent.Kind.SCAN when e.accepted:
 			_sounds.play_name(SoundCue.Name.SCAN)
 		GameEvent.Kind.SCANNED:

@@ -66,6 +66,10 @@ func reload(life: int) -> void:
 	_network.send(_link, Wire.with_life("reload", life))
 
 
+func refill(life: int) -> void:
+	_network.send(_link, Wire.with_life("refill", life))
+
+
 func unguard(life: int) -> void:
 	_network.send(_link, Wire.with_life("unguard", life))
 

@@ -66,6 +66,7 @@ func test_満員で撃ち合っても_1つの知らせが上限に収まる() ->
 	assert_eq(fallen.size(), (Rules.MAX_HUMANS + Rules.ROOM_BOTS) * copies, "同じ相手に偏ると、小さく詰まってしまう")
 	var message: Dictionary = Wire.state_of_match(_crowd(copies), events)
 	gut.p("いちばん大きい知らせは、詰めて %d バイト(詰めないと %d バイト)" % [_bytes(Wire.pack(message)), _bytes(message)])
+	assert_eq((message.snapshot.corpses as Array).size(), Corpses.LIMIT)
 	assert_gt(_bytes(message), MESSAGE_LIMIT, "詰めないと、上限を超える")
 	assert_lt(_bytes(Wire.pack(message)), roundi(MESSAGE_LIMIT / 2.0))
 	assert_lt(_bytes(Wire.pack(Wire.welcome(1, _crowd(copies)))), roundi(MESSAGE_LIMIT / 2.0))
@@ -108,7 +109,7 @@ func _bytes(message: Dictionary) -> int:
 	return JSON.stringify(message).to_utf8_buffer().size()
 
 
-## 満員の人数の copies 倍が、ばらばらの場所にいる試合のようす。2つ目からは分身。
+## 満員の人数の copies 倍が、ばらばらの場所にいる試合のようす。2つ目からは分身。倒された人の体も残っている。
 func _crowd(copies: int) -> Snapshot:
 	var random: SeededRandom = SeededRandom.new(8)
 	var world: GameWorld = GameWorld.new(random)
@@ -125,6 +126,8 @@ func _crowd(copies: int) -> Snapshot:
 		p.kills = i
 		p.clone_kills = i
 		p.total_clone_kills = i
+		p.skin = 1 + i % (Skins.KEYS.size() - 1)
+		world.corpses.leave(p) # 残る体は上限まで
 	world.time = 1234.5678901234
 	return world.snapshot()
 

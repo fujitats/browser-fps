@@ -96,10 +96,24 @@ class PlayerView extends RefCounted:
 		return p
 
 
+## その場に残っている体。
+class CorpseView extends RefCounted:
+	var id: int
+	var x: float
+	var y: float
+	var z: float
+	var yaw: float
+	var color: int
+	var skin: int = Skins.PLAIN
+	## 消えるまでの残りの秒
+	var left: float
+
+
 var time: float = 0.0
 ## マップの番号
 var map: int = Arena.FIRST
 var players: Array[PlayerView] = []
+var corpses: Array[CorpseView] = []
 ## ラウンドの番号と残り時間
 var clock: RoundClock = RoundClock.new()
 ## 投票で決まったわけ。いちばん多かった票の数と、その票数で並んだマップの数。読むのは、決まったマップを知らせる間だけ

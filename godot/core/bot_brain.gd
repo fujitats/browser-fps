@@ -28,6 +28,9 @@ const CLOSE_RANGE: float = 7.0
 const FAR_RANGE: float = 14.0
 ## 体力がこれ以下か、リロード中なら、逃げる向きに動く
 const HURT_HP: int = 50
+## 体力がこれ以下なら、相手が見えない間に、CORPSE_RANGE m までの体を吸収しに行く
+const HUNGRY_HP: int = 75
+const CORPSE_RANGE: float = 20.0
 ## 走る・滑る・ブリンクする先に、これだけ空きが要る(m)
 const CLEAR_RUN: float = 5.0
 ## 撃ち合いで滑るときに、相手への向きからそらす角度(ラジアン)
@@ -76,6 +79,10 @@ var _found_dist: float = 0.0
 var _found_aim_y: float = 0.0
 ## 混んでいるときに、次に全員を見るまでの回数
 var _look_left: int = 0
+## 吸収しに向かっている体の番号。0 ならない
+var _corpse_id: int = 0
+## 一度向かった体。たどり着けなければ、もう向かわない
+var _tried_corpses: Dictionary[int, bool] = {}
 ## 前に視線を遮った箱。相手の番号と狙う高さごと
 var _walls: Dictionary[int, MapBox] = {}
 
@@ -183,6 +190,9 @@ func _is_blocked(key: int, eye: PackedFloat64Array, dir: PackedFloat64Array, dis
 
 
 func _fight(world: GameWorld, dt: float) -> void:
+	if _corpse_id != 0: # 撃ち合いの後で、また向かえるようにする
+		_tried_corpses.erase(_corpse_id)
+		_corpse_id = 0
 	var random: RandomSource = world.random
 	var p: Fighter = _found
 	if _target_id != p.id:
@@ -340,6 +350,8 @@ func _wait_for_target(random: RandomSource, dt: float) -> void:
 func _search(world: GameWorld, dt: float) -> void:
 	var random: RandomSource = world.random
 	_skip_passed()
+	if world.bots_use_skills and _bot.owner == 0:
+		_seek_corpse(world)
 	if _target_id != 0: # 見失ったら、最後に見た所まで追う
 		_target_id = 0
 		_plan(_last_x, _last_y, _last_z)
@@ -349,16 +361,43 @@ func _search(world: GameWorld, dt: float) -> void:
 		if world.bots_use_skills:
 			_use_travel_skills(world, world.strength_of(_bot), dt)
 	else: # 着いても見つからなければ、巡回に戻る
+		_corpse_id = 0
 		var i: int = floori(random.next() * (Arena.waypoints.size() / 3.0)) * 3
 		_plan(Arena.waypoints[i], Arena.waypoints[i + 1], Arena.waypoints[i + 2])
 	if _bot.weapon.ammo < 4:
 		_bot.weapon.start_reload()
 
 
+## 体力が減っていれば、近くに残っている体のほうへ向かう。見失った相手を追うより先にする。
+func _seek_corpse(world: GameWorld) -> void:
+	if _corpse_id != 0 and world.corpses.find(_corpse_id) != null:
+		return
+	_corpse_id = 0
+	if _bot.hp > HUNGRY_HP:
+		return
+	var best: Corpse = null
+	var best_far: float = INF
+	for corpse: Corpse in world.corpses.all:
+		var flat: float = corpse.distance_to(_bot)
+		var rise: float = absf(corpse.y - _bot.y)
+		if sqrt(flat ** 2 + rise ** 2) > CORPSE_RANGE or not corpse.on_ground or _tried_corpses.has(corpse.id):
+			continue
+		var far: float = flat + rise * 3.0 # どれに行くかを選ぶときだけ、高さの違いを、回り道になるので重く見る
+		if far < best_far:
+			best = corpse
+			best_far = far
+	if best == null:
+		return
+	_corpse_id = best.id
+	_tried_corpses[best.id] = true
+	_target_id = 0
+	_plan(best.x, best.y, best.z)
+
+
 ## 相手を探して移動する間に使うもの。
 func _use_travel_skills(world: GameWorld, strength: BotStrength, dt: float) -> void:
 	var random: RandomSource = world.random
-	if world.time >= _bot.skill_ready_at and random.next() < dt * strength.scan_rate:
+	if _corpse_id == 0 and world.time >= _bot.skill_ready_at and random.next() < dt * strength.scan_rate:
 		_scan(world)
 		return
 	if _moves.sliding:

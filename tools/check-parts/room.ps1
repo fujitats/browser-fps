@@ -39,7 +39,7 @@
   const died = await until(() => at().alive === false);
   user.send('reload', { life: 1 });
   await until(() => at().life === 2);
-  near.move({ life: 2 }); await wait(200);
+  near.move({ life: 2, x: -18.6 }); await wait(200); // 倒された場所には自分の体が残っていて、触れると回復する
   await strike();
   const safe = at().hp;
   near.send('unguard', { life: 1 }); await wait(200); // 前の命のクリック

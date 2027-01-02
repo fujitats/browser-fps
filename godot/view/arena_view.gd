@@ -44,6 +44,8 @@ var _held_gun: Node3D = null
 var _held_skin: int = -1
 var _avatars: Dictionary[int, Avatar] = {}
 var _tracers: Array[Tracer] = []
+## 倒されて、その場に残っている体
+var _corpses: CorpseFigures = CorpseFigures.new()
 ## まだ描いていない、ほかの人の射撃。体を動かした後に描く
 var _shots: Array[GameEvent] = []
 var _marks: Array[GameEvent.Mark] = []
@@ -90,6 +92,7 @@ func _ready() -> void:
 	add_child(_camera)
 	_build_gun()
 	add_child(_ghosts)
+	add_child(_corpses)
 	add_child(_skills)
 
 
@@ -275,6 +278,22 @@ func _show_own_clone(p: Snapshot.PlayerView, shown: bool) -> void:
 	_own_clones[p.id].place(Vector3(p.x, p.y, p.z), p.crouch)
 
 
+func show_corpses(corpses: Array[Snapshot.CorpseView], fallen: bool) -> void:
+	_corpses.show_all(corpses, _camera.position, fallen)
+
+
+## 体が吸収された。吸った人へ吸い込ませる。
+func absorb(e: GameEvent) -> void:
+	_corpses.absorb(e)
+
+
+## 番号の人の体の真ん中。自分は映っていないので、視点の少し下。だれも映っていなければ null。
+func _middle_of(id: int, my_id: int) -> Variant:
+	if id == my_id:
+		return _camera.position + Vector3.DOWN * 0.5
+	return _avatars[id].position + Vector3.UP * BURST_HEIGHT if _avatars.has(id) else null
+
+
 ## サーチで見つけた位置の影。
 ## opacity は 1 = はっきり 〜 0 = 消える。
 func show_marks(marks: Array[GameEvent.Mark], opacity: float) -> void:
@@ -346,6 +365,7 @@ func _muzzle_of(shot: GameEvent) -> Vector3:
 func clear() -> void:
 	show_players([], 0)
 	show_marks([], 0.0)
+	_corpses.clear()
 	_skills.clear()
 	for t: Tracer in _tracers:
 		t.node.queue_free()
@@ -423,6 +443,7 @@ func show_play(play: Play, dt: float) -> void:
 	var eye: Vector3 = _eye_from.lerp(_eye_to, Engine.get_physics_interpolation_fraction())
 	_place_camera(eye, play.yaw, play.pitch, angle, dt)
 	_advance_bursts(dt)
+	_corpses.advance(dt, _middle_of.bind(play.session.my_id))
 	_skills.show_own(play, eye - Vector3.UP * (play.body.eye_height() - play.body.y), _camera.global_transform * Vector3(-0.24, -0.2, -0.5), dt)
 	_kick = maxf(0.0, _kick - dt * 9.0)
 	var reloading: bool = play.weapon.reloading and _kick < 1.0 # ショットガンは撃つとすぐリロードに入るので、反動と光を見せてから銃を下げる

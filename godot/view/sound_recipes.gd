@@ -32,6 +32,7 @@ const REACH_SLIDE: float = 24.0
 const REACH_LAND_SOFT: float = 10.0
 const REACH_LAND_HARD: float = 32.0
 const REACH_APPEAR: float = 20.0
+const REACH_ABSORB: float = 16.0
 
 ## 続けて倒した音が、いちばん上の段階までに上がる高さ(半音の数)
 const KILL_RISE: float = 4.0
@@ -99,6 +100,10 @@ static func make(cue: SoundCue) -> SoundSpec:
 			_kill(s, cue)
 		SoundCue.Name.CLONE_KILL:
 			_clone_kill(s, cue)
+		SoundCue.Name.ABSORB: # かじり、噛みちぎり、ぐちゃぐちゃと噛んで飲み込む。近くの人には、どこで食べているかが分かる
+			_place(s, OWN if mine else WORLD, 0.26 if mine else 0.28, 0.05, 3.0, REACH_ABSORB)
+			s.gives_way = true # 食べている間も、近づく足音に気づけるように
+			s.clip(SoundClips.Kind.EAT, cue.take, 0.85)
 		SoundCue.Name.HURT: # 受けたダメージが大きいほど重く響く
 			_place(s, OWN, 0.55 + minf(1.0, cue.amount / 75.0) * 0.4, 0.05)
 			s.clip(SoundClips.Kind.FLESH, cue.take, 0.75)
@@ -265,6 +270,7 @@ static func _underfoot(s: SoundSpec, cue: SoundCue, reach: float) -> void:
 ## 足音。weight は踏む強さ。左右の足で、交互に少し強さを変える。
 static func _step(s: SoundSpec, cue: SoundCue, reach: float, weight: float) -> void:
 	_underfoot(s, cue, reach)
+	s.footstep = not cue.at.is_empty()
 	s.volume *= (STEP_OWN if cue.at.is_empty() else STEP_OTHER) * weight * (0.93 if cue.left else 1.0)
 	if _floor(cue) == SoundClips.Kind.STEP_METAL:
 		s.volume *= METAL_TAKES[cue.take % METAL_TAKES.size()]

@@ -44,6 +44,8 @@ var shield_until: float = 0.0
 ## スピードの効果が終わる時刻
 var boost_until: float = 0.0
 var weapon: Weapon
+## 体を吸収した人の弾を、満タンにする約束。本人が込めた知らせを受けたら果たす(GameWorld.refill)
+var fills_owed: int = 0
 var brain: BotBrain = null
 ## このボットだけの強さ。null なら、試合の設定(GameWorld.bot_level)に従う
 var strength: BotStrength = null

@@ -53,6 +53,8 @@ static func _play(sound: SoundCue.Name, scene: Array, take: int) -> PackedFloat3
 	var dry: PackedFloat32Array = HeardMix.dry(spec)
 	var made: PackedFloat32Array = HeardMix.render(spec)
 	var steps: Array = scene[5] if scene.size() > 5 else []
+	if spec.gives_way:
+		made = HeardMix.yielding(made, steps)
 	for i: int in steps.size(): # 撃った後に、10m 前を歩く相手の足音を重ねる
 		var step: PackedFloat32Array = HeardMix.render(SoundRecipes.make(HeardMix.walker(i + take)))
 		var start: int = int(steps[i] * SoundSynth.RATE)

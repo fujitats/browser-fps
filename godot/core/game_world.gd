@@ -34,6 +34,8 @@ var random: RandomSource
 var players: Dictionary[int, Fighter] = {}
 var time: float = 0.0
 var clock: RoundClock = RoundClock.new()
+## 倒されて、その場に残っている体
+var corpses: Corpses = Corpses.new()
 ## いまのマップの番号。変えるときは change_map() を使う
 var map: int = Arena.number
 ## 直前の投票で、いちばん多かった票の数と、その票数で並んだマップの数。締め切ったときに決まり、後から人が抜けても変わらない
@@ -147,6 +149,7 @@ func set_bot_count(count: int) -> void:
 ## 体力は満タンに対する割合を保ち、待ち時間の残りは新しい長さまでにし、多すぎる分身は古いものから消す。
 func fit_rules() -> void:
 	clock.fit_rules()
+	corpses.fit_rules()
 	for p: Fighter in players.values():
 		if p.alive:
 			p.fit_hp(_max_hp)
@@ -233,6 +236,7 @@ func _spawn(player: Fighter) -> void:
 	if player.bot: # 倒される前にたどっていた道は捨てる
 		player.brain = BotBrain.new()
 	player.weapon.refill()
+	player.fills_owed = 0
 	_reset_skills(player)
 
 
@@ -268,6 +272,7 @@ func change_map(number: int) -> bool:
 	# 前のマップで撃った弾は、新しいマップの画面には出さない。倒した記録は残す
 	_events = _events.filter(func(e: GameEvent) -> bool: return e.kind != GameEvent.Kind.SHOT and e.kind != GameEvent.Kind.HIT)
 	_fallen.clear()
+	corpses.clear()
 	_history.clear()
 	for p: Fighter in players.values():
 		p.alive = false # 前にいた位置を、出す場所選びに使わない
@@ -330,6 +335,14 @@ func reload(id: int, life: int) -> void:
 	var p: Fighter = _current(id, life)
 	if p != null:
 		p.weapon.start_reload()
+
+
+## 体を吸収した人が、自分の画面で弾を込めた。通信の途中にある射撃と順番が入れ替わらず、残りの弾が本人の画面とずれない。吸収1回につき1回だけ受け付ける。
+func refill(id: int, life: int) -> void:
+	var p: Fighter = _current(id, life)
+	if p != null and p.fills_owed > 0:
+		p.fills_owed -= 1
+		p.weapon.fill()
 
 
 ## 人が撃つ。撃った位置を射撃と一緒に受け取るので、位置の知らせが届いていなくても正しい場所から判定する。
@@ -571,6 +584,7 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 		fall.pose = Pose.of(victim, victim.yaw, victim.pitch, victim.life)
 		fall.place = Ranking.place_of(victim, players.values())
 		_fallen[victim.id] = fall
+		corpses.leave(victim)
 	victim.alive = false
 	_end_effects(victim)
 	victim.deaths += 1
@@ -590,18 +604,8 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 	kill.by_name = shooter.name
 	kill.target_name = victim.name
 	kill.target_clone = victim.owner != 0
-	kill.healed = _heal(shooter, victim)
 	_events.append(kill)
 	_reset_skills(shooter) # 分身が倒したときは分身だけ。持ち主の待ち時間はそのまま
-
-
-## 相手を自分で倒した人とボットの体力を戻し、戻った量を返す。倒れている間、自分の分身を倒したとき、分身が倒したときは戻らない。
-func _heal(shooter: Fighter, victim: Fighter) -> int:
-	if victim.owner == shooter.id or shooter.owner != 0 or not shooter.alive:
-		return 0
-	var before: int = shooter.hp
-	shooter.hp = mini(before + Rules.KILL_HEAL, Rules.MAX_HP)
-	return shooter.hp - before
 
 
 func update(dt: float) -> void:
@@ -652,6 +656,7 @@ func _act(dt: float) -> void:
 				_spawn(p)
 		elif p.bot:
 			p.brain.think(self, p, dt)
+	_events.append_array(corpses.update(dt, players.values()))
 	_settle_clones()
 
 
@@ -705,4 +710,15 @@ func snapshot() -> Snapshot:
 		# 足し算の誤差で3秒を超え、「4秒後」と出ないようにする
 		v.respawn_in = 0.0 if p.alive else clampf(p.respawn_at - time, 0.0, Rules.RESPAWN_DELAY)
 		s.players.append(v)
+	for corpse: Corpse in corpses.all:
+		var c: Snapshot.CorpseView = Snapshot.CorpseView.new()
+		c.id = corpse.id
+		c.x = corpse.x
+		c.y = corpse.y
+		c.z = corpse.z
+		c.yaw = corpse.yaw
+		c.color = corpse.color
+		c.skin = corpse.skin
+		c.left = corpse.left
+		s.corpses.append(c)
 	return s

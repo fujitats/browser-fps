@@ -506,6 +506,7 @@ func _process(delta: float) -> void:
 	sounds.mixer.listen(PackedFloat64Array([play.body.x, play.body.eye_height(), play.body.z]), play.yaw)
 	soundscape.others(players, play.session.my_id, now)
 	arena.show_players(play.drawn(players), play.session.my_id, not play.alive, now)
+	arena.show_corpses(play.buffer.corpses(now), not play.alive)
 	arena.show_marks(play.shown_marks(), minf(1.0, play.scan_left))
 	arena.show_play(play, delta)
 	play.sight = arena.sight(hud.size)
@@ -539,12 +540,13 @@ func _on_event(e: GameEvent) -> void:
 		GameEvent.Kind.KILL:
 			if mine:
 				hud.add_kill(e.target_name)
-				if e.healed > 0:
-					_own_hits.healed += e.healed # 1回の射撃で何人か倒したときも、合計を見せる
-					hud.show_heal(_own_hits.healed)
 				_show_kill(e)
 			if e.target == play.session.my_id:
 				hud.set_killer(e.by_name)
+		GameEvent.Kind.ABSORB:
+			arena.absorb(e)
+			if mine:
+				hud.show_absorb(e.healed)
 		GameEvent.Kind.SCANNED:
 			hud.alert_seen()
 
