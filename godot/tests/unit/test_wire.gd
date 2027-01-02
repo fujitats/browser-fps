@@ -103,6 +103,8 @@ func test_欄が1つでも足りないか型が違えば読まない() -> void:
 				continue
 			if ["byLook", "targetLook"].any(func(key: String) -> bool: return event.has(key) and not bad.has(key)): # いつもの姿のもとの色なら付けない欄
 				continue
+			if event.has("gained") and not bad.has("gained"): # 点が入らなかったときは付けない欄
+				continue
 			assert_null(Wire.to_event(bad), str(bad))
 		if event.get("marks") is Array:
 			for bad: Dictionary in _broken(event.marks[0]):
