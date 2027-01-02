@@ -166,7 +166,7 @@ static func _movement() -> Array:
 		_run("走る", [0, 0, -18], [_keep(30, FORWARD)]),
 		_run("斜めに走っても速くならない", [0, 0, -18], [_keep(30, FORWARD, {"side": 1, "yaw": 0.7})]),
 		_run("後ろへ走る", corner, [_keep(40, {"forward": -1, "yaw": PI})]),
-		_run("しゃがみ歩き", corner, [_keep(40, FORWARD, crouch), _keep(20)]),
+		_run("しゃがみ歩き", corner, [_keep(1, crouch), _keep(40, FORWARD, crouch), _keep(20)]),
 		_run("ジャンプ", corner, [_keep(1, jump), _keep(60)]),
 		_run("走って跳ぶ", corner, [_keep(10, FORWARD), _keep(2, FORWARD, jump), _keep(60, FORWARD)]),
 		_run("スライディング", corner, [_keep(10, FORWARD), _keep(90, FORWARD, crouch), _keep(20)]),

@@ -1,12 +1,12 @@
 class_name PlayerBody
 extends Body
 ## 人が操る体。走る・しゃがみ・スライディング・ブリンクを決めて、体を動かす。立って動けば、いつも走る。
-## しゃがむキーは、前へ走っている間に押すとスライディング、それ以外ではしゃがみになる。
+## しゃがむキーは、前に進むキーを押している間に押すと、そのときの速さに関わらずスライディング、それ以外ではしゃがみになる。
 
 ## 壁に30度で当たったときの、壁へ向かう成分。ちょうど30度が丸め誤差で漏れないよう、わずかに緩める
 static var _crash: float = sin(PI / 6.0) - 1e-6
 
-## 前へ走っているか。この間にしゃがむキーを押すと滑る
+## 前へ走っているか
 var running: bool = false
 var slide_x: float = 0.0
 var slide_z: float = 0.0
@@ -145,14 +145,15 @@ func step(input: MoveInput, dt: float) -> void:
 			sliding = false
 
 
+## 滑り出すかは、速さではなく前進のキーで決める。滑り出しの速さはいつも同じ。
 ## 空中でしゃがむキーを押したときは覚えておき、着地したときに滑り出す。しゃがむキーか前進を離すと取り消す。
 func _update_slide_start(input: MoveInput, wish_x: float, wish_z: float, dt: float) -> void:
 	var pressed: bool = input.crouch and not crouch_held
 	crouch_held = input.crouch
 	slide_wait = maxf(0.0, slide_wait - dt)
-	if pressed and running:
+	if pressed:
 		slide_queued = true
-	if not input.crouch or not running or input.forward <= 0.0:
+	if not input.crouch or input.forward <= 0.0:
 		slide_queued = false
 	if slide_queued and on_ground:
 		slide_queued = false
