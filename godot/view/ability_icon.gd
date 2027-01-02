@@ -7,8 +7,8 @@ enum Kind { SKILL, BLINK }
 
 const SIDE: float = 48.0
 const FLASH_SECONDS: float = 0.4
-const LIGHT: int = 0x7ae8ff
-const DIM: int = 0x8a97ae
+const LIGHT: int = MenuLook.LIT
+const DIM: int = MenuLook.OFF_TEXT
 ## 右上と左下の角を落とした枠。上の真ん中から時計回り
 const EDGE: PackedVector2Array = [Vector2(24, 2), Vector2(38, 2), Vector2(46, 10), Vector2(46, 46), Vector2(10, 46), Vector2(2, 38), Vector2(2, 2), Vector2(24, 2)]
 
@@ -18,7 +18,7 @@ var skill: Skill.Kind = Skill.Kind.SCAN
 var shown: Ability = null
 ## 光っている残り秒数
 var flash_left: float = 0.0
-var seconds: Label = Hud.make_text(24, 0xffffff)
+var seconds: Label = Hud.make_text(24)
 var key: Label = Label.new()
 
 
@@ -34,10 +34,8 @@ func _init(p_kind: Kind) -> void:
 	key.text = "E" if kind == Kind.SKILL else "Space"
 	key.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	key.add_theme_font_size_override("font_size", 10)
-	key.add_theme_color_override("font_color", Shapes.color(0x0b1220))
-	var plate: StyleBoxFlat = StyleBoxFlat.new()
-	plate.bg_color = Shapes.color(0xe8eefb)
-	plate.set_corner_radius_all(3)
+	key.add_theme_color_override("font_color", Shapes.color(MenuLook.DARK_TEXT))
+	var plate: StyleBoxTexture = Metal.block(MenuLook.LIT, MenuLook.LIT_SIDE, 1.0)
 	plate.content_margin_left = 5.0
 	plate.content_margin_right = 5.0
 	key.add_theme_stylebox_override("normal", plate)
@@ -97,12 +95,13 @@ func _draw() -> void:
 	elif light > 0.0:
 		_draw_glow(12.0, light)
 	var line: Color = _lit(DIM if shown.state in [Ability.State.COOLING, Ability.State.OFF] else LIGHT, light)
-	draw_colored_polygon(EDGE.slice(0, EDGE.size() - 1), Shapes.color(0x1fa9c9) if active else Color(_lit(0x0b1220, light), 0.72))
+	var face: int = MenuLook.LIT if active else MenuLook.BLOCK_SIDE # 効果が続いている間は、明るい面に暗い絵にする
+	Metal.fill(self, EDGE.slice(0, EDGE.size() - 1), Color(_lit(face, light), 0.86), Color(_lit(MenuLook.SOFT if active else MenuLook.WELL, light), 0.86))
 	draw_polyline(EDGE, Color(1.0, 1.0, 1.0, 0.22), 2.0, true)
 	var points: PackedVector2Array = rim(shown.fill)
 	if points.size() > 1:
 		draw_polyline(points, Color.WHITE if active else line, 3.0, true)
-	var art: Color = Color(1.0, 1.0, 1.0, 0.25 if shown.state in [Ability.State.COOLING, Ability.State.OFF] else 1.0)
+	var art: Color = Color(Shapes.color(MenuLook.DARK_TEXT) if active else Color.WHITE, 0.25 if shown.state in [Ability.State.COOLING, Ability.State.OFF] else 1.0)
 	if kind == Kind.SKILL:
 		SkillArt.draw(self, skill, art)
 	else:

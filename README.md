@@ -312,7 +312,7 @@ main に入ると、GitHub Actions(`.github/workflows/pages.yml`)がテストと
 
 - [Godot Engine](https://godotengine.org/) 4.7.2(MIT ライセンス)
 - [PeerJS](https://peerjs.com/) 1.5.5（MIT ライセンス）
-- [M PLUS 1p](https://fonts.google.com/specimen/M+PLUS+1p)(SIL Open Font License 1.1)。Web では PC のフォントを使えないので、日本語の文字を同梱しています。
+- [Oxanium](https://fonts.google.com/specimen/Oxanium)(英字と数字)と [IBM Plex Sans JP](https://fonts.google.com/specimen/IBM+Plex+Sans+JP)(日本語)。どちらも SIL Open Font License 1.1。Web では PC のフォントを使えないので、日本語の文字を同梱しています。
 - [GUT](https://github.com/bitwes/Gut) 9.7.1(MIT ライセンス)。テスト専用で、公開するものには入りません。
 - 効果音の録音(すべて CC0 1.0)と、計算で合成した自作の音(キルの音と、全弾の一発の衝撃とこだまと、体を吸収する音)。出どころと作者、作り直し方は [tools/sounds/README.md](tools/sounds/README.md) にあります。
 

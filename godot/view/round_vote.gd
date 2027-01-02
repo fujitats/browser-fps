@@ -3,7 +3,7 @@ extends Control
 ## 次のマップを選ぶ投票の画面。登録されているすべてのマップを、真上から見た絵・名前・今の票の数で並べる。
 ## 試合中はマウスを固定しているので、矢印もここで描いて動かす。票を送るのは Main。
 
-## 色はホーム画面と同じ(MenuLook)。白いものは自分が選んだマップで、赤い輪郭線は矢印を合わせたものにだけ付ける。
+## 色はホーム画面と同じ(MenuLook)。明るい銀色のものは自分が選んだマップで、二重の縁は矢印を合わせたものにだけ付ける。
 ## これは、白いカードの上の補足の文字の色
 const DARK_SOFT: int = 0x4a4a4a
 
@@ -127,12 +127,8 @@ static func reason(snapshot: Snapshot) -> String:
 	return ("投票で決まりました（%d票）" if snapshot.tied_maps == 1 else "%d票ずつで並んだので、ランダムに決まりました") % snapshot.won_votes
 
 
-static func news_style() -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(Shapes.color(MenuLook.BACK), 0.85)
-	style.border_color = Shapes.color(MenuLook.LIT)
-	style.border_width_left = 4
-	style.anti_aliasing = false
+static func news_style() -> StyleBox:
+	var style: StyleBoxTexture = Metal.wall(MenuLook.PANE, 0.88, 1.0)
 	style.content_margin_left = 20.0
 	style.content_margin_right = 20.0
 	style.content_margin_top = 6.0
@@ -178,9 +174,8 @@ func _draw() -> void:
 func _draw_card(card: Card) -> void:
 	var k: float = _scale
 	var mine: bool = card.number == _mine
-	draw_rect(card.rect, Shapes.color(MenuLook.LIT if mine else MenuLook.BLOCK))
 	var depth: float = 5.0 * k
-	draw_rect(Rect2(card.rect.position.x, card.rect.end.y - depth, card.rect.size.x, depth), Shapes.color(MenuLook.LIT_SIDE if mine else MenuLook.BLOCK_SIDE))
+	draw_card(self, card.rect, k, mine)
 	var side: float = card.rect.size.y - PAD * 2.0 * k - depth
 	var at: Vector2 = card.rect.position + Vector2(PAD, PAD) * k
 	draw_texture_rect(card.picture, Rect2(at, Vector2(side, side)), false)
@@ -201,8 +196,12 @@ func _draw_card(card: Card) -> void:
 	if mine:
 		_text("あなたが選んだマップ", Vector2(x, at.y + 134.0 * k), right - x, 14.0, soft)
 	if card.number == pointed():
-		var thick: float = maxf(1.0, roundf(3.0 * k))
-		draw_rect(card.rect.grow(-thick / 2.0), Shapes.color(MenuLook.OUTLINE), false, thick)
+		draw_style_box(Metal.ring(k), card.rect)
+
+
+## 選ぶカードの面。mine は、今選んでいるもの。スキルを選ぶ画面でも使う。
+static func draw_card(on: CanvasItem, rect: Rect2, k: float, mine: bool) -> void:
+	on.draw_style_box(Metal.block(MenuLook.LIT if mine else MenuLook.BLOCK, MenuLook.LIT_SIDE if mine else MenuLook.BLOCK_SIDE, k, 5.0), rect)
 
 
 func _line(text: String, baseline: float, font_size: float, rgb: int) -> void:

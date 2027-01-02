@@ -1,6 +1,7 @@
 class_name MenuLook
 extends RefCounted
-## タイトルと一時停止の画面の見た目。マップの灰色のブロックを部品の形にし、カーソルを合わせたものだけに、敵と同じ赤い輪郭線を付ける。
+## タイトルと一時停止の画面の見た目。無彩色の磨いた金属にそろえ、選んでいるものには、白と黒の二重の縁を付ける。
+## 試合中の文字や表も、色はここから取る。色を付けるのは、敵・危険・回復・無敵のように、試合の中で意味のあるものだけ。光の当たり方は Metal が決める。
 ## 大きさは 1280×720 の窓での値に倍率を掛けて決めるので、大きな窓でも文字がぼやけない。
 
 const BACK: int = 0x121212
@@ -17,7 +18,6 @@ const TEXT: int = 0xf0f0f0
 const SOFT: int = 0xb4b4b4
 const DARK_TEXT: int = 0x141414
 const OFF_TEXT: int = 0x858585
-const OUTLINE: int = 0xff1414
 
 const TEXT_SIZE: float = 16.0
 const SMALL_SIZE: float = 14.0
@@ -36,7 +36,7 @@ static func theme(k: float) -> Theme:
 
 static func _texts(made: Theme, k: float) -> void:
 	made.set_color("font_color", "Label", Shapes.color(TEXT))
-	for row: Array in [["Title", 26.0, TEXT], ["Heading", SMALL_SIZE, SOFT], ["Small", SMALL_SIZE, SOFT], ["Code", 30.0, TEXT], ["KeyCap", SMALL_SIZE, TEXT], ["Status", TEXT_SIZE, TEXT]]:
+	for row: Array in [["Logo", 32.0, LIT], ["Title", 26.0, TEXT], ["Heading", SMALL_SIZE, SOFT], ["Small", SMALL_SIZE, SOFT], ["Code", 30.0, TEXT], ["KeyCap", SMALL_SIZE, TEXT], ["Status", TEXT_SIZE, TEXT]]:
 		made.set_type_variation(row[0], "Label")
 		made.set_font_size("font_size", row[0], roundi(row[1] * k))
 		made.set_color("font_color", row[0], Shapes.color(row[2]))
@@ -51,19 +51,19 @@ static func _texts(made: Theme, k: float) -> void:
 
 
 static func _buttons(made: Theme, k: float) -> void:
-	var pad: Vector2 = Vector2(10, 7)
+	var pad: Vector2 = Vector2(10, 6)
 	made.set_type_variation("Primary", "Button")
 	made.set_font_size("font_size", "Primary", roundi(20.0 * k))
 	made.set_type_variation("Ready", "Button") # 大きさはふつうのまま、主なボタンと同じ色にする
 	for kind: String in ["Button", "Primary", "Ready"]:
 		var lit: bool = kind != "Button"
-		var inner: Vector2 = Vector2(10, 11) if kind == "Primary" else pad
+		var inner: Vector2 = Vector2(10, 10) if kind == "Primary" else pad
 		var face: int = LIT if lit else BLOCK
 		var side: int = LIT_SIDE if lit else BLOCK_SIDE
 		made.set_stylebox("normal", kind, _block(face, side, k, 4.0, inner))
-		made.set_stylebox("hover", kind, _outlined(face, k, inner))
+		made.set_stylebox("hover", kind, _picked(face, k, inner))
 		made.set_stylebox("pressed", kind, _block(LIT, LIT_SIDE, k, 4.0, inner))
-		made.set_stylebox("hover_pressed", kind, _outlined(LIT, k, inner))
+		made.set_stylebox("hover_pressed", kind, _picked(LIT, k, inner))
 		made.set_stylebox("disabled", kind, _block(BLOCK_SIDE, BACK, k, 4.0, inner))
 		made.set_stylebox("focus", kind, _ring(k))
 		for state: String in ["font_color", "font_hover_color", "font_focus_color"]:
@@ -102,10 +102,10 @@ static func _sliders(made: Theme, k: float) -> void:
 		made.set_stylebox(part[0], "HSlider", _flat(part[1], k, Vector2(0, 3)))
 	made.set_stylebox("focus", "HSlider", _ring(k))
 	made.set_stylebox("background", "ProgressBar", _flat(WELL, k, Vector2.ZERO))
-	made.set_stylebox("fill", "ProgressBar", _flat(LIT, k, Vector2.ZERO))
+	made.set_stylebox("fill", "ProgressBar", _block(LIT, LIT_SIDE, k, 1.0, Vector2.ZERO))
 	var size: Vector2 = Vector2(14, 22)
 	made.set_icon("grabber", "HSlider", _tile(size, k, LIT, LIT_SIDE))
-	made.set_icon("grabber_highlight", "HSlider", _tile(size, k, LIT, OUTLINE))
+	made.set_icon("grabber_highlight", "HSlider", _tile(size, k, LIT, WELL))
 	made.set_icon("grabber_disabled", "HSlider", _tile(size, k, BLOCK, BLOCK_SIDE))
 	for part: Array in [["scroll", WELL], ["grabber", OFF_TEXT], ["grabber_highlight", LIT], ["grabber_pressed", LIT]]:
 		made.set_stylebox(part[0], "VScrollBar", _flat(part[1], k, Vector2(4, 4)))
@@ -118,12 +118,11 @@ static func _spaces(made: Theme, k: float) -> void:
 	made.set_type_variation("Keys", "HBoxContainer")
 	made.set_type_variation("Tight", "VBoxContainer") # ボタンと、その断り書き
 	for row: Array in [["Rail", BACK, 0.97], ["Pane", PANE, 0.97]]:
-		var wall: StyleBoxFlat = _flat(row[1], k, Vector2(28, 26))
-		wall.bg_color.a = row[2]
+		var wall: StyleBox = _pad(Metal.wall(row[1], row[2], k), k, Vector2(28, 22))
 		made.set_type_variation(row[0], "PanelContainer")
 		made.set_stylebox("panel", row[0], wall)
 	made.set_type_variation("Card", "PanelContainer") # 一覧の1行
-	made.set_stylebox("panel", "Card", _flat(BLOCK_SIDE, k, Vector2(14, 10)))
+	made.set_stylebox("panel", "Card", _block(BLOCK_SIDE, BACK, k, 2.0, Vector2(14, 10)))
 	var line: StyleBoxLine = StyleBoxLine.new()
 	line.color = Shapes.color(LINE)
 	line.thickness = maxi(1, roundi(k))
@@ -134,6 +133,12 @@ static func _flat(rgb: int, k: float, pad: Vector2) -> StyleBoxFlat:
 	var box: StyleBoxFlat = StyleBoxFlat.new()
 	box.bg_color = Shapes.color(rgb)
 	box.anti_aliasing = false # 角の立ったブロックにする
+	_pad(box, k, pad)
+	return box
+
+
+## 中の余白を決める。pad は 1280×720 の窓での値。
+static func _pad(box: StyleBox, k: float, pad: Vector2) -> StyleBox:
 	box.content_margin_left = roundf(pad.x * k)
 	box.content_margin_right = box.content_margin_left
 	box.content_margin_top = roundf(pad.y * k)
@@ -142,26 +147,18 @@ static func _flat(rgb: int, k: float, pad: Vector2) -> StyleBoxFlat:
 
 
 ## 下に厚みの見えるブロック。
-static func _block(face: int, side: int, k: float, depth: float, pad: Vector2) -> StyleBoxFlat:
-	var box: StyleBoxFlat = _flat(face, k, pad)
-	box.border_color = Shapes.color(side)
-	box.border_width_bottom = roundi(depth * k)
-	return box
+static func _block(face: int, side: int, k: float, depth: float, pad: Vector2) -> StyleBoxTexture:
+	return _pad(Metal.block(face, side, k, depth), k, pad)
 
 
-## 赤い輪郭線の付いたブロック。中の文字は動かさない。
-static func _outlined(face: int, k: float, pad: Vector2) -> StyleBoxFlat:
-	var box: StyleBoxFlat = _flat(face, k, pad)
-	box.border_color = Shapes.color(OUTLINE)
-	box.set_border_width_all(roundi(3.0 * k))
-	return box
+## 選んでいる印の付いたブロック。中の文字は動かさない。
+static func _picked(face: int, k: float, pad: Vector2) -> StyleBoxTexture:
+	return _pad(Metal.block(face, face, k, 0.0, 2.0), k, pad)
 
 
 ## キーボードで選んでいるものの輪郭線。
-static func _ring(k: float) -> StyleBoxFlat:
-	var box: StyleBoxFlat = _outlined(BLOCK, k, Vector2.ZERO)
-	box.draw_center = false
-	return box
+static func _ring(k: float) -> StyleBox:
+	return _pad(Metal.ring(k), k, Vector2.ZERO)
 
 
 ## つまみとチェックの四角。inside を渡すと、中に四角を描く。
@@ -170,7 +167,8 @@ static func _tile(size: Vector2, k: float, face: int, edge: int, inside: int = -
 	var image: Image = Image.create_empty(whole.x, whole.y, false, Image.FORMAT_RGBA8)
 	image.fill(Shapes.color(edge))
 	var thick: int = maxi(1, roundi(2.0 * k))
-	image.fill_rect(Rect2i(Vector2i.ZERO, whole).grow(-thick), Shapes.color(face))
+	for y: int in whole.y - thick * 2:
+		image.fill_rect(Rect2i(thick, thick + y, whole.x - thick * 2, 1), Metal.shade(face, (y + 0.5) / (whole.y - thick * 2)))
 	if inside >= 0:
 		image.fill_rect(Rect2i(Vector2i.ZERO, whole).grow(-thick * 2), Shapes.color(inside))
 	return ImageTexture.create_from_image(image)
