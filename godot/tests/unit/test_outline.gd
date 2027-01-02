@@ -57,6 +57,27 @@ func test_敵の本人は赤_敵の分身はオレンジ_自分の分身は線�
 	assert_eq([_colors_of(ME), _colors_of(6), _colors_of(4)], [red, orange, none], "相手の画面では逆になる")
 
 
+## 懸賞金がかかった1位の本人だけがピンク寄りになり、1位が替わるか差が縮むと、次に描くときに切り替わる。分身の色は変わらない。
+func test_懸賞金がかかった1位の本人だけ_線がピンク寄りになる() -> void:
+	var red: Array[Color] = [Shapes.color(Outline.COLOR)]
+	var pink: Array[Color] = [Shapes.color(Outline.WANTED_COLOR)]
+	var orange: Array[Color] = [Shapes.color(Outline.CLONE_COLOR)]
+	var me: Snapshot.PlayerView = _view(ME)
+	var foe: Snapshot.PlayerView = _view(FOE)
+	var bot: Snapshot.PlayerView = _view(3)
+	var players: Array[Snapshot.PlayerView] = [me, foe, bot, _view(4, FOE), _view(5, 3)]
+	for guard: float in [0.0, 3.0, 0.0]: # 無敵の間も、切れた後も同じ
+		foe.guard = guard
+		bot.guard = guard
+		for row: Array in [[0, 0, 0, red, red], [0, 1, 0, pink, red], [0, 1, 1, red, red], [0, 1, 2, red, pink], [3, 1, 2, red, red]]: # [自分・相手・ボットの撃破, 相手の色, ボットの色]
+			me.kills = row[0]
+			foe.kills = row[1]
+			bot.kills = row[2]
+			_arena.show_players(players, ME)
+			assert_eq([_colors_of(FOE), _colors_of(3)], [row[3], row[4]], "撃破 %s、無敵 %s" % [row.slice(0, 3), guard])
+			assert_eq([_colors_of(4), _colors_of(5)], [orange, orange], "分身は変わらない")
+
+
 ## その人の輪郭の線の濃さ。
 func _opacities_of(id: int) -> Array:
 	return _lines_of(id).map(func(line: MeshInstance3D) -> float:

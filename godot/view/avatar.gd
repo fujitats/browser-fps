@@ -48,6 +48,7 @@ var _magazine: MeshInstance3D
 var _materials: Array[StandardMaterial3D] = []
 var _lines: Array[MeshInstance3D] = [] # 敵の本人の輪郭の線。無敵の間は薄くする
 var _guarded: bool = false
+var _wanted: bool = false # 懸賞金がかかっている本人か。線の色が変わる
 var _gait: Gait = Gait.new()
 var _leap: Leap = Leap.new()
 var _hold: GunHold = GunHold.new()
@@ -109,13 +110,17 @@ static func _outline(part: Node3D, clone: bool) -> MeshInstance3D:
 	return Outline.around([box.transform * box.get_aabb()], clone)
 
 
-## now は、p の位置を読んだ時刻(秒)。続けて呼ぶと、変わり方に合わせて体が動く。省くと、動きをつながず、その様子の姿勢にする。
-func show_state(p: Snapshot.PlayerView, now: float = -1.0) -> void:
+## now は、p の位置を読んだ時刻(秒)。続けて呼ぶと、変わり方に合わせて体が動く。省くと、動きをつながず、その様子の姿勢にする。wanted は、懸賞金がかかっているか。
+func show_state(p: Snapshot.PlayerView, now: float = -1.0, wanted: bool = false) -> void:
 	visible = p.alive
 	position = Vector3(p.x, p.y, p.z)
 	rotation.y = p.yaw
 	_advance(p, now)
 	_pose(p)
+	if wanted != _wanted:
+		_wanted = wanted
+		for line: MeshInstance3D in _lines:
+			line.material_override = Outline.material(false, wanted)
 	_show_guard(p.guard > 0.0, Time.get_ticks_msec() / 1000.0)
 
 
@@ -211,7 +216,7 @@ func _show_guard(on: bool, now: float) -> void:
 	_guarded = on
 	var wave: float = 0.5 + 0.5 * sin(now * TAU)
 	for line: MeshInstance3D in _lines:
-		line.material_override = Outline.guarded_material(guard_opacity(wave)) if on else Outline.material()
+		line.material_override = Outline.guarded_material(guard_opacity(wave), _wanted) if on else Outline.material(false, _wanted)
 	for material: StandardMaterial3D in _materials:
 		glow(material, on, wave)
 

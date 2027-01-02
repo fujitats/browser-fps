@@ -248,6 +248,7 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool 
 	_skills.show_others(players, my_id, (drawn_at - _shown_at) / 1e6)
 	_shown_at = drawn_at
 	var gone: Array[int] = _avatars.keys()
+	var wanted: int = Bounty.shown(players)
 	for p: Snapshot.PlayerView in players:
 		if p.id == my_id:
 			_hold(p.skin, p.tint)
@@ -259,7 +260,7 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool 
 		if not _avatars.has(p.id):
 			_avatars[p.id] = Avatar.new(p, p.owner != my_id)
 			add_child(_avatars[p.id])
-		_avatars[p.id].show_state(p, now)
+		_avatars[p.id].show_state(p, now, p.id == wanted)
 		var nearest: Vector3 = Vector3(p.x, clampf(_camera.position.y, p.y, p.y + Body.top_of(p.crouch)), p.z)
 		if fallen and p.owner == my_id and nearest.distance_to(_camera.position) < Clone.HIDE_WITHIN:
 			_avatars[p.id].visible = false
