@@ -311,7 +311,7 @@ static func to_card(m: Dictionary) -> RoomCard:
 		return null
 	made.name = PlayerName.clean(m.name)
 	made.same_version = m.version == VERSION
-	if made.same_version and m.has("look") and _is_look(m.look): # 違う版のスキンの番号は、ここの一覧と合わないことがある
+	if made.same_version and (not m.has("look") or _is_look(m.look)): # いつもの姿は欄が省かれて届く。違う版のスキンの番号は、ここの一覧と合わないことがある
 		made.look = _to_look(m, "look")
 	if made.same_version and (m.max != Rules.MAX_HUMANS or not Arena.has(int(m.map))): # 同じ版なら、上限とマップも同じはず
 		return null

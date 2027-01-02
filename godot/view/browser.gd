@@ -13,6 +13,12 @@ static func set_playing(playing: bool) -> void:
 	_run("window.__playing = %s" % ("true" if playing else "false"))
 
 
+## 部屋や試合の用意をしている間かを伝える。用意の途中で別のタブに移っても、部屋ができて一覧に出るように、裏でも進める。
+## 受け取る側は godot/web/background.js。
+static func set_preparing(preparing: bool) -> void:
+	_run("window.__preparing = %s" % ("true" if preparing else "false"))
+
+
 ## 全画面の間、対応しているブラウザでは Ctrl+W(前進しながらしゃがむ)をゲームに渡してもらう。
 static func keep_keys() -> void:
 	_run("navigator.keyboard?.lock?.(['KeyW', 'Escape'])?.catch?.(() => {})")

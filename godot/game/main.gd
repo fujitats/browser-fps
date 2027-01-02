@@ -232,6 +232,7 @@ func _join_listed(code: String) -> void:
 
 func _open(message: String, make_session: Callable) -> void:
 	menu.set_busy(true, message)
+	Browser.set_preparing(true)
 	_settings.player_name = menu.player_name
 	_settings.save()
 	# 用意をする間は画面が止まるので、待っていることを先に描く
@@ -253,6 +254,7 @@ func _open(message: String, make_session: Callable) -> void:
 
 func _on_failed(message: String) -> void:
 	_joining = null
+	Browser.set_preparing(false)
 	menu.set_busy(false, message)
 	_show_tuning()
 
@@ -280,6 +282,7 @@ func _on_entered() -> void:
 	menu.bots.show_rule(not session.is_host)
 	hud.visible = true
 	Browser.set_playing(true)
+	Browser.set_preparing(false)
 	if tuning != null: # 用意をしている間に開いていたら、試合に移る
 		tuning.visible = false
 	if session.is_host and not session.code.is_empty():

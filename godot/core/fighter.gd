@@ -57,12 +57,17 @@ var owner: int = 0
 var born_at: float = 0.0
 
 
-## 体力の上限が old_max から変わったので、満タンに対する割合を保って合わせる。
+## 体力の上限。full は本人の上限(Rules.MAX_HP)で、分身はそこから決まる。
+func max_hp(full: int = Rules.MAX_HP) -> int:
+	return Clone.max_hp(full) if owner != 0 else full
+
+
+## 本人の体力の上限が old_full から変わったので、満タンに対する割合を保って合わせる。
 ## 丸めた体力から割合を求め直すと、少しずつ変えたときにずれるので、撃たれるか復活するまでは、初めの割合を使い続ける。
-func fit_hp(old_max: int) -> void:
+func fit_hp(old_full: int) -> void:
 	if hp != _fitted_hp or life != _fitted_life:
-		_hp_share = float(hp) / old_max
-	hp = clampi(roundi(_hp_share * Rules.MAX_HP), 1, Rules.MAX_HP)
+		_hp_share = float(hp) / max_hp(old_full)
+	hp = clampi(roundi(_hp_share * max_hp()), 1, max_hp())
 	_fitted_hp = hp
 	_fitted_life = life
 

@@ -46,7 +46,7 @@ var bot_level: BotStrength.Level = BotStrength.DEFAULT
 ## ボットがスキルや特別な動き(まとめ撃ち・ブリンク・ダッシュ・スライディング・サーチ)を使うか。
 ## false にするのは、正解の記録(tests/golden/golden.json)との突き合わせだけ。記録の試合は、スキルを使わない基本の動きで行う
 var bots_use_skills: bool = true
-## いまの体力が、いくつ満タンのときのものか
+## いまの体力が、本人の上限がいくつのときのものか
 var _max_hp: int = Rules.MAX_HP
 var _events: Array[GameEvent] = []
 var _history: Array[PastFrame] = []
@@ -128,7 +128,7 @@ func _add_clone(owner: Fighter, at: Body) -> void:
 	clone.y = at.y
 	clone.z = at.z
 	clone.yaw = atan2(at.x, at.z) # 復活と同じく、マップの中心を向く
-	clone.hp = Rules.MAX_HP
+	clone.hp = clone.max_hp()
 	clone.life = 1
 	clone.brain = BotBrain.new()
 	players[clone.id] = clone
@@ -198,6 +198,9 @@ func wear(id: int, skin: int) -> void:
 				wear(p.id, p.skin)
 	if not player.bot:
 		player.tint = Skins.free_tint(used)
+	for clone: Fighter in clones_of(id): # 本人と見分けが付かないように、いまいる分身も同じ見た目にする
+		clone.skin = player.skin
+		clone.tint = player.tint
 
 
 ## ほかの人から最も遠い出現地点に出す。

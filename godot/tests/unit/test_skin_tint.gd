@@ -187,6 +187,30 @@ func test_知らせに載って_全員に同じ見た目が届く() -> void:
 		assert_null(Wire.to_snapshot(sent), "壊れた試合のようすは読まない: %s" % bad)
 
 
+## ボットを足すと、もとの色の人は色をボットに譲る。そのときいる分身も一緒に変わらないと、本物がどちらか分かってしまう。
+func test_途中でボットを足しても_いまいる分身は本人と同じ色になる() -> void:
+	var world: GameWorld = GameWorld.new(SeededRandom.new(5))
+	var me: Fighter = world.add("自分")
+	world._damage(world.add("相手"), me, false, Rules.MAX_HP)
+	world.update(DT)
+	assert_eq(_tints(world.clones_of(me.id)), [0])
+	world.set_bot_count(3)
+	assert_gt(me.tint, 0, "色をボットに譲る")
+	var seen: Array = Wire.to_snapshot(JSON.parse_string(JSON.stringify(Wire.from_snapshot(world.snapshot())))).players
+	var mine: Array = seen.filter(func(p: Snapshot.PlayerView) -> bool: return me.id in [p.id, p.owner])
+	assert_eq(mine.map(func(p: Snapshot.PlayerView) -> Array: return [p.skin, p.tint]), [[Skins.PLAIN, me.tint], [Skins.PLAIN, me.tint]], "ほかの人の画面でも、本人と分身は同じ見た目")
+
+
+func test_部屋の一覧に_いつもの姿のもとの色の人の顔も出る() -> void:
+	var raw: Dictionary = JSON.parse_string(JSON.stringify(Wire.card("ABC234", "親", 1, 1, RoundClock.new(), SkinLook.new())))
+	var row: RoomBrowser.Row = add_child_autofree(RoomBrowser.Row.new())
+	row.show_card(Wire.to_card(raw))
+	assert_eq(row.title.looks().size(), 1, "いつもの姿は欄が省かれて届くが、顔は出す")
+	assert_eq(row.title.words(), "親 の部屋")
+	assert_null(Wire.to_card(raw.merged({"version": "前の版"}, true)).look, "違う版の人のスキンは分からない")
+	assert_null(Wire.to_card(raw.merged({"look": "壊れた値"}, true)).look)
+
+
 func test_部屋の一覧に_作った人の顔が出る() -> void:
 	var raw: Dictionary = Wire.card("ABC234", "親", 1, 1, RoundClock.new(), SkinLook.new(CAT, 0))
 	var row: RoomBrowser.Row = add_child_autofree(RoomBrowser.Row.new())
