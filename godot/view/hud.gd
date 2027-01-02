@@ -430,7 +430,7 @@ func show_play(play: Play, spread: float, dt: float) -> void:
 	_show_round(latest, me.id)
 
 
-## 選んでいるスキル。相手を倒して待ち時間が消えたら、効果が残っていても、使えることを先に見せる。
+## 選んでいるスキル。体を吸収して待ち時間が消えたら、効果が残っていても、使えることを先に見せる。
 func _show_skill(play: Play, dt: float) -> void:
 	if _skill.skill != play.skill:
 		_skill.skill = play.skill

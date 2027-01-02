@@ -185,6 +185,7 @@ func test_倒されると名前が出て復活する() -> void:
 func _revive() -> void:
 	var world: GameWorld = _main.play.session._world
 	world._damage(world.players[2], world.players[1], false, Rules.MAX_HP)
+	world.corpses.clear() # 同じ所に復活するので、自分の体を吸収しないようにする
 	_run(2)
 	assert_false(_main.play.alive)
 	_run(184)
@@ -278,8 +279,8 @@ func test_復活すると_能力の待ち時間が消える() -> void:
 		_run(800) # 次の回のために、待ち時間と無敵が終わるまで進める
 
 
-## 影が残っている間に倒しても、右下のアイコンはすぐ使える表示に戻り、実際に使える。
-func test_自分で倒すと_能力の待ち時間が消え_すぐ使える表示に戻る() -> void:
+## 倒しただけでは待ち時間のまま。影が残っている間に体を吸収しても、右下のアイコンはすぐ使える表示に戻り、実際に使える。
+func test_体を吸収すると_能力の待ち時間が消え_すぐ使える表示に戻る() -> void:
 	var world: GameWorld = _main.play.session._world
 	world.add("ほかの人")
 	_key(KEY_E)
@@ -292,6 +293,13 @@ func test_自分で倒すと_能力の待ち時間が消え_すぐ使える表�
 	assert_eq(_main.hud._skill.shown.state, Ability.State.ACTIVE)
 	assert_eq(_main.hud._blink.shown.state, Ability.State.COOLING)
 	world._damage(world.players[1], world.players[2], false, Rules.MAX_HP)
+	_run(1)
+	_main._process(DT)
+	assert_eq(_main.hud._skill.shown.state, Ability.State.ACTIVE, "倒しただけでは変わらない")
+	assert_eq(_main.hud._blink.shown.state, Ability.State.COOLING)
+	assert_gt(_main.play.body.slide_wait, 0.0)
+	world.corpses.leave(world.players[1])
+	world.corpses.all[-1].age = Corpse.READY
 	_run(1)
 	_main._process(DT)
 	assert_gt(_main.play.shown_marks().size(), 0, "残りの相手の影は、消えずに残る")
