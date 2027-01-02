@@ -297,6 +297,9 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 			row.reload = p.reload
 		if p.vote != 0: # 投票した人だけに付ける欄
 			row.vote = p.vote
+		if p.total_clone_kills != 0: # 敵の分身を倒した人だけに付ける欄
+			row.cloneKills = p.clone_kills
+			row.totalCloneKills = p.total_clone_kills
 		players.append(row)
 	var clock: RoundClock = snapshot.clock
 	var made: Dictionary = {"time": snapshot.time, "round": {"number": clock.number, "resting": clock.resting, "left": clock.left}, "players": players}
@@ -371,8 +374,9 @@ static func to_snapshot(value: Variant) -> Snapshot:
 			return null
 		snapshot.map = int(value.map)
 	for d: Variant in value.players:
-		if not _has(d, PLAYER_FIELDS) or not d.get("airborne", false) is bool or not d.get("scoping", false) is bool or not _within(d.get("reload", 0.0), 0.0, 1e3) \
-				or (d.has("owner") and not _is(d.owner, Is.ID)) or (d.has("skin") and not _is_skin(d.skin)) or (d.has("vote") and not _is_map(d.vote)):
+		if not _has(d, PLAYER_FIELDS) or (d.has("owner") and not _is(d.owner, Is.ID)) or (d.has("skin") and not _is_skin(d.skin)) or (d.has("vote") and not _is_map(d.vote)) \
+				or ((d.has("cloneKills") or d.has("totalCloneKills")) and not _has(d, {"cloneKills": Is.COUNT, "totalCloneKills": Is.COUNT})) \
+				or not d.get("airborne", false) is bool or not d.get("scoping", false) is bool or not _within(d.get("reload", 0.0), 0.0, 1e3):
 			return null
 		var p: Snapshot.PlayerView = Snapshot.PlayerView.new()
 		p.id = int(d.id)
@@ -401,6 +405,8 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		p.owner = int(_number(d, "owner"))
 		p.skin = int(_number(d, "skin"))
 		p.vote = int(_number(d, "vote"))
+		p.clone_kills = int(_number(d, "cloneKills"))
+		p.total_clone_kills = int(_number(d, "totalCloneKills"))
 		snapshot.players.append(p)
 	return snapshot
 

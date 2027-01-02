@@ -495,9 +495,13 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 	victim.total_deaths += 1
 	victim.respawn_at = time + Rules.RESPAWN_DELAY
 	var scorer: Fighter = players.get(shooter.side()) # 分身が倒した分は、持ち主の得点になる
-	if victim.owner == 0 and scorer != null:
-		scorer.kills += 1
-		scorer.total_kills += 1
+	if scorer != null:
+		if victim.owner == 0:
+			scorer.kills += 1
+			scorer.total_kills += 1
+		elif not shooter.is_ally(victim): # 自分の分身を倒しても、得点にはならない
+			scorer.clone_kills += 1
+			scorer.total_clone_kills += 1
 	var kill: GameEvent = GameEvent.new(GameEvent.Kind.KILL)
 	kill.by = shooter.id
 	kill.target = victim.id
@@ -549,6 +553,7 @@ func _start_round() -> void:
 	for p: Fighter in players.values():
 		p.kills = 0
 		p.deaths = 0
+		p.clone_kills = 0
 	var votes: Array[int] = []
 	votes.assign(players.values().map(func(p: Fighter) -> int: return p.vote))
 	var first: Array[int] = MapVote.leaders(votes)
@@ -603,8 +608,10 @@ func snapshot() -> Snapshot:
 		v.alive = p.alive
 		v.kills = p.kills
 		v.deaths = p.deaths
+		v.clone_kills = p.clone_kills
 		v.total_kills = p.total_kills
 		v.total_deaths = p.total_deaths
+		v.total_clone_kills = p.total_clone_kills
 		v.vote = p.vote if clock.voting else 0
 		v.life = p.life
 		v.guard = guard_left(p)
