@@ -120,6 +120,8 @@ static func _sliders(made: Theme, k: float) -> void:
 static func _spaces(made: Theme, k: float) -> void:
 	for row: Array in [["VBoxContainer", 10.0], ["HBoxContainer", 8.0], ["Columns", 0.0], ["Keys", 4.0], ["Tight", 2.0]]:
 		made.set_constant("separation", row[0], roundi(row[1] * k))
+	for gap: String in ["h_separation", "v_separation"]:
+		made.set_constant(gap, "GridContainer", roundi(8.0 * k))
 	made.set_type_variation("Columns", "BoxContainer")
 	made.set_type_variation("Keys", "HBoxContainer")
 	made.set_type_variation("Tight", "VBoxContainer") # ボタンと、その断り書き

@@ -7,6 +7,8 @@ extends RefCounted
 
 ## いちどに残す数。知らせが大きくなりすぎないよう、超えたら古いものから消す
 const LIMIT: int = 16
+## 体を吸収できるか。変えるのは RoomRules だけ
+static var ABSORBED: bool = true
 
 var all: Array[Corpse] = []
 var _next_id: int = 1
@@ -61,7 +63,7 @@ func update(dt: float, players: Array, time: float = INF) -> Array[GameEvent]:
 
 ## 人のブリンクとスライディングの待ち時間は本人の画面だけが知っているので、ここでは見ない。
 static func can_absorb(player: Fighter, time: float) -> bool:
-	if not player.alive or player.owner != 0:
+	if not ABSORBED or not player.alive or player.owner != 0:
 		return false
 	var needs_ammo: bool = player.weapon.ammo < Rules.MAGAZINE and player.fills_owed == 0
 	return player.hp < Rules.MAX_HP or needs_ammo or player.skill_ready_at > time

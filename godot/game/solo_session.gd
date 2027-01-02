@@ -99,6 +99,16 @@ func _bots_in_rules() -> int:
 	return Rules.SOLO_BOTS
 
 
+func set_room(next: RoomRules) -> void:
+	_use_room(next)
+
+
+func _fit_room() -> void:
+	var left: float = _world.clock.left
+	_world.fit_rules()
+	_world.clock.keep_at_least(minf(left, RoundClock.SHORTENED_SECONDS))
+
+
 func set_round_seconds(seconds: float) -> void:
 	_world.clock.set_length(seconds)
 

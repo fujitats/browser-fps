@@ -70,7 +70,7 @@ func _advertise(dt: float) -> void:
 		return
 	_since_card = 0.0
 	_told_humans = _world.human_count()
-	_network.advertise(Wire.card(code, _world.players[my_id].name, _told_humans, _world.map, _world.clock, SkinLook.of(_world.players[my_id])))
+	_network.advertise(Wire.card(code, _world.players[my_id].name, _told_humans, _world.map, _world.clock, SkinLook.of(_world.players[my_id]), room))
 
 
 ## 続けて変えたときは、間の数値を飛ばす。ここの試合にだけ先に効かせると、途中の数値で減った弾などが参加者とずれるので、
@@ -80,6 +80,15 @@ func change_rules(values: Dictionary) -> void:
 	_rules_waiting = true
 	if _since_rules >= RULES_INTERVAL:
 		_use_next_rules()
+
+
+## 全員に、すぐに送る。一覧を見ている人にも、待たずに知らせる。
+func set_room(next: RoomRules) -> void:
+	super(next)
+	_since_card = CARD_INTERVAL
+	for link: int in _guests:
+		if _guests[link].id != 0:
+			_network.send(link, Wire.room(room))
 
 
 func _bots_in_rules() -> int:
@@ -149,7 +158,7 @@ func _welcome(link: int, guest: Guest, m: Wire.GuestMessage) -> void:
 	var player: Fighter = _world.add(m.name)
 	_world.wear(player.id, m.skin)
 	guest.id = player.id
-	_network.send(link, Wire.pack(Wire.welcome(player.id, _world.snapshot(), Tuning.changed())))
+	_network.send(link, Wire.pack(Wire.welcome(player.id, _world.snapshot(), Tuning.changed(), room)))
 	_announce(GameEvent.Kind.JOINED, player)
 
 

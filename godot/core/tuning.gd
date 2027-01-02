@@ -41,6 +41,8 @@ class Reading extends RefCounted:
 
 static var _groups: Array[Group] = _make_groups()
 static var _changed: Dictionary = {}
+## 部屋のルール(RoomRules)で、既定の代わりに使う数値
+static var _base: Dictionary = {}
 
 
 static func groups() -> Array[Group]:
@@ -67,7 +69,18 @@ static func is_changed() -> bool:
 static func apply(values: Dictionary) -> void:
 	_changed = read(values).values
 	for item: Item in items():
-		item._owner.set(item._name, _changed.get(item.key, item.start))
+		item._owner.set(item._name, _changed.get(item.key, _base.get(item.key, item.start)))
+
+
+## 既定の代わりに使う数値を決める。デバッグの画面で変えた数値は、その上に重なる。is_changed と changed には入らない。
+static func rebase(values: Dictionary) -> void:
+	_base = values
+	apply(_changed)
+
+
+## コードに書いてある、既定の値。
+static func usual(key: String) -> Variant:
+	return items().filter(func(item: Item) -> bool: return item.key == key)[0].start
 
 
 ## 外から来た数値を確かめる。範囲に収め、刻みに合わせ、既定と同じものは除く。

@@ -653,7 +653,7 @@ func vote(id: int, number: int) -> void:
 		p.vote = number
 
 
-## 次のラウンドを始める。ラウンドの記録を0にして、全員を投票で決まったマップに出し直す。全体の記録は残す。
+## 次のラウンドを始める。ラウンドの記録を0にして、全員を、投票かルールで決まったマップに出し直す。全体の記録は残す。
 func _start_round() -> void:
 	for p: Fighter in players.values():
 		p.kills = 0
@@ -665,7 +665,7 @@ func _start_round() -> void:
 	var first: Array[int] = MapVote.leaders(votes)
 	won_votes = votes.count(first[0])
 	tied_maps = first.size()
-	change_map(MapVote.pick(votes, random))
+	change_map(MapVote.FIXED if MapVote.FIXED != 0 else MapVote.pick(votes, random))
 
 
 func _act(dt: float) -> void:

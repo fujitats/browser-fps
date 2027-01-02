@@ -90,6 +90,7 @@ func _ready() -> void:
 	menu.display.max_fps_changed.connect(_on_max_fps_changed)
 	menu.sensitivity.changed.connect(_on_sensitivity_changed)
 	menu.bot_level_changed.connect(_on_bot_level_changed)
+	menu.rules.changed.connect(_on_room_changed)
 	hud.select.chosen.connect(_on_skill_chosen)
 	_show_reticle()
 	_show_volume()
@@ -97,6 +98,7 @@ func _ready() -> void:
 	_show_max_fps()
 	menu.sensitivity.show_values(_settings.sensitivities)
 	_show_bot_level()
+	_show_room()
 	if first_time:
 		menu.open_page(Menu.Page.HELP) # 初めての人には、操作方法を開いて見せる
 	_prepare_tuning()
@@ -187,12 +189,12 @@ func _fit_scale() -> void:
 
 func start() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED # ブラウザは、押した直後でないとマウスを固定させてくれない
-	_open("準備しています…", func() -> Session: return SoloSession.new(menu.player_name, Rules.SOLO_BOTS, null, first_map))
+	_open("準備しています…", func() -> Session: return SoloSession.new(menu.player_name, Rules.SOLO_BOTS, null, _start_map()))
 
 
 func create_room() -> void:
 	_open("部屋を作っています…", func() -> Session:
-		var session: HostSession = HostSession.new(menu.player_name, Rules.ROOM_BOTS if menu.online.with_bots else 0, make_network.call(), null, first_map)
+		var session: HostSession = HostSession.new(menu.player_name, Rules.ROOM_BOTS if menu.online.with_bots else 0, make_network.call(), null, _start_map())
 		session.listed = menu.online.listed
 		menu.invite.show_listing(session.listed, false)
 		session.listing_changed.connect(func(shown: bool) -> void: menu.invite.show_listing(true, shown))
@@ -242,6 +244,7 @@ func _open(message: String, make_session: Callable) -> void:
 	await arena.warm_up()
 	_joining = make_session.call()
 	_joining.set_bot_level(_settings.bot_level)
+	_joining.set_room(_settings.room)
 	_joining.wear(_settings.skin)
 	if Browser.round_seconds() > 0.0:
 		_joining.set_round_seconds(Browser.round_seconds())
@@ -266,6 +269,8 @@ func _on_entered() -> void:
 	play = Play.new(session, _now())
 	play.skill = _settings.skill
 	session.status_changed.connect(hud.show_notice)
+	session.room_changed.connect(func(_before: RoomRules) -> void: _show_room())
+	_show_room()
 	session.ended.connect(func(reason: String) -> void: _ended = reason)
 	session.snapshot_ready.connect(func(snapshot: Snapshot) -> void: soundscape.meet(snapshot.players, session.my_id))
 	play.event_happened.connect(_on_event)
@@ -311,6 +316,8 @@ func pause() -> void:
 func leave(message: String = "") -> void:
 	play.session.leave()
 	play = null
+	RoomRules.new().apply() # 人の部屋のルールを、次の試合に残さない
+	_show_room()
 	Tuning.apply(_own_rules)
 	_show_tuning()
 	_held.clear()
@@ -645,6 +652,26 @@ func _on_bot_level_changed(value: BotStrength.Level) -> void:
 	for session: Session in [_joining, play.session if play != null else null]:
 		if session != null: # 試合中のボットにも、すぐに効かせる
 			session.set_bot_level(value)
+
+
+## 参加者の画面では、ルールを選べないので届かない。
+func _on_room_changed(room: RoomRules) -> void:
+	_settings.room = room
+	_settings.save()
+	if _session() != null:
+		_session().set_room(room)
+	_show_room()
+
+
+## 人の部屋にいる間は、その部屋のルールを見せるだけにする。
+func _show_room() -> void:
+	var guest: bool = play != null and not play.session.is_host
+	menu.show_rules(play.session.room if guest else _settings.room, not guest)
+
+
+## 初めのマップ。ルールで決めてあれば、そのマップから始める。開発者が選んで起動したときは、そちらを使う。
+func _start_map() -> int:
+	return first_map if _testing_maps or _settings.room.map == RoomRules.VOTED else _settings.room.map
 
 
 func _show_bot_level() -> void:

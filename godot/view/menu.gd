@@ -11,7 +11,7 @@ signal fullscreen_pressed
 signal bot_level_changed(value: BotStrength.Level)
 
 ## 右の柱に開くもの
-enum Page { NONE, SETTINGS, HELP }
+enum Page { NONE, SETTINGS, RULES, HELP }
 
 ## 1280×720 の窓での大きさ。大きな窓では、文字や余白と一緒に MAX_SCALE 倍まで広げる
 const BASE: Vector2 = Vector2(1280.0, 720.0)
@@ -30,6 +30,7 @@ var display: DisplaySection = DisplaySection.new()
 var sensitivity: SensitivitySection = SensitivitySection.new()
 var sound: SoundSection = SoundSection.new()
 var bots: BotSection = BotSection.new()
+var rules: RulesPage = RulesPage.new()
 ## 設定に出す順番
 var _settings: Array[VBoxContainer] = [
 	display,
@@ -87,6 +88,7 @@ func _init() -> void:
 	_fill_pane()
 	resized.connect(_fit)
 	_fit()
+	show_rules(RoomRules.new(), true)
 	show_title()
 
 
@@ -164,6 +166,13 @@ func show_bot_level(value: BotStrength.Level) -> void:
 		level.show_level(value)
 
 
+## editable は、自分が決められるか。
+func show_rules(room: RoomRules, editable: bool) -> void:
+	var differences: PackedStringArray = room.differences()
+	_page_buttons[Page.RULES].text = "標準" if differences.is_empty() else "・".join(differences)
+	rules.show_rules(room, editable)
+
+
 ## 何も選んでいないときに矢印キーを押したら、いちばん主なボタンから選び始める。
 ## 先に選んでおくと、試合中に押していた Space で、一時停止した直後に押してしまう。
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -192,11 +201,13 @@ func _fill_rail() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title = MenuParts.make_column([MenuParts.make_row([MenuParts.make_caption("名前"), _name]), MenuParts.make_row([MenuParts.make_caption("スキン"), _skin]), _start, _title_level, MenuParts.make_gap(), online, _status])
 	_pause = MenuParts.make_column([_resume, MenuParts.make_text("開いている間も、試合は続きます。", "Small"), match_state, invite])
-	var rest: Control = Control.new() # 下の2段を、柱の下に寄せる
-	rest.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_page_buttons = {Page.SETTINGS: _page_button("設定", Page.SETTINGS), Page.HELP: _page_button("操作方法", Page.HELP)}
+	_page_buttons = {Page.SETTINGS: _page_button("設定", Page.SETTINGS), Page.RULES: _page_button("", Page.RULES), Page.HELP: _page_button("操作方法", Page.HELP)}
+	_page_buttons[Page.RULES].clip_text = true # 長くても、柱を広げない
+	_page_buttons[Page.RULES].text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var rules_row: HBoxContainer = MenuParts.make_row([MenuParts.make_caption("ルール"), _page_buttons[Page.RULES]])
+	rules_row.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END # ここから下を、柱の下に寄せる
 	_leave = MenuParts.make_button("退出してタイトルへ", leave_pressed)
-	_rail.add_child(MenuParts.make_column([MenuParts.make_row([mark, _heading]), MenuParts.make_gap(), _title, _pause, rest,
+	_rail.add_child(MenuParts.make_column([MenuParts.make_row([mark, _heading]), _title, _pause, rules_row,
 		MenuParts.make_row([_page_buttons[Page.SETTINGS], _page_buttons[Page.HELP], MenuParts.make_button("全画面", fullscreen_pressed)]), _leave]))
 
 
@@ -223,6 +234,7 @@ func _fill_pane() -> void:
 			section.add_child(MenuParts.make_gap())
 			section.move_child(section.get_child(-1), 0)
 		_pages[Page.SETTINGS].add_child(section)
+	_pages[Page.RULES] = rules
 	_pages[Page.HELP] = HelpPage.new()
 	for page: Page in _pages:
 		_pane.add_child(_pages[page])

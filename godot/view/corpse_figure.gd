@@ -83,10 +83,11 @@ func show_state(c: Snapshot.CorpseView) -> void:
 		return
 	position = Vector3(c.x, c.y, c.z)
 	_lay(clampf((Corpse.SECONDS - c.left) / FALL_SECONDS, 0.0, 1.0))
+	_ring.visible = Corpses.ABSORBED
 	_ring.scale = Vector3.ONE * Corpse.REACH
 	var opacity: float = opacity_at(c.left)
 	_ring_material.albedo_color.a = opacity * 0.6
-	_line.set_shader_parameter("opacity", opacity)
+	_line.set_shader_parameter("opacity", opacity if Corpses.ABSORBED else 0.0) # 取りに行けない体には、印を付けない
 	_paint(opacity, 0.0)
 	_gore.paint(clampf((Corpse.SECONDS - c.left) / CorpseGore.SOAK_SECONDS, 0.0, 1.0), opacity, 0.0)
 

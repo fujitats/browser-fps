@@ -46,6 +46,7 @@ func _fill() -> void:
 	_menu.bots.show_rule(true)
 	_menu.sound.show_volume({Settings.Volume.MASTER: 100, Settings.Volume.EFFECTS: 100})
 	_menu.display.show_fov(Settings.DEFAULT_FOV)
+	_menu.show_rules(RoomRules.from_dict({"clones": false, "absorb": false, "health": 2.0, "minutes": 10, "map": 2}), true)
 	_menu.show_status("部屋はありますが、この回線からはつながりませんでした。少し待ってからやり直すか、別の回線で試してください。")
 
 
@@ -125,7 +126,7 @@ func test_つまみの上でホイールを回すと_値は変わらず画面が
 func test_普通の窓と全画面では_どの画面もスクロールせずに収まる() -> void:
 	_fill()
 	for size: Vector2i in [NORMAL, Vector2i(1366, 768), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3440, 1440)]:
-		for page: Menu.Page in [Menu.Page.SETTINGS, Menu.Page.HELP]:
+		for page: Menu.Page in [Menu.Page.SETTINGS, Menu.Page.RULES, Menu.Page.HELP]:
 			for title: bool in [true, false]:
 				if title:
 					_menu.show_title()
@@ -155,7 +156,7 @@ func test_大きい窓では_文字もボタンも同じ割合で大きくなる
 func test_狭い窓でも_横にはみ出さない() -> void:
 	_fill()
 	for width: int in [480, 560, 800, 959, 960, 1280]:
-		for page: Menu.Page in [Menu.Page.SETTINGS, Menu.Page.HELP]:
+		for page: Menu.Page in [Menu.Page.SETTINGS, Menu.Page.RULES, Menu.Page.HELP]:
 			for title: bool in [true, false]:
 				if title:
 					_menu.show_title()

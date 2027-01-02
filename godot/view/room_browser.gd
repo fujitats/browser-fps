@@ -14,6 +14,8 @@ class Row extends PanelContainer:
 	var code: String
 	var title: FaceLabel = FaceLabel.new()
 	var detail: Label = Label.new()
+	## 既定と違うルール。なければ出さない
+	var rules: Label = Label.new()
 	var count: Label = Label.new()
 	var enter: Button = Button.new()
 
@@ -27,8 +29,12 @@ class Row extends PanelContainer:
 		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		detail.clip_text = true
 		detail.theme_type_variation = "Small"
+		rules.clip_text = true
+		rules.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		rules.mouse_filter = Control.MOUSE_FILTER_PASS # 入りきらない分は、カーソルを合わせると出る
 		texts.add_child(title)
 		texts.add_child(detail)
+		texts.add_child(rules)
 		enter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		for item: Control in [texts, count, enter]:
 			line.add_child(item)
@@ -39,6 +45,9 @@ class Row extends PanelContainer:
 		var left: int = ceili(card.left)
 		detail.text = "%s　%s" % [Arena.name_of(card.map),
 			"次のラウンドまで %d秒" % left if card.resting else "残り %d:%02d" % [floori(left / 60.0), left % 60]]
+		rules.text = "ルール: " + "・".join(card.room.differences())
+		rules.tooltip_text = "\n".join(card.room.differences())
+		rules.visible = not card.room.differences().is_empty()
 		count.text = "%d / %d人" % [card.humans, card.max_humans]
 		enter.disabled = not card.can_enter()
 		enter.text = "入れません" if not card.same_version else "満員" if card.is_full() else "入る"
