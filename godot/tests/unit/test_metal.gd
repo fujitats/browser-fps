@@ -33,3 +33,10 @@ func test_選んでいるものは_面の明るさによらず縁で分かる() 
 	var middle: int = image.get_height() >> 1
 	assert_gt(_ratio(image.get_pixel(0, middle), image.get_pixel(2, middle)), 7.0)
 	assert_eq(image.get_pixel(image.get_width() >> 1, middle).a, 0.0, "中は隠さない")
+
+
+## フォントの指定は、初回のインポートで読もうとしないように、ゲームを動かすときだけ効く(project.godot)。
+func test_ゲームを動かすと_指定したフォントで文字を出す() -> void:
+	assert_eq(ThemeDB.get_default_theme().default_font, load("res://assets/ui_font.tres"))
+	for key: String in ["editor_runtime", "template"]:
+		assert_eq(ProjectSettings.get_setting("gui/theme/custom_font." + key), "res://assets/ui_font.tres", key)

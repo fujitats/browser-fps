@@ -226,9 +226,12 @@ func _fit_height() -> void:
 	_scope_text.add_theme_font_size_override("font_size", _scaled(16, SCOPE_TEXT_SIZE))
 	_dead.add_theme_font_size_override("font_size", _scaled(26, 0.06))
 	_dead.offset_bottom = 0.0
-	_scope_text.offset_bottom = 0.0 # 前の大きさが残らないよう、文字の高さまで縮める
 	_kills.offset_bottom = -minf(20.0, size.y * KILL_BOTTOM)
 	_kills.offset_top = _kills.offset_bottom
+	# スコープの文字は、撃破の行が最も多いときの上端に届くなら、その分だけ上げる。行が出ていなくても場所を空けておく
+	var kills_top: float = size.y + _kills.offset_bottom - KILL_LINES * ceilf(get_theme_default_font().get_height(_kill_size()))
+	_scope_text.offset_top = minf(0.0, kills_top - size.y * SCOPE_TEXT_TOP - _scope_text.get_minimum_size().y)
+	_scope_text.offset_bottom = _scope_text.offset_top # 前の大きさが残らないよう、文字の高さまで縮める
 	for line: Label in _kills.get_children():
 		line.add_theme_font_size_override("font_size", _kill_size())
 
