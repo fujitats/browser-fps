@@ -44,9 +44,11 @@ const randomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (
 
 // 相手とつなぐ設定。PeerJS は新しい相手とつなぐたびにこれを読むので、中身を替えれば、開いたままの部屋にも効く
 const config = {};
+// 中継サーバーの接続情報がないときの設定。PeerJS の既定には PeerJS の中継サーバーも入っているので使わない
+const DIRECT = [{ urls: 'stun:stun.l.google.com:19302' }];
 async function refreshConfig(asked = relayServers()) {
   const iceServers = await asked;
-  Object.assign(config, window.peerjs.util.defaultConfig, iceServers && { iceServers });
+  Object.assign(config, window.peerjs.util.defaultConfig, { iceServers: iceServers ?? DIRECT });
   // ?relay=1 は、直接つながらない回線を想定して中継サーバー経由だけにする(確認用)
   if (new URLSearchParams(location.search).has('relay')) config.iceTransportPolicy = 'relay';
 }

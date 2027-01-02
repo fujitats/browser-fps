@@ -12,12 +12,28 @@ function address() {
   return Number(params.get('turn')) ? `http://localhost:${Number(params.get('turn'))}/` : '';
 }
 
+const PLACE = String.raw`(?:\[[\da-f:.]+\]|[\w.-]+)(?::(\d{1,5}))?`;
+const STUN = new RegExp(`^stuns?:${PLACE}$`, 'i'), TURN = new RegExp(`^turns?:${PLACE}(?:\\?transport=(?:udp|tcp))?$`, 'i');
+const filled = (text) => typeof text === 'string' && text !== '';
+/** 中継に使える一覧か。1つでも不完全だと、ブラウザーは直接の接続まで断る。中継サーバーがない一覧も、受け取れなかったことにする。 */
+function usable(list) {
+  let relays = 0;
+  return Array.isArray(list) && list.every((server) => {
+    const urls = [server?.urls].flat();
+    return urls.length > 0 && urls.every((url) => {
+      const turn = TURN.exec(url), found = turn ?? STUN.exec(url);
+      if (turn) relays++;
+      return found && Number(found[1] ?? 1) <= 65535 && (!turn || (filled(server.username) && filled(server.credential)));
+    });
+  }) && relays > 0;
+}
+
 async function ask(url) {
   try {
     const answer = await fetch(url, { signal: AbortSignal.timeout(ANSWER) });
     if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
     const { iceServers } = await answer.json();
-    if (!Array.isArray(iceServers) || !iceServers.length || !iceServers.every((s) => s?.urls)) throw new Error('一覧の形が違います');
+    if (!usable(iceServers)) throw new Error('一覧が不完全です');
     servers = iceServers;
     got = Date.now();
   } catch (e) { console.info('中継サーバーの接続情報を受け取れません:', e.message); } // 前に受け取ったものがあれば、それを使い続ける
