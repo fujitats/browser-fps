@@ -198,6 +198,7 @@ func event(e: GameEvent, my_id: int, stage: int = 1) -> void:
 		GameEvent.Kind.KILL when mine:
 			var kill: SoundCue = SoundCue.new(SoundCue.Name.CLONE_KILL if e.target_clone else SoundCue.Name.KILL)
 			kill.stage = stage
+			kill.bounty = e.bounty
 			_sounds.play(kill)
 		GameEvent.Kind.ABSORB when mine:
 			_sounds.play_name(SoundCue.Name.ABSORB)

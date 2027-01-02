@@ -1,6 +1,6 @@
 class_name KillStyle
 extends RefCounted
-## 倒したときの見た目の強さ。続けて倒した段階ごとに派手にし、1人目が分身のときだけ控えめにする。数値はここだけで決める。
+## 倒したときの見た目の強さ。続けて倒した段階ごとに派手にし、1人目が分身のときだけ控えめにする。懸賞金のかかった1位を倒したときは、どの段階よりも派手にする。数値はここだけで決める。
 
 ## 爆ぜる前に、形を止めて見せる秒。試合は止めず、絵だけを止める
 const HOLD: float = 0.05
@@ -21,11 +21,14 @@ var glow: float
 ## 画面の傾き(ラジアン)と、寄る割合。どちらも画面の中心は動かないので、狙いはずれない
 var roll: float
 var zoom: float
-## 光の色。熱くなるように、白から濃いオレンジへ変える。赤は、自分が撃たれたときの縁の色と紛れるので使わない
+## 光の色。熱くなるように、白から濃いオレンジへ変える。赤は、自分が撃たれたときの縁の色と紛れるので使わない。懸賞金のときは、その人の輪郭の線と同じピンク寄りの赤
 var color: int
+## 照準から外へ広がる輪の数と、照準のまわりの印と縁の光を出しておく秒。懸賞金のときだけ、輪を出して長く残す
+var rings: int
+var seconds: float
 
 
-func _init(numbers: Array) -> void:
+func _init(numbers: Array, p_rings: int = 0, p_seconds: float = 0.5) -> void:
 	drops = numbers[0]
 	speed = numbers[1]
 	stains = numbers[2]
@@ -37,6 +40,8 @@ func _init(numbers: Array) -> void:
 	roll = deg_to_rad(numbers[8])
 	zoom = numbers[9]
 	color = numbers[10]
+	rings = p_rings
+	seconds = p_seconds
 
 
 static var _clone: KillStyle = KillStyle.new([16, 3.0, 2, 0.28, 0.75, 13.0, 0, 0.0, 0.0, 0.0, 0xffc98a])
@@ -47,8 +52,11 @@ static var _stages: Array[KillStyle] = [
 	KillStyle.new([136, 7.0, 13, 0.78, 2.7, 38.0, 12, 0.48, 1.2, 0.038, 0xffa012]),
 	KillStyle.new([170, 7.8, 16, 0.88, 3.1, 44.0, 16, 0.55, 1.5, 0.045, 0xff7a00]),
 ]
+static var _bounty: KillStyle = KillStyle.new([230, 8.8, 20, 1.0, 3.8, 52.0, 24, 0.85, 2.2, 0.065, Outline.WANTED_COLOR], 3, 0.9)
 
 
 ## stage は続けて倒した段階(KillStreak.stage)。2人目からは、分身でも本人と同じ強さにする。
-static func of(clone: bool, stage: int) -> KillStyle:
+static func of(clone: bool, stage: int, bounty: bool = false) -> KillStyle:
+	if bounty:
+		return _bounty
 	return _clone if clone and stage <= 1 else _stages[clampi(stage, 1, _stages.size()) - 1]

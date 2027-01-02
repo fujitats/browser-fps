@@ -551,6 +551,10 @@ static func from_event(e: GameEvent) -> Dictionary:
 			var kill: Dictionary = {"type": "kill", "by": e.by, "target": e.target, "byName": e.by_name, "targetName": e.target_name}
 			if e.target_clone: # 分身を倒したときだけに付ける欄
 				kill.targetClone = true
+			if e.gained > 0: # 点が入ったときだけに付ける欄
+				kill.gained = e.gained
+			if e.bounty: # 懸賞金のかかった1位を倒したときだけに付ける欄
+				kill.bounty = true
 			return _with_looks(kill, {"byLook": e.by_look, "targetLook": e.target_look})
 		GameEvent.Kind.SCAN:
 			var marks: Variant = null # まだ使えなかったときは null
@@ -609,6 +613,11 @@ static func to_event(value: Variant) -> GameEvent:
 		if e.kind == GameEvent.Kind.KILL:
 			e.target_look = _to_look(d, "targetLook")
 	e.target_clone = _flag(d, "targetClone")
+	if d.has("gained"):
+		if not _is(d.gained, Is.COUNT):
+			return null
+		e.gained = int(d.gained)
+	e.bounty = _flag(d, "bounty")
 	e.healed = int(_number(d, "healed"))
 	e.corpse = int(_number(d, "corpse"))
 	e.name = _text(d, "name")

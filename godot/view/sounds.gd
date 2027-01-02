@@ -61,6 +61,9 @@ static func _common() -> Array[SoundCue]:
 			var kill: SoundCue = SoundCue.new(sound)
 			kill.stage = stage
 			cues.append(kill)
+	var wanted: SoundCue = SoundCue.new(SoundCue.Name.KILL)
+	wanted.bounty = true
+	cues.append(wanted)
 	for sound: SoundCue.Name in FROM_OTHERS:
 		for kind: Footing.Kind in kinds if sound in ON_FLOOR else kinds.slice(0, 1):
 			for far: bool in [false, true] if sound in SkinSounds.SHOTS else [false]:

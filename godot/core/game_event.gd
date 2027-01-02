@@ -44,6 +44,10 @@ var by_look: SkinLook = null
 var target_look: SkinLook = null
 ## 倒されたのが分身か
 var target_clone: bool = false
+## 倒した側に入った点(0.1 点が 1)。自分の分身を倒したときは 0
+var gained: int = 0
+## 倒されたのが、懸賞金のかかった1位か(KILL)
+var bounty: bool = false
 ## 吸収された体の番号(Corpse.id)
 var corpse: int = 0
 ## 吸収した人の体力が、実際に戻った量

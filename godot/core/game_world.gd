@@ -599,17 +599,21 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 	victim.deaths += 1
 	victim.total_deaths += 1
 	victim.respawn_at = time + Rules.RESPAWN_DELAY
+	var bounty: bool = victim.owner == 0 and victim.id == wanted
+	var gained: int = 0
 	var scorer: Fighter = players.get(shooter.side()) # 分身が倒した分は、持ち主の得点になる
 	if scorer != null:
 		if victim.owner == 0:
 			scorer.kills += 1
 			scorer.total_kills += 1
-			if victim.id == wanted:
+			if bounty:
 				scorer.bounties += 1
 				scorer.total_bounties += 1
+			gained = Points.gain(false, bounty)
 		elif not shooter.is_ally(victim): # 自分の分身を倒しても、得点にはならない
 			scorer.clone_kills += 1
 			scorer.total_clone_kills += 1
+			gained = Points.gain(true, false)
 	var kill: GameEvent = GameEvent.new(GameEvent.Kind.KILL)
 	kill.by = shooter.id
 	kill.target = victim.id
@@ -618,6 +622,8 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 	kill.by_look = SkinLook.of(shooter)
 	kill.target_look = SkinLook.of(victim)
 	kill.target_clone = victim.owner != 0
+	kill.gained = gained
+	kill.bounty = bounty
 	_events.append(kill)
 
 
