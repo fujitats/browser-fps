@@ -22,10 +22,23 @@ func test_ホームと設定の部品に_色が付いていない() -> void:
 					assert_almost_eq(image.get_pixel(image.get_width() >> 1, y).s, 0.0, 0.001, "%s の %s" % [type, name])
 
 
-func test_ボタンの面のどの高さでも_文字が読める() -> void:
-	for row: Array in [[MenuLook.BLOCK, MenuLook.TEXT], [MenuLook.LIT, MenuLook.DARK_TEXT], [MenuLook.BLOCK_SIDE, MenuLook.SOFT], [MenuLook.LIT, RoundVote.DARK_SOFT]]:
-		for i: int in 21:
-			assert_gt(_ratio(Metal.shade(row[0], i / 20.0), Shapes.color(row[1])), 4.5, "面 %x の上の文字 %x" % row)
+func test_押すものの平らな面で_文字が読める() -> void:
+	for row: Array in [[MenuLook.BLOCK, MenuLook.TEXT], [MenuLook.LIT, MenuLook.DARK_TEXT], [MenuLook.BLOCK, MenuLook.SOFT], [MenuLook.LIT, RoundVote.DARK_SOFT]]:
+		assert_gt(_ratio(Shapes.color(row[0]), Shapes.color(row[1])), 4.5, "面 %x の上の文字 %x" % row)
+
+
+func test_土台のどこに光が映っても_薄い文字まで読める() -> void:
+	for face: int in [MenuLook.BACK, MenuLook.PANE]:
+		for i: int in 441:
+			var at: Vector2 = Vector2(i % 21, floori(i / 21.0)) / 20.0
+			assert_gt(_ratio(Metal.sheet(face, at.x, at.y), Shapes.color(MenuLook.SOFT)), 4.5, "土台 %x の %s" % [face, at])
+
+
+func test_押すものは_面が1色で平ら() -> void:
+	var theme: Theme = MenuLook.theme(1.0)
+	for kind: String in ["Button", "Primary", "Ready"]:
+		for state: String in ["normal", "pressed", "disabled"]:
+			assert_is(theme.get_stylebox(state, kind), StyleBoxFlat, "%s の %s" % [kind, state])
 
 
 func test_選んでいるものは_面の明るさによらず縁で分かる() -> void:

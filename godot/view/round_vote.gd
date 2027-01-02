@@ -13,6 +13,8 @@ const MAX_SCALE: float = 2.0
 const CARD: Vector2 = Vector2(372.0, 176.0)
 const GAP: float = 16.0
 const PAD: float = 12.0
+## 土台の板を、カードの外へ広げる幅
+const PLATE: float = 24.0
 const COLUMNS: int = 3
 ## カードの並びの上と下に、文字のために空ける高さ
 const HEAD: float = 112.0
@@ -159,6 +161,7 @@ func _draw() -> void:
 		return
 	var k: float = _scale
 	var top: float = _cards[0].rect.position.y - HEAD * k
+	draw_style_box(Metal.wall(MenuLook.PANE, 0.94, k), Rect2(_cards[0].rect.position.x - PLATE * k, top - 6.0 * k, 0.0, 0.0).expand(_cards[-1].rect.end + Vector2(PLATE, 76.0) * k))
 	_line("次のマップに投票", top + 34.0 * k, 30.0, MenuLook.TEXT)
 	_line("締め切りまで %d秒" % _seconds, top + 68.0 * k, 22.0, Hud.WARM_COLOR if _seconds <= HURRY_SECONDS else MenuLook.TEXT)
 	_line("%d人中 %d人が投票しました" % [_people, _voted], top + 94.0 * k, 15.0, MenuLook.SOFT)
@@ -174,9 +177,8 @@ func _draw() -> void:
 func _draw_card(card: Card) -> void:
 	var k: float = _scale
 	var mine: bool = card.number == _mine
-	var depth: float = 5.0 * k
 	draw_card(self, card.rect, k, mine)
-	var side: float = card.rect.size.y - PAD * 2.0 * k - depth
+	var side: float = card.rect.size.y - PAD * 2.0 * k
 	var at: Vector2 = card.rect.position + Vector2(PAD, PAD) * k
 	draw_texture_rect(card.picture, Rect2(at, Vector2(side, side)), false)
 	var strong: int = MenuLook.DARK_TEXT if mine else MenuLook.TEXT
@@ -201,7 +203,7 @@ func _draw_card(card: Card) -> void:
 
 ## 選ぶカードの面。mine は、今選んでいるもの。スキルを選ぶ画面でも使う。
 static func draw_card(on: CanvasItem, rect: Rect2, k: float, mine: bool) -> void:
-	on.draw_style_box(Metal.block(MenuLook.LIT if mine else MenuLook.BLOCK, MenuLook.LIT_SIDE if mine else MenuLook.BLOCK_SIDE, k, 5.0), rect)
+	on.draw_style_box(MenuLook.plate(MenuLook.LIT if mine else MenuLook.BLOCK, MenuLook.LIT if mine else MenuLook.BLOCK_EDGE, k), rect)
 
 
 func _line(text: String, baseline: float, font_size: float, rgb: int) -> void:

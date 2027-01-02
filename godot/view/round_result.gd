@@ -28,13 +28,12 @@ func _init() -> void:
 		add_child(cover)
 	var plate: PanelContainer = PanelContainer.new()
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var wall: StyleBoxTexture = Metal.wall(MenuLook.PANE, 0.94, 1.0)
+	var wall: StyleBoxTexture = Metal.wall(MenuLook.PANE, 0.96, 1.0, 24.0) # 板は表の外へ広げて描くだけで、表の大きさは変えない
 	wall.set_content_margin_all(0.0)
-	wall.set_expand_margin_all(24.0) # 板は表の外へ広げて描くだけで、表の大きさは変えない
 	plate.add_theme_stylebox_override("panel", wall)
 	center.add_child(plate)
 	plate.add_child(_box)
-	Metal.polish(_title)
+	Metal.polish(_title, true)
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.add_theme_constant_override("separation", 0)
 	_box.add_child(_title)

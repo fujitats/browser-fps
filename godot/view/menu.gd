@@ -178,7 +178,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _fill_rail() -> void:
 	_rail.theme_type_variation = "Rail"
-	Metal.polish(_heading)
+	Metal.polish(_heading, true)
 	_columns.add_child(_rail)
 	var mark: MenuMark = MenuMark.new()
 	MenuParts.keep_size(mark, Vector2(MARK_SIZE, MARK_SIZE))

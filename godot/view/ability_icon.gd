@@ -11,6 +11,8 @@ const LIGHT: int = MenuLook.LIT
 const DIM: int = MenuLook.OFF_TEXT
 ## 右上と左下の角を落とした枠。上の真ん中から時計回り
 const EDGE: PackedVector2Array = [Vector2(24, 2), Vector2(38, 2), Vector2(46, 10), Vector2(46, 46), Vector2(10, 46), Vector2(2, 38), Vector2(2, 2), Vector2(24, 2)]
+## 左上から映る斜めの光
+const SHEEN: PackedVector2Array = [Vector2(4, 4), Vector2(30, 4), Vector2(4, 30)]
 
 var kind: Kind
 var skill: Skill.Kind = Skill.Kind.SCAN
@@ -35,7 +37,7 @@ func _init(p_kind: Kind) -> void:
 	key.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	key.add_theme_font_size_override("font_size", 10)
 	key.add_theme_color_override("font_color", Shapes.color(MenuLook.DARK_TEXT))
-	var plate: StyleBoxTexture = Metal.block(MenuLook.LIT, MenuLook.LIT_SIDE, 1.0)
+	var plate: StyleBoxFlat = MenuLook.plate(MenuLook.LIT, MenuLook.LIT, 1.0)
 	plate.content_margin_left = 5.0
 	plate.content_margin_right = 5.0
 	key.add_theme_stylebox_override("normal", plate)
@@ -97,6 +99,8 @@ func _draw() -> void:
 	var line: Color = _lit(DIM if shown.state in [Ability.State.COOLING, Ability.State.OFF] else LIGHT, light)
 	var face: int = MenuLook.LIT if active else MenuLook.BLOCK_SIDE # 効果が続いている間は、明るい面に暗い絵にする
 	Metal.fill(self, EDGE.slice(0, EDGE.size() - 1), Color(_lit(face, light), 0.86), Color(_lit(MenuLook.SOFT if active else MenuLook.WELL, light), 0.86))
+	draw_colored_polygon(SHEEN, Color(1.0, 1.0, 1.0, 0.35 if active else 0.1))
+	draw_polyline(EDGE, Color(0.0, 0.0, 0.0, 0.6), 5.0, true)
 	draw_polyline(EDGE, Color(1.0, 1.0, 1.0, 0.22), 2.0, true)
 	var points: PackedVector2Array = rim(shown.fill)
 	if points.size() > 1:

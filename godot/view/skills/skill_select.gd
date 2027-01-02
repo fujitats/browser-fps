@@ -99,7 +99,7 @@ func _draw() -> void:
 	var first: Rect2 = card(0)
 	var k: float = _scale
 	var band: Rect2 = Rect2(0.0, first.position.y - HEAD * k, size.x, (HEAD + CARD.y + FOOT) * k)
-	draw_style_box(Metal.wall(MenuLook.BACK, 0.8, k), band)
+	draw_style_box(Metal.wall(MenuLook.BACK, 0.86, k, 0.0, false), band)
 	var head: String = "スキルを選ぶ"
 	if _wait > 0:
 		head += "　次に使えるまで %d秒（替えても変わりません）" % _wait
