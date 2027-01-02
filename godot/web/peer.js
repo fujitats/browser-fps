@@ -1,4 +1,5 @@
 // PeerJS(無料の公開サーバー)を知っているのはこのファイルだけ。
+import { relayServers } from './relay.js';
 const LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
 const LIB_INTEGRITY = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
 const PREFIX = 'blockarena-v1-';
@@ -11,11 +12,12 @@ const BOARD = PREFIX + (new URLSearchParams(location.search).get('debug') === '1
 const BOARD_AGAIN = 10000; // 空いた場所を取り直す・訪ね直すまで
 const BOARD_ANSWER = 10000; // 訪ねた場所の返事を待つ長さ。誰もいなければ、公開サーバーは約5秒で知らせる
 const BOARD_VISITORS = 32; // 1つの部屋が同時に知らせる相手の上限
+const RELAY_CHECK = 600000; // 中継サーバーの接続情報が古くなっていないかを見る間隔
 
 export class NetError extends Error {}
 
 const SERVICE_DOWN = '接続サービスにつながりません。通信状態を確認して、少し待ってからやり直してください。';
-const P2P_FAILED = '相手と直接つながりませんでした。会社や学校の回線、一部の携帯回線では接続できないことがあります。別の回線で試してください。';
+const UNREACHABLE = '部屋はありますが、この回線からはつながりませんでした。少し待ってからやり直すか、別の回線で試してください。';
 
 function loadLibrary() {
   if (window.Peer) return Promise.resolve();
@@ -37,10 +39,19 @@ export function normalizeCode(text) {
 
 const randomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => ALPHABET[n % ALPHABET.length]).join('');
 
-// ?relay=1 は、直接つながらない回線を想定して中継サーバー経由だけにする(確認用)
+// 相手とつなぐ設定。PeerJS は新しい相手とつなぐたびにこれを読むので、中身を替えれば、開いたままの部屋にも効く
+const config = {};
+async function refreshConfig(asked = relayServers()) {
+  const iceServers = await asked;
+  Object.assign(config, window.peerjs.util.defaultConfig, iceServers && { iceServers });
+  // ?relay=1 は、直接つながらない回線を想定して中継サーバー経由だけにする(確認用)
+  if (new URLSearchParams(location.search).has('relay')) config.iceTransportPolicy = 'relay';
+}
+/** 部品と、つなぐ設定をそろえる。どの接続よりも先に呼ぶ。 */
+const prepare = async () => { const asked = relayServers(); await loadLibrary(); await refreshConfig(asked); };
+
 function peerOptions() {
-  const params = new URLSearchParams(location.search), options = {};
-  if (params.has('relay')) options.config = { ...window.peerjs.util.defaultConfig, iceTransportPolicy: 'relay' };
+  const params = new URLSearchParams(location.search), options = { config };
   // 自動確認では ?debug=1&signal=ポート番号 で、このPCの中の接続サーバー(tools/signal.ps1)を使う
   const port = Number(params.get('signal'));
   if (params.has('debug') && port) Object.assign(options, { host: 'localhost', port, path: '/', secure: false });
@@ -99,10 +110,12 @@ function keepRegistered(peer, onStatus) {
     setTimeout(() => { if (!peer.destroyed && peer.disconnected) peer.reconnect(); }, 3000);
   });
   peer.on('open', () => onStatus(''));
+  const timer = setInterval(refreshConfig, RELAY_CHECK);
+  peer.on('close', () => clearInterval(timer));
 }
 
 export async function hostRoom({ onJoin, onStatus }) {
-  await loadLibrary();
+  await prepare();
   let peer, code;
   for (let attempt = 0; !peer; attempt++) {
     code = randomCode();
@@ -120,20 +133,20 @@ export async function hostRoom({ onJoin, onStatus }) {
 }
 
 export async function joinRoom(code) {
-  await loadLibrary();
+  await prepare();
   const peer = await openPeer(undefined);
   return new Promise((resolve, reject) => {
     let joined = false;
     // つながった後の接続サービスの不調は、対戦(直接の接続)に影響しないので無視する
     const fail = (message) => { if (joined) return; clearTimeout(timer); peer.destroy(); reject(new NetError(message)); };
-    const timer = setTimeout(() => fail(P2P_FAILED), CONNECT_TIMEOUT);
+    const timer = setTimeout(() => fail(UNREACHABLE), CONNECT_TIMEOUT);
     peer.on('error', (e) => console.info('PeerJS:', e.type, e.message) || fail(e.type === 'peer-unavailable'
       ? '部屋が見つかりません。招待コードを確認してください。部屋を作った人が退出した可能性もあります。'
-      : e.type === 'webrtc' ? P2P_FAILED : SERVICE_DOWN));
+      : e.type === 'webrtc' ? UNREACHABLE : SERVICE_DOWN));
     peer.on('disconnected', () => console.info('PeerJS: disconnected'));
     const conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
     const link = wrap(conn);
-    link.onClose = () => fail(P2P_FAILED);
+    link.onClose = () => fail(UNREACHABLE);
     conn.on('open', () => {
       clearTimeout(timer);
       joined = true;
@@ -184,12 +197,12 @@ export function listRoom(onListed) {
 }
 
 /**
- * 一覧を見る。部屋とつながるたびに onFound(link) を、全部の場所を一度見終えるたびに onSearched() を呼ぶ。
+ * 一覧を見る。部屋とつながるたびに onFound(link) を、全部の場所を一度見終えるたびに onSearched(部屋はあるのにつながらなかった数) を呼ぶ。
  * wanted() は、まだ見ているか。用意を待つ間に閉じられていたら、知らない人の部屋へはつながない。
  */
 export async function watchRooms({ onFound, onSearched, wanted }) {
   const nothing = { close() {} };
-  await loadLibrary();
+  await prepare();
   if (!wanted()) return nothing;
   const peer = await openPeer(undefined), visits = new Map();
   if (!wanted()) { peer.destroy(); return nothing; }
@@ -198,22 +211,25 @@ export async function watchRooms({ onFound, onSearched, wanted }) {
   peer.on('error', (e) => { if (e.type === 'peer-unavailable') for (const [id, visit] of visits) if (e.message.endsWith(id)) visit.nobody(); });
   const visit = (id) => new Promise((done) => {
     const conn = peer.connect(id, { reliable: true, serialization: 'json' });
-    if (!conn) { done(); return; }
-    const end = () => { clearTimeout(limit); if (visits.get(id) === mine) visits.delete(id); done(); };
+    if (!conn) { done(false); return; }
+    const line = conn.peerConnection; // 切れると conn からは外れる
+    let met = false;
+    // 相手の返事(remoteDescription)は接続サービスを通って届くので、つながらなくても部屋があると分かる
+    const end = () => { clearTimeout(limit); if (visits.get(id) === mine) visits.delete(id); done(!met && !!line?.remoteDescription); };
     const mine = { nobody: () => { if (!conn.open) { conn.close(); end(); } } };
     const limit = setTimeout(mine.nobody, BOARD_ANSWER);
     visits.set(id, mine);
     const link = wrap(conn);
-    conn.on('open', () => { clearTimeout(limit); onFound(link); done(); });
+    conn.on('open', () => { met = true; clearTimeout(limit); onFound(link); done(false); });
     conn.on('close', end);
     conn.on('iceStateChanged', (state) => { if (state === 'failed') { conn.close(); end(); } });
   });
   const search = async () => {
     if (!peer.disconnected) {
       const empty = Array.from({ length: BOARD_PLACES }, (_, i) => BOARD + i).filter((id) => !visits.has(id));
-      await Promise.all(empty.map(visit));
+      const missed = await Promise.all(empty.map(visit));
       if (peer.destroyed) return;
-      onSearched();
+      onSearched(missed.filter(Boolean).length);
     }
     timer = setTimeout(search, BOARD_AGAIN);
   };

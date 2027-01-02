@@ -9,6 +9,8 @@ desktop.ini
 *.log
 .env
 .env.*
+.dev.vars*
+.wrangler/
 .claude/
 
 # 公開するもの(tools/ci/build-site.sh が作る)

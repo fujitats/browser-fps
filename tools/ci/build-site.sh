@@ -15,7 +15,7 @@ cp godot/licenses.txt _site/
 cp godot/web/*.js _site/
 for old in godot js; do cp tools/ci/moved.html "_site/$old/index.html"; done
 
-for file in index.html index.js index.wasm index.pck licenses.txt net.js peer.js background.js mouse.js godot/index.html js/index.html; do
+for file in index.html index.js index.wasm index.pck licenses.txt net.js peer.js relay.js relay-url.js background.js mouse.js godot/index.html js/index.html; do
   [ -s "_site/$file" ] || fail "$file がありません。上の書き出しのエラーを見てください。"
 done
 # GitHub Pages は COOP/COEP のヘッダーを付けられないので、スレッドを使う書き出しだと起動しない

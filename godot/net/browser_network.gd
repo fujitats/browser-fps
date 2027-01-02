@@ -81,4 +81,4 @@ func poll() -> void:
 			"listed":
 				listing_changed.emit(event[1])
 			"searched":
-				searched.emit()
+				searched.emit(int(event[1]))
