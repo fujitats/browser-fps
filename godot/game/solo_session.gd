@@ -59,8 +59,8 @@ func send_pose(pose: Pose) -> void:
 	_world.move(my_id, pose)
 
 
-func fire(pose: Pose, view_time: float, scoped: bool) -> void:
-	_world.shoot_from(my_id, pose, view_time, scoped)
+func fire(pose: Pose, view_time: float, scoped: bool, shotgun: bool = false) -> void:
+	_world.shoot_from(my_id, pose, view_time, scoped, shotgun)
 
 
 func reload(life: int) -> void:

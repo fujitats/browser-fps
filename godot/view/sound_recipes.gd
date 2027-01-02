@@ -74,6 +74,9 @@ static func make(cue: SoundCue) -> SoundSpec:
 			s.clip(SoundClips.Kind.HEAVY_FAR if cue.far else SoundClips.Kind.HEAVY, cue.take, GUN_FAR if cue.far else 1.0)
 			s.clip(SoundClips.Kind.BOOM, cue.take, HEAVY_BOOM_FAR if cue.far else HEAVY_BOOM)
 			s.volume *= heavy_held(cue.far, cue.blocked)
+		SoundCue.Name.SHOTGUN:
+			_gun(s, cue, 1.0, GUN_NEAR * 1.3)
+			ShotgunSound.add_to(s, cue)
 		SoundCue.Name.RELOAD: # 弾倉を外し、差し込み、引いて戻すまでの1続きの録音
 			_place(s, OWN, 0.35, 0.06)
 			s.clip(SoundClips.Kind.RELOAD, 0, 0.8)

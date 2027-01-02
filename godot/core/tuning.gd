@@ -114,7 +114,7 @@ static func _group(name: String, items_of_group: Array[Item]) -> Group:
 
 ## where は "Rules.WALK_SPEED" のような、コードでの場所。
 static func _item(where: String, label: String, unit: String, low: float, high: float, step: float, note: String = "") -> Item:
-	var owners: Dictionary[String, Script] = {"Rules": Rules, "Clone": Clone, "RoundClock": RoundClock, "BotBrain": BotBrain}
+	var owners: Dictionary[String, Script] = {"Rules": Rules, "Shotgun": Shotgun, "Clone": Clone, "RoundClock": RoundClock, "BotBrain": BotBrain}
 	return _item_of(owners[where.get_slice(".", 0)], where.get_slice(".", 1), where, label, unit, low, high, step, note)
 
 
@@ -146,6 +146,11 @@ static func _make_groups() -> Array[Group]:
 			_item("Rules.FIRE_INTERVAL", "連射の間隔", "秒", 0.04, 1, 0.01, "短いほど速く撃てます"),
 			_item("Rules.MAGAZINE", "一度に込める弾の数", "発", 1, 100, 1, "増やした分は、次のリロードから入ります"),
 			_item("Rules.RELOAD_TIME", "リロードの時間", "秒", 0.1, 5, 0.1),
+		]),
+		_group("ショットガン", [
+			_item("Shotgun.PELLETS", "1回で出る散弾の数", "発", 1, 20, 1, "威力は弾の数で分けます。全部当たると、スコープの一発と同じです"),
+			_item("Shotgun.SPREAD", "散る範囲の大きさ", "", 0, 0.3, 0.005, "0.01 で、10m 先の約10cm"),
+			_item("Shotgun.HOLD", "スコープに切り替わるまでの、右クリックの長さ", "秒", 0.05, 0.5, 0.01, "これより短く離すと、ショットガンを撃ちます"),
 		]),
 		_group("弾の散り", [
 			_item("Rules.SPREAD_MAX", "撃ち続けたときの散りの大きさ", "", 0, 0.2, 0.005, "0.01 で、10m 先の約10cm"),

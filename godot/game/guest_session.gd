@@ -58,8 +58,8 @@ func send_pose(pose: Pose) -> void:
 	_network.send(_link, Wire.with_pose("state", pose))
 
 
-func fire(pose: Pose, view_time: float, scoped: bool) -> void:
-	_network.send(_link, Wire.fire(pose, view_time, scoped))
+func fire(pose: Pose, view_time: float, scoped: bool, shotgun: bool = false) -> void:
+	_network.send(_link, Wire.fire(pose, view_time, scoped, shotgun))
 
 
 func reload(life: int) -> void:

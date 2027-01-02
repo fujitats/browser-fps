@@ -18,6 +18,8 @@ const LOOK_EVERY: int = 4
 ## まとめ撃ちを使う、残りの弾の下限と、相手までの遠さの上限(m)
 const FULL_SHOT_AMMO: int = 8
 const FULL_SHOT_RANGE: float = 25.0
+## 構え終わったときにこれより近ければ、まとめ撃ちは頭への一発ではなく、体へのショットガンにする(m)
+const SHOTGUN_RANGE: float = 6.0
 ## まとめ撃ちの前に、頭を狙って構える秒
 const FULL_SHOT_AIM: float = 0.35
 ## これより近ければ、間合いを詰めない
@@ -266,9 +268,12 @@ func _use_fight_skills(world: GameWorld, strength: BotStrength, dt: float) -> vo
 			_strayed = true
 
 
-## 残りの弾をまとめて、頭へ撃つ。ぶれと弾の数の決まりは、通常の射撃や人の一発と同じ。
+## 残りの弾をまとめて、頭へ撃つ。すぐ近くなら、体の真ん中へショットガンを撃つ。ぶれと弾の数の決まりは、通常の射撃や人の一発と同じ。
 func _full_shot(world: GameWorld, strength: BotStrength) -> void:
 	var yaw: float = _bot.yaw + (world.random.next() - 0.5) * strength.aim_error * 2.0
+	if _found_dist < SHOTGUN_RANGE:
+		world.fire(_bot, yaw, _bot.pitch + (world.random.next() - 0.5) * strength.aim_error, world.time, false, true)
+		return
 	var pitch: float = atan2(_head_of(_found) - _bot.eye_height(), _distance(_found.x, _found.z)) + (world.random.next() - 0.5) * strength.aim_error
 	world.fire(_bot, yaw, pitch, world.time, true)
 

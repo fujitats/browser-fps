@@ -122,7 +122,7 @@ func _on_received(link: int, raw: Dictionary) -> void:
 			"state":
 				_world.move(guest.id, m.pose)
 			"fire":
-				_world.shoot_from(guest.id, m.pose, m.view_time, m.scoped)
+				_world.shoot_from(guest.id, m.pose, m.view_time, m.scoped, m.shotgun)
 			"reload":
 				_world.reload(guest.id, m.life)
 			"unguard":

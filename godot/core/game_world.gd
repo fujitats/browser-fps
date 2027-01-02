@@ -315,12 +315,12 @@ func reload(id: int, life: int) -> void:
 
 
 ## 人が撃つ。撃った位置を射撃と一緒に受け取るので、位置の知らせが届いていなくても正しい場所から判定する。
-func shoot_from(id: int, pose: Pose, view_time: float, scoped: bool) -> bool:
+func shoot_from(id: int, pose: Pose, view_time: float, scoped: bool, shotgun: bool = false) -> bool:
 	var p: Fighter = _current(id, pose.life)
 	if p == null:
 		return false
 	move(id, pose)
-	return fire(p, pose.yaw, pose.pitch, view_time, scoped)
+	return fire(p, pose.yaw, pose.pitch, view_time, scoped, shotgun)
 
 
 ## サーチ。生きている相手なら、どれだけ離れていても全員を見せる。結果は使った人だけに届く知らせにする。位置は押した瞬間のもので、その後の動きは渡さない。
@@ -383,15 +383,16 @@ func _pose_at(player: Fighter, at: float) -> Pose:
 
 
 ## scoped なら残弾をすべて使い、その威力を合わせた1発を撃つ(弾1発の威力は、通常の射撃より低い)。
+## shotgun なら、同じく残弾をすべて使い、同じ威力を Shotgun.PELLETS 発に分けて散らす。scoped と一緒には使わない。
 ## 通常の射撃は、連射で広がるほど同時に出る弾が増え、威力をその数で分ける。
 ## view_time は撃った人の画面に映っていた時刻。相手をその時点の位置と姿勢に戻して判定する。
-func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: bool) -> bool:
+func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: bool, shotgun: bool = false) -> bool:
 	if not shooter.alive:
 		return false
 	shooter.guard_until = 0.0 # 無敵のまま撃てないよう、クリックの知らせがなくてもここで終える。ボットもここを通る
 	# ボットの射撃は通信を通らないので、人の手元と同じく猶予なし。正解の記録との突き合わせのときだけ、猶予を残す
 	var grace: float = 0.0 if shooter.bot and bots_use_skills else RELOAD_GRACE
-	var bullets: int = shooter.weapon.try_fire(grace, scoped)
+	var bullets: int = shooter.weapon.try_fire(grace, scoped or shotgun)
 	if bullets == 0:
 		return false
 	var origin: PackedFloat64Array = PackedFloat64Array([shooter.x, shooter.eye_height(), shooter.z])
@@ -403,8 +404,8 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 		if p.owner != 0 and view_time < p.born_at: # 撃った人の画面には、まだいなかった。遅れが MAX_REWIND を超える人もいるので、切り詰める前の時刻で見る
 			continue
 		targets[p] = _pose_at(p, rewound)
-	var pellets: int = 1 if scoped else Spread.pellets(shooter.weapon.shot_heat)
-	var angle: float = Spread.angle(shooter.weapon.shot_heat, shooter)
+	var pellets: int = 1 if scoped else Shotgun.PELLETS if shotgun else Spread.pellets(shooter.weapon.shot_heat)
+	var angle: float = Shotgun.SPREAD if shotgun else Spread.angle(shooter.weapon.shot_heat, shooter)
 	var impacts: Array[Impact] = []
 	var lead: int = 0
 	for i: int in pellets:
@@ -421,6 +422,7 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 		if i != lead:
 			shot.more.append(impacts[i].to)
 	shot.scoped = scoped
+	shot.shotgun = shotgun
 	shot.bullets = bullets
 	_events.append(shot)
 	var victims: Array[Fighter] = []
@@ -437,7 +439,7 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 			victims.append(impact.victim)
 			sums.append(0)
 			hits.append(0)
-		sums[at] += Rules.bullet_damage(impact.head, impact.dist, scoped) * (bullets if scoped else 1)
+		sums[at] += Rules.bullet_damage(impact.head, impact.dist, scoped or shotgun) * (bullets if scoped or shotgun else 1)
 		hits[at] += 1
 		if guard_left(impact.victim) <= 0.0: # 無敵の相手に当たった弾は効かず、知らせも出ないので数えない
 			landed += 1

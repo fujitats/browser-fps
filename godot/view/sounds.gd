@@ -7,6 +7,7 @@ const ON_FLOOR: Array[SoundCue.Name] = [SoundCue.Name.STEP_WALK, SoundCue.Name.J
 const FROM_OTHERS: Array[SoundCue.Name] = [
 	SoundCue.Name.SHOT, SoundCue.Name.STEP_WALK, SoundCue.Name.IMPACT_WALL, SoundCue.Name.IMPACT_BODY, SoundCue.Name.IMPACT_HEAD, SoundCue.Name.HEAVY_SHOT,
 	SoundCue.Name.BLINK, SoundCue.Name.LAND, SoundCue.Name.JUMP, SoundCue.Name.SLIDE, SoundCue.Name.CROUCH, SoundCue.Name.APPEAR,
+	SoundCue.Name.SHOTGUN,
 ]
 
 var mixer: SoundMixer = SoundMixer.new()
@@ -61,7 +62,7 @@ static func _common() -> Array[SoundCue]:
 		cues.append(kill)
 	for sound: SoundCue.Name in FROM_OTHERS:
 		for kind: Footing.Kind in kinds if sound in ON_FLOOR else kinds.slice(0, 1):
-			for far: bool in [false, true] if sound in [SoundCue.Name.SHOT, SoundCue.Name.HEAVY_SHOT] else [false]:
+			for far: bool in [false, true] if sound in SkinSounds.SHOTS else [false]:
 				var cue: SoundCue = SoundCue.new(sound, away)
 				cue.floor_kind = kind
 				cue.far = far

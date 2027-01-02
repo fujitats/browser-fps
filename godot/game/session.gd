@@ -40,7 +40,7 @@ func send_pose(_pose: Pose) -> void:
 	pass
 
 
-func fire(_pose: Pose, _view_time: float, _scoped: bool) -> void:
+func fire(_pose: Pose, _view_time: float, _scoped: bool, _shotgun: bool = false) -> void:
 	pass
 
 

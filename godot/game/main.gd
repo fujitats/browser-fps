@@ -265,6 +265,7 @@ func _on_entered() -> void:
 	session.snapshot_ready.connect(func(snapshot: Snapshot) -> void: soundscape.meet(snapshot.players, session.my_id))
 	play.event_happened.connect(_on_event)
 	play.shot.connect(_on_shot)
+	play.shotgun_fired.connect(_on_shotgun_fired)
 	play.reload_started.connect(sounds.play_name.bind(SoundCue.Name.RELOAD))
 	soundscape = Soundscape.new(sounds)
 	play.moved.connect(_on_moved)
@@ -322,7 +323,7 @@ func _notification(what: int) -> void:
 
 func _release_all() -> void:
 	_held.clear()
-	play.controls.release_all()
+	play.release_all()
 
 
 func _input(event: InputEvent) -> void:
@@ -421,11 +422,15 @@ func _on_button(event: InputEventMouseButton) -> void:
 	if event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		play.click()
 	if event.button_index == MOUSE_BUTTON_LEFT:
-		controls.firing = event.pressed
-	elif event.button_index == MOUSE_BUTTON_RIGHT:
-		controls.scoping = event.pressed
 		if event.pressed:
-			controls.firing = false # 連射中に覗いても、押し直すまで全弾は撃たない
+			controls.press_fire()
+		else:
+			controls.firing = false
+	elif event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.pressed:
+			controls.press_aim()
+		else:
+			play.release_aim()
 
 
 func _physics_process(delta: float) -> void:
@@ -526,6 +531,11 @@ func _show_kill(e: GameEvent) -> void:
 func _on_shot(scoped: bool) -> void:
 	arena.kick(scoped)
 	soundscape.own_shot(scoped)
+
+
+func _on_shotgun_fired() -> void:
+	arena.kick_shotgun()
+	soundscape.own_shot(false, true)
 
 
 func _on_moved(dt: float) -> void:
