@@ -127,7 +127,7 @@ func _crowd(copies: int) -> Snapshot:
 		p.clone_kills = i
 		p.total_clone_kills = i
 		p.skin = 1 + i % (Skins.KEYS.size() - 1)
-		world.corpses.leave(p) # 残る体は上限まで
+		world.corpses.leave(p, true) # 残る体は上限まで
 	world.time = 1234.5678901234
 	return world.snapshot()
 

@@ -12,8 +12,10 @@ var all: Array[Corpse] = []
 var _next_id: int = 1
 
 
-func leave(player: Fighter) -> void:
+## headless は、頭を撃たれて倒されたか。
+func leave(player: Fighter, headless: bool = false) -> void:
 	var corpse: Corpse = Corpse.of(player)
+	corpse.headless = headless
 	corpse.id = _next_id
 	_next_id += 1
 	all.append(corpse)

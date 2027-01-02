@@ -21,6 +21,8 @@ var yaw: float = 0.0
 ## 倒された人の見た目
 var color: int
 var skin: int = Skins.PLAIN
+## 頭を撃たれて倒され、頭がなくなったか
+var headless: bool = false
 ## 消えるまでの残りの秒
 var left: float = SECONDS
 var age: float = 0.0
