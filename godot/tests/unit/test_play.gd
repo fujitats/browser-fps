@@ -382,7 +382,7 @@ func test_撃破の表示は無敵のすぐ下に出て_低い画面でもほか
 	for i: int in 3:
 		hud.add_kill("ボット%d" % (i + 1))
 	hud.flash_hit(true, 120, 9)
-	hud.show_absorb(50)
+	hud.show_absorb(Corpse.HEAL)
 	hud._guard.visible = true
 	for height: int in [1080, 720, 480, 360, 240]: # 表示したまま窓の高さを変えても合う
 		screen.size = Vector2(960, height)

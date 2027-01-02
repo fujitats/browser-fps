@@ -67,11 +67,11 @@ func test_目の前で倒しても_倒れきるまでは吸収できない() -> 
 	_go(Corpse.READY - 0.1)
 	assert_eq(_me.hp, 10)
 	_go(0.2)
-	assert_eq(_me.hp, 60)
+	assert_eq(_me.hp, 10 + Corpse.HEAL)
 
 
 func test_触れると体力が戻り_上限は超えず_弾は込めた知らせで満タンになる() -> void:
-	for row: Array in [[10, 60, 50], [80, 100, 20], [100, 100, 0]]: # [前, 後, 戻った量]
+	for row: Array in [[10, 30, 20], [90, 100, 10], [100, 100, 0]]: # [前, 後, 戻った量]
 		_put(_me, 10.0)
 		_foe.alive = true
 		_kill(_other, _foe)
@@ -104,7 +104,7 @@ func test_1つの体は_近い1人だけが1回だけ吸収する_倒した人�
 	_world.take_events()
 	_go(1.0)
 	assert_eq(_absorbs().map(func(e: GameEvent) -> int: return e.by), [_other.id])
-	assert_eq([_me.hp, _other.hp], [10, 60])
+	assert_eq([_me.hp, _other.hp], [10, 10 + Corpse.HEAL])
 
 
 func test_倒された本人も_復活した後に吸収できる() -> void:
@@ -114,7 +114,7 @@ func test_倒された本人も_復活した後に吸収できる() -> void:
 	_foe.hp = 30
 	_put(_foe, 0.0)
 	_world.update(DT)
-	assert_eq(_foe.hp, 80)
+	assert_eq(_foe.hp, 30 + Corpse.HEAL)
 
 
 func test_満タンの人と分身と倒れた人が触れても_体は残る() -> void:
@@ -208,7 +208,7 @@ func test_体力の減ったボットは_近くの体を吸収しに行く_元�
 			continue
 		bot.weapon.ammo = 5
 		_go(4.0)
-		assert_eq([bot.hp, bot.weapon.ammo], [90, Rules.MAGAZINE], "ボットは、吸収したらすぐ弾も満タン")
+		assert_eq([bot.hp, bot.weapon.ammo], [40 + Corpse.HEAL, Rules.MAGAZINE], "ボットは、吸収したらすぐ弾も満タン")
 		assert_eq(_world.corpses.all.size(), 0)
 
 
@@ -309,8 +309,8 @@ func test_オンラインでも_全員に同じ体が見え_吸収した参加�
 	_world.players[2].weapon.ammo = 4
 	guest.body = PlayerBody.at(victim.x, victim.y, victim.z)
 	_step(plays, 20)
-	assert_eq(sucked, [[2, 50], [2, 50], [2, 50]], "全員に、だれが吸収したかが届く")
-	assert_eq([guest.hp, guest.weapon.ammo, _world.players[2].weapon.ammo], [70, Rules.MAGAZINE, Rules.MAGAZINE])
+	assert_eq(sucked, [[2, Corpse.HEAL], [2, Corpse.HEAL], [2, Corpse.HEAL]], "全員に、だれが吸収したかが届く")
+	assert_eq([guest.hp, guest.weapon.ammo, _world.players[2].weapon.ammo], [20 + Corpse.HEAL, Rules.MAGAZINE, Rules.MAGAZINE])
 	for play: Play in plays:
 		assert_eq(play.buffer.latest().corpses.size(), 0)
 	for network: FakeNetwork in rooms.values():
@@ -341,7 +341,7 @@ func test_参加者が続けて吸収して間に全弾を撃っても_弾の数
 			host.tick(DT)
 		if i == 0:
 			firsts = network._queue.size()
-	assert_eq([p.hp, p.fills_owed], [100, 2])
+	assert_eq([p.hp, p.fills_owed], [20 + Corpse.HEAL * 2, 2])
 	var due: Array[Callable] = network._queue.duplicate()
 	network._queue.clear()
 	for i: int in due.size():
