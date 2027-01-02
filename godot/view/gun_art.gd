@@ -82,24 +82,26 @@ class Builder extends RefCounted:
 
 
 static var _meshes: Dictionary[int, ArrayMesh] = {}
+## 色違いの銃。スキンと色違いの番号ごと
+static var _tinted: Dictionary[Vector2i, ArrayMesh] = {}
 
 
 ## 自分の画面で持つ銃。
-static func held(skin: int) -> Node3D:
+static func held(skin: int, tint: int = 0) -> Node3D:
 	if skin != Skins.PLAIN:
-		return _node(skin)
+		return _node(skin, tint)
 	var gun: Node3D = Node3D.new()
-	gun.add_child(Shapes.box(Vector3(0.09, 0.12, 0.5), Shapes.lit(DARK), Vector3.ZERO))
-	gun.add_child(Shapes.box(Vector3(0.07, 0.18, 0.09), Shapes.lit(0x3b4252), Vector3(0.0, -0.13, 0.12)))
-	gun.add_child(Shapes.box(Vector3(0.04, 0.04, 0.2), Shapes.lit(0xc2602a), Vector3(0.0, 0.02, -0.33)))
+	gun.add_child(Shapes.box(Vector3(0.09, 0.12, 0.5), SkinArt.paint(DARK, tint), Vector3.ZERO))
+	gun.add_child(Shapes.box(Vector3(0.07, 0.18, 0.09), SkinArt.paint(0x3b4252, tint), Vector3(0.0, -0.13, 0.12)))
+	gun.add_child(Shapes.box(Vector3(0.04, 0.04, 0.2), SkinArt.paint(0xc2602a, tint), Vector3(0.0, 0.02, -0.33)))
 	return gun
 
 
 ## ほかの人が持つ銃。頭に付ける。
-static func carried(skin: int) -> MeshInstance3D:
+static func carried(skin: int, tint: int = 0) -> MeshInstance3D:
 	if skin == Skins.PLAIN:
-		return Shapes.box(PLAIN_CARRIED, Shapes.lit(0x222831), PLAIN_CARRIED_AT)
-	var gun: MeshInstance3D = _node(skin)
+		return Shapes.box(PLAIN_CARRIED, SkinArt.paint(0x222831, tint), PLAIN_CARRIED_AT)
+	var gun: MeshInstance3D = _node(skin, tint)
 	gun.position = CARRIED_AT
 	return gun
 
@@ -122,14 +124,19 @@ static func material() -> StandardMaterial3D:
 	return made
 
 
-static func _node(skin: int) -> MeshInstance3D:
+static func _node(skin: int, tint: int) -> MeshInstance3D:
 	var node: MeshInstance3D = MeshInstance3D.new()
-	node.mesh = mesh(skin)
+	node.mesh = mesh(skin, tint)
 	node.material_override = material()
 	return node
 
 
-static func mesh(skin: int) -> ArrayMesh:
+static func mesh(skin: int, tint: int = 0) -> ArrayMesh:
+	if tint != 0:
+		var key: Vector2i = Vector2i(skin, tint)
+		if not _tinted.has(key):
+			_tinted[key] = SkinTint.mesh(mesh(skin), tint)
+		return _tinted[key]
 	if not _meshes.has(skin):
 		var b: Builder = Builder.new()
 		match Skins.KEYS[skin]:

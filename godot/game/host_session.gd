@@ -70,7 +70,7 @@ func _advertise(dt: float) -> void:
 		return
 	_since_card = 0.0
 	_told_humans = _world.human_count()
-	_network.advertise(Wire.card(code, _world.players[my_id].name, _told_humans, _world.map, _world.clock))
+	_network.advertise(Wire.card(code, _world.players[my_id].name, _told_humans, _world.map, _world.clock, SkinLook.of(_world.players[my_id])))
 
 
 ## 続けて変えたときは、間の数値を飛ばす。ここの試合にだけ先に効かせると、途中の数値で減った弾などが参加者とずれるので、
@@ -147,10 +147,10 @@ func _welcome(link: int, guest: Guest, m: Wire.GuestMessage) -> void:
 		_network.close_link(link, REFUSE_DELAY)
 		return
 	var player: Fighter = _world.add(m.name)
-	player.skin = m.skin
+	_world.wear(player.id, m.skin)
 	guest.id = player.id
 	_network.send(link, Wire.pack(Wire.welcome(player.id, _world.snapshot(), Tuning.changed())))
-	_announce(GameEvent.Kind.JOINED, player.name)
+	_announce(GameEvent.Kind.JOINED, player)
 
 
 func _drop(link: int) -> void:
@@ -158,14 +158,15 @@ func _drop(link: int) -> void:
 	_guests.erase(link)
 	if guest == null or guest.id == 0:
 		return
-	var name: String = _world.players[guest.id].name
+	var player: Fighter = _world.players[guest.id]
 	_world.remove(guest.id)
-	_announce(GameEvent.Kind.LEFT, name)
+	_announce(GameEvent.Kind.LEFT, player)
 
 
-func _announce(kind: GameEvent.Kind, name: String) -> void:
+func _announce(kind: GameEvent.Kind, player: Fighter) -> void:
 	var event: GameEvent = GameEvent.new(kind)
-	event.name = name
+	event.name = player.name
+	event.by_look = SkinLook.of(player)
 	for link: int in _guests:
 		if _guests[link].id != 0:
 			_network.send(link, Wire.single_event(event))

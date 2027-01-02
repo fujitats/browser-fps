@@ -7,7 +7,8 @@ const SECONDS: float = 6.0
 
 
 class Line extends RefCounted:
-	var text: String
+	## 文字(String)と、名前の左に出す顔(SkinLook)を順に並べたもの
+	var parts: Array
 	var left: float
 
 
@@ -15,13 +16,13 @@ class Line extends RefCounted:
 var _lines: Array[Line] = []
 
 
-func add(by_name: String, target_name: String) -> void:
-	add_text("%s が %s を倒しました" % [by_name, target_name])
+func add(by_name: String, target_name: String, by_look: SkinLook = null, target_look: SkinLook = null) -> void:
+	add_parts([by_look, by_name + " が ", target_look, target_name + " を倒しました"])
 
 
-func add_text(text: String) -> void:
+func add_parts(parts: Array) -> void:
 	var line: Line = Line.new()
-	line.text = text
+	line.parts = parts.filter(func(part: Variant) -> bool: return part != null)
 	line.left = SECONDS
 	_lines.append(line)
 	if _lines.size() > MOST_LINES:
@@ -35,8 +36,19 @@ func update(dt: float) -> void:
 		_lines.pop_front()
 
 
+## 行ごとの文字。顔は含まない。
 func texts() -> PackedStringArray:
 	var shown: PackedStringArray = PackedStringArray()
 	for line: Line in _lines:
-		shown.append(line.text)
+		shown.append("".join(line.parts.filter(func(part: Variant) -> bool: return part is String)))
 	return shown
+
+
+## 全部の行を、改行を挟んでつなげたもの。
+func parts() -> Array:
+	var all: Array = []
+	for line: Line in _lines:
+		if not all.is_empty():
+			all.append("\n")
+		all.append_array(line.parts)
+	return all

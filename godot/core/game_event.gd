@@ -39,6 +39,9 @@ var amount: int = 0
 var hits: int = 1
 var by_name: String = ""
 var target_name: String = ""
+## 倒した人(JOINED と LEFT では、出入りした人)と、倒された人の見た目。届くころには試合にいないことがあるので、名前と一緒に運ぶ
+var by_look: SkinLook = null
+var target_look: SkinLook = null
 ## 倒されたのが分身か
 var target_clone: bool = false
 ## 吸収された体の番号(Corpse.id)

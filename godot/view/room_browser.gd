@@ -12,7 +12,7 @@ const ENTER_SIZE: Vector2 = Vector2(112.0, 40.0)
 ## 一覧の1行。
 class Row extends PanelContainer:
 	var code: String
-	var title: Label = Label.new()
+	var title: FaceLabel = FaceLabel.new()
 	var detail: Label = Label.new()
 	var count: Label = Label.new()
 	var enter: Button = Button.new()
@@ -35,7 +35,7 @@ class Row extends PanelContainer:
 
 	func show_card(card: RoomCard) -> void:
 		code = card.code
-		title.text = card.name + " の部屋"
+		title.tell([card.look, card.name + " の部屋"])
 		var left: int = ceili(card.left)
 		detail.text = "%s　%s" % [Arena.name_of(card.map),
 			"次のラウンドまで %d秒" % left if card.resting else "残り %d:%02d" % [floori(left / 60.0), left % 60]]

@@ -133,7 +133,7 @@ func test_右上の表と結果に_01点の単位で出る() -> void:
 	var shown: Snapshot = _world.snapshot()
 	hud._show_scores(shown.players, _me.id)
 	hud._result.show_result(shown, _me.id)
-	var texts: Callable = func(table: GridContainer) -> Array: return table.get_children().map(func(cell: Label) -> String: return cell.text)
+	var texts: Callable = func(table: GridContainer) -> Array: return table.get_children().map(func(cell: Label) -> String: return (cell as FaceLabel).words() if cell is FaceLabel else cell.text)
 	assert_eq(texts.call(hud._scores).slice(10), ["自分", "2.3", "2 / 0", "10.9", "12 / 3", "ボット", "0.0", "0 / 0", "0.0", "0 / 0", "相手", "-0.4", "0 / 1", "-0.4", "0 / 1"])
 	assert_eq(texts.call(hud._result._round_table).slice(5), ["1", "自分", "2.3", "2", "0", "2", "ボット", "0.0", "0", "0", "3", "相手", "-0.4", "0", "1"])
 	assert_eq(texts.call(hud._result._total_table).slice(5), ["1", "自分", "10.9", "12", "3", "2", "ボット", "0.0", "0", "0", "3", "相手", "-0.4", "0", "1"])
