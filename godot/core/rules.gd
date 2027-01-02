@@ -74,14 +74,19 @@ const CROUCH_DROP: float = 0.6
 const CROUCH_EYE_DROP: float = 0.5
 
 
-## 弾が1発だけのときの威力。distance は撃った場所から当たった場所まで。scoped はスコープの一発か。
+## 弾が1発だけのときの威力。distance は撃った場所から当たった場所まで。scoped はスコープの一発か。ショットガンは Shotgun.bullet_damage。
 static func bullet_damage(head: bool, distance: float, scoped: bool) -> int:
 	var full: int = HEAD_DAMAGE if head else BODY_DAMAGE
 	var end: float = FALLOFF_END
 	if scoped:
 		full = SCOPED_HEAD_DAMAGE if head else SCOPED_BODY_DAMAGE
 		end *= SCOPED_FALLOFF_STRETCH
-	return roundi(full * (1.0 - smoothstep(0.0, end, distance) * (1.0 - FALLOFF_MIN)))
+	return roundi(full * (1.0 - falloff(distance, end)))
+
+
+## 離れて減る威力の割合。0m で 0、end m 以上で 1 - FALLOFF_MIN。end を省くと、通常の射撃の減り方。
+static func falloff(distance: float, end: float = FALLOFF_END) -> float:
+	return smoothstep(0.0, end, distance) * (1.0 - FALLOFF_MIN)
 
 
 ## 同時に出た pellets 発の威力を、当たった相手ごとに分ける。sums は、相手ごとの、当たった弾それぞれの bullet_damage の合計。
