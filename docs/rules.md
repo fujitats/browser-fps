@@ -9,4 +9,4 @@
 - 1位の懸賞金は、かかる条件が `godot/core/bounty.gd`、加わる点が `godot/core/points.gd` の `BOUNTY`、表の印が `godot/view/bounty_mark.gd` にあります。だれにかかっているかは送らず、判定する側も画面も、ポイントから同じ式で求めます。
 - 分身の数になる順位は `godot/core/ranking.gd` の `place_of`（ラウンドの順位）、出す場所は `godot/core/clone_spots.gd`、1人の上限・体力・強さ・名前は `godot/core/clone.gd` にあります。体の見た目は持ち主と同じで、敵の輪郭の線の色だけが違います。強さにはいつも「中」を渡すので、設定でボットの強さを変えても分身は変わりません。どれかを変えたら、記録し直します。
 - ショットガンの威力・離れたときの減り方・散弾の数・散る範囲・スコープとの押し分けの時間は `godot/core/shotgun.gd` にあります。減り方は通常の射撃の減る割合（`Rules.falloff`）の何倍かで持つので、通常の射撃の減り方を変えると一緒に変わります。右ボタンの短い押しと長押しの区別は `godot/game/controls.gd` が行います。
-- 倒された人と分身の体の数値（戻る体力・残る秒・触れる距離など）は `godot/core/corpse.gd`、残す・消す・吸収する決まりは `godot/core/corpses.gd` にあります。ボットが吸収しに行く条件は `bot_brain.gd` の `HUNGRY_HP`・`CORPSE_RANGE` です。数値を変えたら、記録し直します。
+- 倒された人と分身の体の数値（戻る体力・残る秒・触れる距離など）は `godot/core/corpse.gd`、残す・消す・吸収する決まりは `godot/core/corpses.gd` にあります。頭をなくすかは、とどめの射撃でその人に当たった弾の半分以上が頭かどうかで、`game_world.gd` が1人ずつ決め、`Corpse.headless` として全員に届けます。ボットが吸収しに行く条件は `bot_brain.gd` の `HUNGRY_HP`・`CORPSE_RANGE` です。数値を変えたら、記録し直します。
