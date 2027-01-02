@@ -124,6 +124,7 @@ func _show_screen(title: bool) -> void:
 	visible = true
 	_shade.visible = not title # タイトルでは、後ろのマップをそのまま見せる
 	_heading.text = str(ProjectSettings.get_setting("application/config/name")) if title else "一時停止"
+	_heading.theme_type_variation = "Logo" if title else "Title"
 	_title.visible = title
 	_pause.visible = not title
 	_leave.visible = not title
@@ -177,6 +178,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _fill_rail() -> void:
 	_rail.theme_type_variation = "Rail"
+	Metal.polish(_heading, true)
 	_columns.add_child(_rail)
 	var mark: MenuMark = MenuMark.new()
 	MenuParts.keep_size(mark, Vector2(MARK_SIZE, MARK_SIZE))

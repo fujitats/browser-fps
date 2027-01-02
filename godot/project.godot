@@ -17,7 +17,7 @@ config/use_custom_user_dir=true
 config/custom_user_dir_name="godot/app_userdata/ブロックアリーナ"
 config/custom_user_dir_name.windows="Godot/app_userdata/ブロックアリーナ"
 config/custom_user_dir_name.macos="Godot/app_userdata/ブロックアリーナ"
-boot_splash/bg_color=Color(0.0627451, 0.0784314, 0.109804, 1)
+boot_splash/bg_color=Color(0.0705882, 0.0705882, 0.0705882, 1)
 boot_splash/show_image=false
 
 [debug]
@@ -34,7 +34,8 @@ window/size/viewport_height=720
 
 [gui]
 
-theme/custom_font="res://assets/MPLUS1p-Regular.ttf"
+theme/custom_font.editor_runtime="res://assets/ui_font.tres"
+theme/custom_font.template="res://assets/ui_font.tres"
 
 [physics]
 

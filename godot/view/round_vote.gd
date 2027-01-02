@@ -3,7 +3,7 @@ extends Control
 ## 次のマップを選ぶ投票の画面。登録されているすべてのマップを、真上から見た絵・名前・今の票の数で並べる。
 ## 試合中はマウスを固定しているので、矢印もここで描いて動かす。票を送るのは Main。
 
-## 色はホーム画面と同じ(MenuLook)。白いものは自分が選んだマップで、赤い輪郭線は矢印を合わせたものにだけ付ける。
+## 色はホーム画面と同じ(MenuLook)。明るい銀色のものは自分が選んだマップで、二重の縁は矢印を合わせたものにだけ付ける。
 ## これは、白いカードの上の補足の文字の色
 const DARK_SOFT: int = 0x4a4a4a
 
@@ -13,6 +13,8 @@ const MAX_SCALE: float = 2.0
 const CARD: Vector2 = Vector2(372.0, 176.0)
 const GAP: float = 16.0
 const PAD: float = 12.0
+## 土台の板を、カードの外へ広げる幅
+const PLATE: float = 24.0
 const COLUMNS: int = 3
 ## カードの並びの上と下に、文字のために空ける高さ
 const HEAD: float = 112.0
@@ -127,12 +129,8 @@ static func reason(snapshot: Snapshot) -> String:
 	return ("投票で決まりました（%d票）" if snapshot.tied_maps == 1 else "%d票ずつで並んだので、ランダムに決まりました") % snapshot.won_votes
 
 
-static func news_style() -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(Shapes.color(MenuLook.BACK), 0.85)
-	style.border_color = Shapes.color(MenuLook.LIT)
-	style.border_width_left = 4
-	style.anti_aliasing = false
+static func news_style() -> StyleBox:
+	var style: StyleBoxTexture = Metal.wall(MenuLook.PANE, 0.88, 1.0)
 	style.content_margin_left = 20.0
 	style.content_margin_right = 20.0
 	style.content_margin_top = 6.0
@@ -163,6 +161,7 @@ func _draw() -> void:
 		return
 	var k: float = _scale
 	var top: float = _cards[0].rect.position.y - HEAD * k
+	draw_style_box(Metal.wall(MenuLook.PANE, 0.94, k), Rect2(_cards[0].rect.position.x - PLATE * k, top - 6.0 * k, 0.0, 0.0).expand(_cards[-1].rect.end + Vector2(PLATE, 76.0) * k))
 	_line("次のマップに投票", top + 34.0 * k, 30.0, MenuLook.TEXT)
 	_line("締め切りまで %d秒" % _seconds, top + 68.0 * k, 22.0, Hud.WARM_COLOR if _seconds <= HURRY_SECONDS else MenuLook.TEXT)
 	_line("%d人中 %d人が投票しました" % [_people, _voted], top + 94.0 * k, 15.0, MenuLook.SOFT)
@@ -178,10 +177,8 @@ func _draw() -> void:
 func _draw_card(card: Card) -> void:
 	var k: float = _scale
 	var mine: bool = card.number == _mine
-	draw_rect(card.rect, Shapes.color(MenuLook.LIT if mine else MenuLook.BLOCK))
-	var depth: float = 5.0 * k
-	draw_rect(Rect2(card.rect.position.x, card.rect.end.y - depth, card.rect.size.x, depth), Shapes.color(MenuLook.LIT_SIDE if mine else MenuLook.BLOCK_SIDE))
-	var side: float = card.rect.size.y - PAD * 2.0 * k - depth
+	draw_card(self, card.rect, k, mine)
+	var side: float = card.rect.size.y - PAD * 2.0 * k
 	var at: Vector2 = card.rect.position + Vector2(PAD, PAD) * k
 	draw_texture_rect(card.picture, Rect2(at, Vector2(side, side)), false)
 	var strong: int = MenuLook.DARK_TEXT if mine else MenuLook.TEXT
@@ -201,8 +198,12 @@ func _draw_card(card: Card) -> void:
 	if mine:
 		_text("あなたが選んだマップ", Vector2(x, at.y + 134.0 * k), right - x, 14.0, soft)
 	if card.number == pointed():
-		var thick: float = maxf(1.0, roundf(3.0 * k))
-		draw_rect(card.rect.grow(-thick / 2.0), Shapes.color(MenuLook.OUTLINE), false, thick)
+		draw_style_box(Metal.ring(k), card.rect)
+
+
+## 選ぶカードの面。mine は、今選んでいるもの。スキルを選ぶ画面でも使う。
+static func draw_card(on: CanvasItem, rect: Rect2, k: float, mine: bool) -> void:
+	on.draw_style_box(MenuLook.plate(MenuLook.LIT if mine else MenuLook.BLOCK, MenuLook.LIT if mine else MenuLook.BLOCK_EDGE, k), rect)
 
 
 func _line(text: String, baseline: float, font_size: float, rgb: int) -> void:
