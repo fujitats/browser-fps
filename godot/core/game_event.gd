@@ -54,7 +54,7 @@ var warp: int = 0
 var ask: int = 0
 ## スキルを次に使えるまでの秒(SCAN と SKILL)
 var wait: float = 0.0
-## スキルが使えたか。false なら marks は空で、待ち時間だけを知らせる(まだ使えないときと、復活で待ち時間が消えたとき)
+## スキルが使えたか。false なら marks は空で、待ち時間だけを知らせる(まだ使えないときと、復活や体の吸収で待ち時間が消えたとき)
 var accepted: bool = false
 var marks: Array[Mark] = []
 

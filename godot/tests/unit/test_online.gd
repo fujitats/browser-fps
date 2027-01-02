@@ -263,7 +263,7 @@ func test_待たずに復活すると_両方の画面で同じ() -> void:
 func test_復活すると_親の側でもサーチの待ち時間が消える() -> void:
 	var seats: Array[Seat] = _pair()
 	var world: GameWorld = seats[0].session._world
-	var killer: Fighter = world.add("倒す人") # 倒した人の待ち時間は消えるので、2人とは別の人が倒す
+	var killer: Fighter = world.add("倒す人")
 	for victim: Seat in seats:
 		var id: int = victim.session.my_id
 		var other: Seat = seats[2 - id]
@@ -273,6 +273,7 @@ func test_復活すると_親の側でもサーチの待ち時間が消える() 
 				seat.play.scan()
 			_run(seats, 5)
 			world._damage(killer, world.players[id], false, Rules.MAX_HP)
+			world.corpses.clear() # 同じ所に復活するので、自分の体を吸収しないようにする
 			_run(seats, 5)
 			assert_gt(victim.play.skill_wait, 11.0)
 			var told: int = other.kinds(GameEvent.Kind.SCAN).size()
@@ -291,8 +292,8 @@ func test_復活すると_親の側でもサーチの待ち時間が消える() 
 			assert_almost_eq(victim.play.skill_wait, world.players[id].skill_ready_at - world.time, 0.1)
 
 
-## 部屋の親でも参加者でも、自分で倒すと、親の側も本人の画面も使える状態にそろう。分身が倒しても、持ち主は変わらない。
-func test_自分で倒すと_親の側でも本人の画面でも能力の待ち時間が消える() -> void:
+## 部屋の親でも参加者でも、体を吸収すると、親の側も本人の画面も使える状態にそろう。自分や分身が倒しただけでは変わらない。
+func test_体を吸収すると_親の側でも本人の画面でも能力の待ち時間が消える() -> void:
 	_keep_clones = true
 	var seats: Array[Seat] = _pair()
 	var world: GameWorld = seats[0].session._world
@@ -301,11 +302,11 @@ func test_自分で倒すと_親の側でも本人の画面でも能力の待ち
 		var me: Fighter = world.players[id]
 		var other: Seat = seats[2 - id]
 		var prey: Fighter = world.add("獲物")
-		for by_clone: bool in [true, false]:
-			var label: String = "%s、%s" % [me.name, "分身が倒す" if by_clone else "自分で倒す"]
+		for way: String in ["分身が倒す", "自分で倒す", "体を吸収する"]:
+			var label: String = "%s、%s" % [me.name, way]
 			_run(seats, 800) # 前の回の待ち時間が終わるまで
 			var by: Fighter = me
-			if by_clone:
+			if way == "分身が倒す":
 				world._add_clone(me, me)
 				by = world.clones_of(id)[-1]
 			for seat: Seat in seats:
@@ -315,13 +316,19 @@ func test_自分で倒すと_親の側でも本人の画面でも能力の待ち
 				seat.play.body.blink_wait = Rules.BLINK_INTERVAL
 				seat.play.body.slide_wait = Rules.SLIDE_INTERVAL
 			var told: int = other.kinds(GameEvent.Kind.SCAN).size()
-			prey.guard_until = 0.0
-			prey.alive = true
-			world._damage(by, prey, false, Rules.MAX_HP)
+			if way == "体を吸収する":
+				world.corpses.leave(me)
+				world.corpses.all[-1].age = Corpse.READY
+			else:
+				prey.guard_until = 0.0
+				prey.alive = true
+				world._damage(by, prey, false, Rules.MAX_HP)
+				world.corpses.clear()
 			_run(seats, 5)
-			assert_eq(shooter.kinds(GameEvent.Kind.KILL)[-1].by, by.id, label)
+			var heard: GameEvent.Kind = GameEvent.Kind.ABSORB if way == "体を吸収する" else GameEvent.Kind.KILL
+			assert_eq(shooter.kinds(heard)[-1].by, by.id, label)
 			var waits: Array[float] = [shooter.play.skill_wait, shooter.play.body.blink_wait, shooter.play.body.slide_wait]
-			if by_clone:
+			if way != "体を吸収する":
 				for left: float in waits:
 					assert_gt(left, 0.3, label)
 				assert_gt(me.skill_ready_at, world.time + 11.0, label)
@@ -334,8 +341,7 @@ func test_自分で倒すと_親の側でも本人の画面でも能力の待ち
 			assert_gt(other.play.skill_wait, 11.0, label + ": ほかの人の待ち時間はそのまま")
 			assert_gt(other.play.body.blink_wait, 1.5, label)
 			assert_eq(other.kinds(GameEvent.Kind.SCAN).size(), told, label + ": ほかの人には知らせない")
-			for clone: Fighter in world.clones_of(id):
-				world.players.erase(clone.id)
+			_drop_clones(world) # 獲物の分身も、次の回で2人を撃たないように消す
 		world.remove(prey.id)
 
 
@@ -355,6 +361,7 @@ func test_サーチの返事が遅れても_復活するとすぐに使える() 
 		var expires: float = me.skill_ready_at
 		_run(seats, 546 - 30) # 使ってから約9.1秒後に倒す
 		world._damage(world.players[1], me, false, Rules.MAX_HP)
+		world.corpses.clear() # 同じ所に復活するので、自分の体を吸収しないようにする
 		while world.time <= expires + 0.05:
 			_run(seats, 1)
 		assert_false(guest.play.alive, label)
