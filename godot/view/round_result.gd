@@ -4,10 +4,10 @@ extends Control
 
 const COLUMNS: int = 5
 
-var _title: Label = Hud.make_text(24, Hud.WARM_COLOR)
+var _title: Label = Hud.make_text(24)
 var _next: Label = Hud.make_text(16)
-var _round_name: Label = Hud.make_text(16, Hud.READY_COLOR)
-var _total_name: Label = Hud.make_text(16, Hud.READY_COLOR)
+var _round_name: Label = Hud.make_text(16, MenuLook.SOFT)
+var _total_name: Label = Hud.make_text(16, MenuLook.SOFT)
 var _round_table: GridContainer = GridContainer.new()
 var _total_table: GridContainer = GridContainer.new()
 var _box: VBoxContainer = VBoxContainer.new()
@@ -20,13 +20,20 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var shade: ColorRect = ColorRect.new()
-	shade.color = Color(0.04, 0.06, 0.1, 0.72)
+	shade.color = Shapes.color(MenuLook.BACK, 0.78)
 	var center: CenterContainer = CenterContainer.new()
 	for cover: Control in [shade, center]:
 		cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cover.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(cover)
-	center.add_child(_box)
+	var plate: PanelContainer = PanelContainer.new()
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var wall: StyleBoxTexture = Metal.wall(MenuLook.PANE, 0.96, 1.0, 24.0) # 板は表の外へ広げて描くだけで、表の大きさは変えない
+	wall.set_content_margin_all(0.0)
+	plate.add_theme_stylebox_override("panel", wall)
+	center.add_child(plate)
+	plate.add_child(_box)
+	Metal.polish(_title, true)
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.add_theme_constant_override("separation", 0)
 	_box.add_child(_title)
@@ -78,7 +85,7 @@ static func _fill(table: GridContainer, cells: PackedStringArray, mine: int) -> 
 		cell.queue_free()
 	var shown: PackedStringArray = PackedStringArray(["順位", "名前", "ポイント", "撃破", "被撃破"]) + cells
 	for i: int in shown.size():
-		var cell: Label = Hud.make_text(16, Hud.WARM_COLOR if floori(i / float(COLUMNS)) == mine + 1 else 0xeef2f8)
+		var cell: Label = Hud.make_cell(16, floori(i / float(COLUMNS)) == mine + 1)
 		cell.text = shown[i]
 		if i % COLUMNS != 1:
 			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -96,5 +103,5 @@ func _fit() -> void:
 		table.add_theme_constant_override("h_separation", font_size)
 		table.add_theme_constant_override("v_separation", 0)
 		for cell: Label in table.get_children():
-			cell.add_theme_font_size_override("font_size", font_size)
+			Hud.fit_cell(cell, font_size, font_size)
 	_sides.add_theme_constant_override("separation", font_size * 3)

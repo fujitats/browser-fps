@@ -99,7 +99,7 @@ func _draw() -> void:
 	var first: Rect2 = card(0)
 	var k: float = _scale
 	var band: Rect2 = Rect2(0.0, first.position.y - HEAD * k, size.x, (HEAD + CARD.y + FOOT) * k)
-	draw_rect(band, Color(Shapes.color(MenuLook.BACK), 0.72))
+	draw_style_box(Metal.wall(MenuLook.BACK, 0.86, k, 0.0, false), band)
 	var head: String = "スキルを選ぶ"
 	if _wait > 0:
 		head += "　次に使えるまで %d秒（替えても変わりません）" % _wait
@@ -115,9 +115,7 @@ func _draw_card(kind: Skill.Kind, rect: Rect2) -> void:
 	var k: float = _scale
 	var mine: bool = kind == _now
 	var strong: int = MenuLook.DARK_TEXT if mine else MenuLook.TEXT
-	draw_rect(rect, Shapes.color(MenuLook.LIT if mine else MenuLook.BLOCK))
-	var depth: float = 5.0 * k
-	draw_rect(Rect2(rect.position.x, rect.end.y - depth, rect.size.x, depth), Shapes.color(MenuLook.LIT_SIDE if mine else MenuLook.BLOCK_SIDE))
+	RoundVote.draw_card(self, rect, k, mine)
 	draw_set_transform(rect.position + Vector2(8.0, 6.0) * k, 0.0, Vector2(k, k) * 1.25)
 	SkillArt.draw(self, kind, Shapes.color(strong))
 	draw_set_transform(Vector2.ZERO)
@@ -131,8 +129,7 @@ func _draw_card(kind: Skill.Kind, rect: Rect2) -> void:
 	for i: int in SkillArt.NOTES[kind].size():
 		_text(SkillArt.NOTES[kind][i], Vector2(x, rect.position.y + (110.0 + 18.0 * i) * k), rect.size.x - 28.0 * k, 13.0, RoundVote.DARK_SOFT if mine else MenuLook.SOFT)
 	if kind == pointed():
-		var thick: float = maxf(1.0, roundf(3.0 * k))
-		draw_rect(rect.grow(-thick / 2.0), Shapes.color(MenuLook.OUTLINE), false, thick)
+		draw_style_box(Metal.ring(k), rect)
 
 
 ## at は左端と、文字の下の線。幅に入らなければ縮める。
