@@ -5,13 +5,14 @@ extends SceneTree
 
 const GAP: float = 2.4
 const FRAME: float = 1.0 / 60.0
-## [ファイルの名前, スキン, 聞く人からの遠さ(0 は自分の銃), 壁の向こうか, 屋根の下か]
+## [ファイルの名前, スキン, 聞く人からの遠さ(0 は自分の銃), 壁の向こうか, 屋根の下か, 足音を重ねる秒]
 const SCENES: Array[Array] = [
 	["own", "plain", 0.0, false, false], ["own_indoor", "plain", 0.0, false, true],
 	["other_10m", "plain", 10.0, false, false], ["other_50m", "plain", 50.0, false, false],
 	["wall_10m", "plain", 10.0, true, false], ["wall_40m", "plain", 40.0, true, false],
 	["own_shark", "shark", 0.0, false, false], ["own_skeleton", "skeleton", 0.0, false, false],
 	["own_ninja", "ninja", 0.0, false, false], ["own_astronaut", "astronaut", 0.0, false, false],
+	["own_steps", "plain", 0.0, false, false, [0.1, 0.45, 0.8, 1.15, 1.5]],
 ]
 
 
@@ -49,26 +50,21 @@ static func _play(sound: SoundCue.Name, scene: Array, take: int) -> PackedFloat3
 	cue.blocked = scene[3]
 	cue.indoor = scene[4]
 	var spec: SoundSpec = SoundRecipes.make(cue)
-	var mixer: SoundMixer = SoundMixer.new()
-	var made: PackedFloat32Array = SkinSoundMix.render(spec, INF, mixer.cutoff(spec))
-	var gain: float = SoundMixer.reach_gain(far, spec) * SoundMixer.distance_gain(far, spec.near) if far > 0.0 else 1.0
-	mixer.free()
-	var dry: PackedFloat32Array = made.duplicate()
-	var source: PackedFloat32Array = SoundSynth.render(spec.layers)
-	var echo: SoundEcho = SoundEcho.new(SoundSynth.muffled(source, SoundMixer.BLOCKED_ECHO_CUTOFF) if spec.blocked else source)
-	echo.work(1000000)
-	made.resize(maxi(made.size(), int(echo.seconds * SoundSynth.RATE / spec.pitch)))
-	var wet: float = echo.scale * spec.echo * spec.volume / 32767.0
-	for i: int in made.size():
-		var n: int = int(i * spec.pitch / 2.0) * 4
-		if n + 3 < echo.stream.data.size():
-			made[i] += (echo.stream.data.decode_s16(n) + echo.stream.data.decode_s16(n + 2)) / 2.0 * wet
+	var dry: PackedFloat32Array = HeardMix.dry(spec)
+	var made: PackedFloat32Array = HeardMix.render(spec)
+	var steps: Array = scene[5] if scene.size() > 5 else []
+	for i: int in steps.size(): # 撃った後に、10m 前を歩く相手の足音を重ねる
+		var step: PackedFloat32Array = HeardMix.render(SoundRecipes.make(HeardMix.walker(i + take)))
+		var start: int = int(steps[i] * SoundSynth.RATE)
+		made.resize(maxi(made.size(), start + step.size()))
+		for n: int in step.size():
+			made[start + n] += step[n]
 	# 音割れの防止(SoundMixer._limit)。1コマごとに、これから鳴る所の大きさで全体を抑える
 	var set_gain: float = (Settings.DEFAULT_VOLUME / 100.0) ** 4
 	var squeeze: float = 1.0
 	var step: int = int(FRAME * SoundSynth.RATE)
 	for from: int in range(0, made.size(), step):
-		var level: float = SoundSynth.peak(dry, mini(from, dry.size()), mini(from + int(0.04 * SoundSynth.RATE), dry.size())) * gain
+		var level: float = SoundSynth.peak(dry, mini(from, dry.size()), mini(from + int(0.04 * SoundSynth.RATE), dry.size()))
 		var loud: float = level * SoundMixer.BUS_GAIN
 		var target: float = SoundMixer._curve(loud) / loud if loud > 1e-4 else 1.0
 		var out: float = loud * SoundMixer._makeup * set_gain
@@ -76,5 +72,5 @@ static func _play(sound: SoundCue.Name, scene: Array, take: int) -> PackedFloat3
 			target = SoundMixer.CEILING / out
 		squeeze = target if target < squeeze else target + (squeeze - target) * exp(-FRAME / SoundMixer.LIMIT_RELEASE)
 		for i: int in range(from, mini(from + step, made.size())):
-			made[i] = clampf(made[i] * gain * SoundMixer.BUS_GAIN * squeeze * SoundMixer._makeup * set_gain, -1.0, 1.0)
+			made[i] = clampf(made[i] * SoundMixer.BUS_GAIN * squeeze * SoundMixer._makeup * set_gain, -1.0, 1.0)
 	return made

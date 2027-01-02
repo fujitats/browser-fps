@@ -16,8 +16,8 @@ const GUN_ECHO_INDOOR: float = 0.5
 ## 遠くで録った銃声は、同じ波の高さでも厚く大きく聞こえるので、近くの録音とそろうように下げる
 const GUN_FAR: float = 0.55
 ## 全弾の一発に重ねる、低い衝撃とこだまの強さ
-const HEAVY_BOOM: float = 0.75
-const HEAVY_BOOM_FAR: float = 0.4
+const HEAVY_BOOM: float = 0.78
+const HEAVY_BOOM_FAR: float = 0.44
 ## 重ねた分だけ、壁の向こうと遠くの一発を下げ、聞き取れる遠さが延びないようにする。低い音は壁を抜けて残るので、壁の向こうは多めに下げる
 const HEAVY_HELD_BLOCKED: float = 0.85
 const HEAVY_HELD_FAR: float = 0.93

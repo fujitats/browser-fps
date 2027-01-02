@@ -21,6 +21,7 @@ func _spec(take: int, far: bool = false, blocked: bool = false) -> SoundSpec:
 func _bare(spec: SoundSpec, far: bool = false) -> SoundSpec:
 	var bare: SoundSpec = SoundSpec.new()
 	bare.volume = spec.volume / SoundRecipes.heavy_held(far, spec.blocked)
+	bare.echo = spec.echo
 	bare.layers = spec.layers.filter(func(layer: SoundSpec.Layer) -> bool: return int(layer.from) != SoundClips.Kind.BOOM)
 	assert_eq(bare.layers.size(), spec.layers.size() - 1)
 	return bare
@@ -42,7 +43,7 @@ func test_低い衝撃と長い余韻がある() -> void:
 		var spec: SoundSpec = _spec(take)
 		var bare: SoundSpec = _bare(spec)
 		assert_gt(_level(spec, 0.0, START, LOW), _level(bare, 0.0, START, LOW) * 1.4, "低い衝撃")
-		assert_gt(_level(spec, START, 1.0), _level(bare, START, 1.0) * 1.8, "こだま")
+		assert_gt(_level(spec, START, 1.0), _level(bare, START, 1.0) * 1.4, "こだま")
 
 
 func test_遠くや壁の向こうの聞き取りやすさは_重ねる前と同じ() -> void:
@@ -64,3 +65,18 @@ func test_重なっても割れない() -> void:
 		for voice: SoundMixer.Voice in mixer.voices:
 			most += voice.level()
 		assert_lt(most * db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(SoundMixer.BUS))), SoundMixer.CEILING + 1e-3, "%d 発" % (i + 1))
+
+
+func test_撃った後の相手の足音が_こだまに埋もれない() -> void:
+	var step: float = INF # 10m 前を歩く相手の、いちばん小さい一歩
+	for take: int in SoundClips.count(SoundClips.Kind.STEP_STONE):
+		step = minf(step, HeardMix.level(HeardMix.render(SoundRecipes.make(HeardMix.walker(take))), 0.0))
+	for take: int in SoundClips.count(SoundClips.Kind.HEAVY):
+		var cue: SoundCue = SoundCue.new(SoundCue.Name.HEAVY_SHOT)
+		cue.take = take
+		var spec: SoundSpec = SoundRecipes.make(cue)
+		var shot: PackedFloat32Array = HeardMix.render(spec)
+		var bare: PackedFloat32Array = HeardMix.render(_bare(spec))
+		assert_lt(HeardMix.level(shot, 0.8), step * 0.8, "0.8秒後の一歩は、余韻より大きい")
+		for row: Array in [[0.1, 2.5], [0.45, 2.5], [0.8, 1.0]]: # [撃ってからの秒, 重ねる前から増えてよい大きさ(dB)]
+			assert_lt(linear_to_db(HeardMix.level(shot, row[0]) / HeardMix.level(bare, row[0])), row[1], "%s 秒後" % row[0])
