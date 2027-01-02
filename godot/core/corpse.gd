@@ -4,7 +4,7 @@ extends Body
 ## だれが吸収できるか・置き方・消え方は Corpses が決める。変えたいときは、まずここの数値を直す。
 
 ## 吸収すると戻る体力。Rules.MAX_HP は超えない
-static var HEAL: int = 50
+static var HEAL: int = 20
 ## 倒されてから消えるまでの秒
 static var SECONDS: float = 15.0
 ## 体の真ん中からこの距離(m)まで近づくと、触れたことになる
