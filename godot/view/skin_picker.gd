@@ -7,7 +7,6 @@ signal closed
 
 const PANEL_SIZE: Vector2 = Vector2(900.0, 600.0)
 const CARD: Vector2 = Vector2(128.0, 108.0)
-const ACCENT: int = 0xe0793d
 const GAP: int = 8
 ## 見本が自分で回る速さ(ラジアン/秒)と、ドラッグで回る速さ(ラジアン/画素)
 const SPIN: float = 0.6
@@ -28,7 +27,8 @@ var _skin: int = Skins.PLAIN
 
 
 func _init() -> void:
-	color = Color(0.04, 0.055, 0.086, 0.86)
+	color = Shapes.color(MenuLook.BACK, 0.86)
+	theme = MenuLook.theme(1.0)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
 
@@ -54,11 +54,7 @@ func _build() -> void:
 	_grid = GridContainer.new()
 	_view = SubViewportContainer.new()
 	_stage = SubViewport.new()
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Shapes.color(0x1a2130)
-	style.border_color = Shapes.color(0x34415c)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(10)
+	var style: StyleBoxTexture = Metal.wall(MenuLook.PANE, 1.0, 1.0)
 	style.set_content_margin_all(16)
 	_panel.add_theme_stylebox_override("panel", style)
 	add_child(_panel)
@@ -133,7 +129,7 @@ func _build_sample() -> Control:
 	hint.text = "ドラッグで回せます"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 12)
-	hint.add_theme_color_override("font_color", Shapes.color(0x9fb0cc))
+	hint.add_theme_color_override("font_color", Shapes.color(MenuLook.SOFT))
 	var side: VBoxContainer = VBoxContainer.new()
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for item: Control in [_view, _name, hint]:
@@ -153,12 +149,6 @@ func _card(skin: int) -> Button:
 	card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	card.text = SkinArt.name_of(skin)
 	card.add_theme_font_size_override("font_size", 14)
-	var picked: StyleBoxFlat = (card.get_theme_stylebox("pressed") as StyleBoxFlat).duplicate()
-	picked.bg_color = Shapes.color(ACCENT)
-	for state: String in ["pressed", "hover_pressed"]:
-		card.add_theme_stylebox_override(state, picked)
-	for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
-		card.add_theme_color_override(state, Shapes.color(0x1a2130))
 	card.pressed.connect(func() -> void:
 		_show(skin)
 		chosen.emit(skin))

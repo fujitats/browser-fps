@@ -1,6 +1,6 @@
 class_name KillMark
 extends Control
-## 倒した瞬間に、照準のまわりと画面の縁に出す印。強さは KillStyle が決める。照準の真ん中は空けておく。
+## 倒した瞬間に、照準のまわりと画面の縁に出す印。大きさと強さは KillStyle が決め、色は銀色にそろえる(色が付くのは、体の爆発だけ)。照準の真ん中は空けておく。
 
 const SECONDS: float = 0.5
 ## 続けて倒した数を出しておく秒
@@ -49,7 +49,7 @@ func _draw() -> void:
 	var left: float = clampf(1.0 - (_age - KillStyle.HOLD) / (SECONDS - KillStyle.HOLD), 0.0, 1.0)
 	if left > 0.0:
 		if _style.glow > 0.0:
-			AimOverlay.draw_edge(self, Shapes.color(_style.color, _style.glow * left * left), GLOW_DEPTH * unit)
+			AimOverlay.draw_edge(self, Shapes.color(MenuLook.LIT, _style.glow * left * left), GLOW_DEPTH * unit)
 		_draw_mark(center, _style.mark * unit, left)
 	if _count >= 2:
 		_draw_count(center, unit)
@@ -60,7 +60,7 @@ func _draw_mark(center: Vector2, reach: float, left: float) -> void:
 	var out: float = 1.0 - left
 	var near: float = reach * (0.5 + 0.35 * out)
 	var far: float = near + reach * (0.35 + 0.65 * left)
-	var color: Color = Shapes.color(_style.color, left)
+	var color: Color = Shapes.color(MenuLook.LIT, left)
 	var dark: Color = Color(0.0, 0.0, 0.0, 0.6 * left)
 	var width: float = maxf(2.0, reach * 0.17 * left)
 	for i: int in 4:
@@ -81,4 +81,4 @@ func _draw_count(center: Vector2, unit: float) -> void:
 	var at: Vector2 = center + Vector2(_style.mark * 1.9 * unit + 8.0, font_size * 0.35)
 	var text: String = "%d 連続" % _count
 	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color(0.0, 0.0, 0.0, 0.7 * fade))
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Shapes.color(_style.color, fade))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Shapes.color(MenuLook.LIT, fade))
