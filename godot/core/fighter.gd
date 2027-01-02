@@ -23,10 +23,13 @@ var kills: int = 0
 var deaths: int = 0
 ## 敵の分身を倒した数。撃破には数えず、ポイントだけが増える。このラウンドの分
 var clone_kills: int = 0
+## 懸賞金がかかった人を倒した数。撃破にも数える。このラウンドの分
+var bounties: int = 0
 ## 試合全体の合計。ラウンドが変わっても残る
 var total_kills: int = 0
 var total_deaths: int = 0
 var total_clone_kills: int = 0
+var total_bounties: int = 0
 ## 次のマップの投票で選んだマップの番号。0 なら、まだ投票していない
 var vote: int = 0
 ## 何回目の命か。復活する前の古い知らせを見分ける
@@ -53,6 +56,11 @@ var strength: BotStrength = null
 var owner: int = 0
 ## 分身が出た時刻。これより前の画面を見て撃った弾は当たらない
 var born_at: float = 0.0
+
+
+## このラウンドのポイント(0.1 点が 1)
+func round_points() -> int:
+	return Points.of(kills, deaths, clone_kills, bounties)
 
 
 ## 体力の上限。full は本人の上限(Rules.MAX_HP)で、分身はそこから決まる。

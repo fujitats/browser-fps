@@ -585,6 +585,7 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 		fall.pose = Pose.of(victim, victim.yaw, victim.pitch, victim.life)
 		fall.place = Ranking.place_of(victim, players.values())
 		_fallen[victim.id] = fall
+	var wanted: bool = Bounty.among(players.values()) == victim.id # この倒された分の得点が入る前の差で決める
 	corpses.leave(victim)
 	victim.alive = false
 	_end_effects(victim)
@@ -596,6 +597,9 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 		if victim.owner == 0:
 			scorer.kills += 1
 			scorer.total_kills += 1
+			if wanted:
+				scorer.bounties += 1
+				scorer.total_bounties += 1
 		elif not shooter.is_ally(victim): # 自分の分身を倒しても、得点にはならない
 			scorer.clone_kills += 1
 			scorer.total_clone_kills += 1
@@ -640,6 +644,7 @@ func _start_round() -> void:
 		p.kills = 0
 		p.deaths = 0
 		p.clone_kills = 0
+		p.bounties = 0
 	var votes: Array[int] = []
 	votes.assign(players.values().map(func(p: Fighter) -> int: return p.vote))
 	var first: Array[int] = MapVote.leaders(votes)
@@ -698,9 +703,11 @@ func snapshot() -> Snapshot:
 		v.kills = p.kills
 		v.deaths = p.deaths
 		v.clone_kills = p.clone_kills
+		v.bounties = p.bounties
 		v.total_kills = p.total_kills
 		v.total_deaths = p.total_deaths
 		v.total_clone_kills = p.total_clone_kills
+		v.total_bounties = p.total_bounties
 		v.vote = p.vote if clock.voting else 0
 		v.life = p.life
 		v.guard = guard_left(p)

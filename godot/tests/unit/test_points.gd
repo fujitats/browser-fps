@@ -38,8 +38,8 @@ func _points() -> Array:
 func test_本人を倒すと1点増え_倒されると半点減る_ボットも同じ() -> void:
 	_kill(_me, _foe)
 	assert_eq(_points(), [["1.0", "1.0"], ["-0.5", "-0.5"], ["0.0", "0.0"]])
-	_kill(_bot, _me)
-	assert_eq(_points(), [["0.5", "0.5"], ["-0.5", "-0.5"], ["1.0", "1.0"]])
+	_kill(_bot, _foe)
+	assert_eq(_points(), [["1.0", "1.0"], ["-1.0", "-1.0"], ["1.0", "1.0"]])
 
 
 func test_敵の分身を倒すと_ボットも01点増え_持ち主は減らない() -> void:
@@ -62,12 +62,12 @@ func test_分身が本人を倒した分は_持ち主のポイントになる() 
 
 
 func test_何度足し引きしても_小数の誤差が出ない() -> void:
-	assert_eq(Points.of(1, 2, 0), 0, "1 - 0.5 - 0.5 は、ちょうど 0")
+	assert_eq(Points.of(1, 2, 0, 0), 0, "1 - 0.5 - 0.5 は、ちょうど 0")
 	for i: int in 1000:
-		assert_eq(Points.of(i, 2 * i + 1, 0), Points.of(0, 1, 0))
-		assert_eq(Points.of(0, i, 5 * i), 0, "0.1 を5回足すと、ちょうど 0.5")
+		assert_eq(Points.of(i, 2 * i + 1, 0, 0), Points.of(0, 1, 0, 0))
+		assert_eq(Points.of(0, i, 5 * i, 0), 0, "0.1 を5回足すと、ちょうど 0.5")
 	# [撃破, 倒された数, 分身を倒した数]
-	assert_eq([[0, 0, 0], [1, 2, 0], [0, 1, 0], [3, 1, 0], [100, 203, 0], [2, 0, 3], [0, 1, 1], [0, 1, 6], [1, 3, 5], [0, 0, 10]].map(func(n: Array) -> String: return Points.text(Points.of(n[0], n[1], n[2]))),
+	assert_eq([[0, 0, 0], [1, 2, 0], [0, 1, 0], [3, 1, 0], [100, 203, 0], [2, 0, 3], [0, 1, 1], [0, 1, 6], [1, 3, 5], [0, 0, 10]].map(func(n: Array) -> String: return Points.text(Points.of(n[0], n[1], n[2], 0))),
 		["0.0", "0.0", "-0.5", "2.5", "-1.5", "2.3", "-0.4", "0.1", "0.0", "1.0"])
 
 
