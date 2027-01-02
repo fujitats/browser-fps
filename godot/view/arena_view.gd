@@ -5,9 +5,9 @@ extends Node3D
 ## 設定した視野に対する、画面の端の広がりの倍率。上下の視野が75度のとき、スコープは25度、ブリンクは87度になる。横の角度にも同じ倍率で効く
 const SCOPE_SPREAD: float = tan(deg_to_rad(25.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
 const BLINK_SPREAD: float = tan(deg_to_rad(87.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
-## ショットガンの反動の強さ(通常の射撃が 1)、発射の光の大きさ、着弾の印の大きさ(m)
+## ショットガンの反動の強さ(通常の射撃が 1)、発射の光の筋の長さ、着弾の印の大きさ(m)
 const SHOTGUN_KICK: float = 3.2
-const SHOTGUN_FLASH: float = 2.6
+const SHOTGUN_FLASH: float = 0.36
 const PELLET_MARK: float = 0.07
 const MARK_COLOR: int = 0xff4d2e
 const OWN_CLONE_COLOR: int = 0x2eff5b
@@ -37,6 +37,8 @@ var _shown_map: int = 0
 var _camera: Camera3D = Camera3D.new()
 var _gun: Node3D = Node3D.new()
 var _flash: MeshInstance3D
+## ショットガンの発射の光。放射状の筋
+var _blast: Node3D = Node3D.new()
 var _held_gun: Node3D = null
 var _held_skin: int = -1
 var _avatars: Dictionary[int, Avatar] = {}
@@ -53,8 +55,6 @@ var _own_edge: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
 var _samples: Array[Material] = _make_samples()
 var _skin_textures: Array[Texture2D] = []
 var _kick: float = 0.0
-## 反動がこれより強い間、発射の光を出す
-var _flash_over: float = 0.6
 var _bursts: Array[KillBurst] = []
 var _stains: Array[BloodStain] = []
 ## 倒した瞬間の画面の傾き(ラジアン)と、そこからの秒
@@ -213,6 +213,13 @@ func _build_gun() -> void:
 	_flash = Shapes.box(Vector3(0.12, 0.12, 0.05), Shapes.flat(0xffe27a), Vector3(0.0, 0.02, -0.46))
 	_flash.visible = false
 	_gun.add_child(_flash)
+	_blast.position = _flash.position
+	_blast.visible = false
+	for i: int in 4:
+		var ray: MeshInstance3D = Shapes.box(Vector3(SHOTGUN_FLASH * (1.0 if i % 2 == 0 else 0.6), 0.035, 0.035), Shapes.flat(0xffe27a), Vector3.ZERO)
+		ray.rotation.z = PI / 4.0 * i
+		_blast.add_child(ray)
+	_gun.add_child(_blast)
 	_gun.scale = Vector3.ONE * 0.6
 	_camera.add_child(_gun)
 
@@ -280,15 +287,11 @@ func show_marks(marks: Array[GameEvent.Mark], opacity: float) -> void:
 
 func kick(heavy: bool) -> void:
 	_kick = 2.5 if heavy else 1.0
-	_flash_over = 0.6
-	_flash.scale = Vector3.ONE
 
 
-## ショットガンを撃った反動。光は大きく、通常の射撃の2倍ほど長く出す。
+## ショットガンを撃った反動。
 func kick_shotgun() -> void:
 	_kick = SHOTGUN_KICK
-	_flash_over = SHOTGUN_KICK - 0.8
-	_flash.scale = Vector3(SHOTGUN_FLASH, SHOTGUN_FLASH, 1.0)
 
 
 ## 1回の射撃の弾道の線。弾の数だけ引き、着弾点は判定したまま。自分の弾は、目の位置から描くと照準に重なって見えないので、銃口から描く。
@@ -384,11 +387,12 @@ func show_play(play: Play, dt: float) -> void:
 	_place_camera(eye, play.yaw, play.pitch, angle, dt)
 	_advance_bursts(dt)
 	_kick = maxf(0.0, _kick - dt * 9.0)
-	var reloading: bool = play.weapon.reloading
+	var reloading: bool = play.weapon.reloading and _kick < 1.0 # ショットガンは撃つとすぐリロードに入るので、反動と光を見せてから銃を下げる
 	_gun.visible = play.alive and not scoped
 	_gun.position = Vector3(0.22, -0.32 if reloading else -0.2, -0.45 + _kick * 0.06)
 	_gun.rotation.x = -0.7 if reloading else _kick * 0.12
-	_flash.visible = _kick > _flash_over
+	_blast.visible = _kick > 2.5 # 通常の射撃より強い反動は、スコープの一発(2.5)のほかはショットガンだけ。約0.08秒出る
+	_flash.visible = _kick > 0.6 and _kick <= 2.5
 	for i: int in range(_tracers.size() - 1, -1, -1):
 		var t: Tracer = _tracers[i]
 		t.left -= dt
