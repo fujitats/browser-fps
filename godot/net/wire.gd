@@ -52,6 +52,7 @@ class GuestMessage extends RefCounted:
 	var life: int = 0
 	var view_time: float = 0.0
 	var scoped: bool = false
+	var shotgun: bool = false
 	## 投票で選んだマップの番号
 	var map: int = 0
 
@@ -71,8 +72,11 @@ static func with_pose(type: String, pose: Pose) -> Dictionary:
 		"crouch": pose.crouch, "sliding": pose.sliding, "stepOffset": pose.step_offset, "life": pose.life}
 
 
-static func fire(pose: Pose, view_time: float, scoped: bool) -> Dictionary:
-	return with_pose("fire", pose).merged({"viewTime": view_time, "scoped": scoped})
+static func fire(pose: Pose, view_time: float, scoped: bool, shotgun: bool = false) -> Dictionary:
+	var made: Dictionary = with_pose("fire", pose).merged({"viewTime": view_time, "scoped": scoped})
+	if shotgun: # ショットガンのときだけに付ける欄
+		made.shotgun = true
+	return made
 
 
 ## type は reload か unguard か respawn。
@@ -101,10 +105,11 @@ static func parse_guest(m: Dictionary) -> GuestMessage:
 			if parsed.pose == null:
 				return null
 			if parsed.type == "fire":
-				if not _within(m.get("viewTime"), 0.0, 1e9) or not m.get("scoped") is bool:
+				if not _within(m.get("viewTime"), 0.0, 1e9) or not m.get("scoped") is bool or not m.get("shotgun", false) is bool or (m.scoped and m.get("shotgun", false)):
 					return null
 				parsed.view_time = m.viewTime
 				parsed.scoped = m.scoped
+				parsed.shotgun = m.get("shotgun", false)
 			return parsed
 		"reload", "unguard", "respawn":
 			if not _whole(m.get("life")):
@@ -386,6 +391,8 @@ static func from_event(e: GameEvent) -> Dictionary:
 	match e.kind:
 		GameEvent.Kind.SHOT:
 			var shot: Dictionary = {"type": "shot", "by": e.by, "from": Array(e.from), "to": Array(e.to), "scoped": e.scoped, "bullets": e.bullets}
+			if e.shotgun: # ショットガンのときだけに付ける欄
+				shot.shotgun = true
 			if not e.more.is_empty(): # 弾が2発以上出たときだけに付ける欄。数が多いので、to からのずれを 1cm 単位の整数にし、x, y, z の順に並べて小さくする
 				shot.more = []
 				for at: PackedFloat64Array in e.more:
@@ -430,6 +437,7 @@ static func to_event(value: Variant) -> GameEvent:
 	e.by = int(_number(d, "by"))
 	e.target = int(_number(d, "target"))
 	e.scoped = _flag(d, "scoped")
+	e.shotgun = _flag(d, "shotgun")
 	e.bullets = int(_number(d, "bullets"))
 	e.head = _flag(d, "head")
 	e.amount = int(_number(d, "amount"))

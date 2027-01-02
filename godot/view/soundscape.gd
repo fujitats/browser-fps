@@ -150,7 +150,7 @@ func event(e: GameEvent, my_id: int, stage: int = 1) -> void:
 			if mine:
 				_hit_rung = false
 			else:
-				var shot: SoundCue = SoundCue.new(SoundCue.Name.HEAVY_SHOT if e.scoped else SoundCue.Name.SHOT, e.from)
+				var shot: SoundCue = SoundCue.new(_shot_name(e.scoped, e.shotgun), e.from)
 				shot.skin = _skins.get(e.by, Skins.PLAIN)
 				shot.indoor = Footing.at(e.from[0], e.from[1] - Rules.EYE, e.from[2]).indoor
 				_heard(shot, e.from)
@@ -191,11 +191,15 @@ func settle() -> void:
 
 
 ## 自分の射撃。撃った瞬間に、判定を待たずに鳴らす。
-func own_shot(scoped: bool) -> void:
-	var sound: SoundCue.Name = SoundCue.Name.HEAVY_SHOT if scoped else SoundCue.Name.SHOT
+func own_shot(scoped: bool, shotgun: bool = false) -> void:
+	var sound: SoundCue.Name = _shot_name(scoped, shotgun)
 	var cue: SoundCue = _underfoot(sound) if _me != null else SoundCue.new(sound)
 	cue.skin = _my_skin
 	_sounds.play(cue)
+
+
+static func _shot_name(scoped: bool, shotgun: bool) -> SoundCue.Name:
+	return SoundCue.Name.SHOTGUN if shotgun else SoundCue.Name.HEAVY_SHOT if scoped else SoundCue.Name.SHOT
 
 
 static func _distance(a: PackedFloat64Array, b: PackedFloat64Array) -> float:

@@ -5,6 +5,10 @@ extends Node3D
 ## 設定した視野に対する、画面の端の広がりの倍率。上下の視野が75度のとき、スコープは25度、ブリンクは87度になる。横の角度にも同じ倍率で効く
 const SCOPE_SPREAD: float = tan(deg_to_rad(25.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
 const BLINK_SPREAD: float = tan(deg_to_rad(87.0) / 2.0) / tan(deg_to_rad(75.0) / 2.0)
+## ショットガンの反動の強さ(通常の射撃が 1)、発射の光の大きさ、着弾の印の大きさ(m)
+const SHOTGUN_KICK: float = 3.2
+const SHOTGUN_FLASH: float = 2.6
+const PELLET_MARK: float = 0.07
 const MARK_COLOR: int = 0xff4d2e
 const OWN_CLONE_COLOR: int = 0x2eff5b
 ## 影の塗りの濃さ。輪郭は透けさせない
@@ -49,6 +53,8 @@ var _own_edge: StandardMaterial3D = Ghost.material(OWN_CLONE_COLOR)
 var _samples: Array[Material] = _make_samples()
 var _skin_textures: Array[Texture2D] = []
 var _kick: float = 0.0
+## 反動がこれより強い間、発射の光を出す
+var _flash_over: float = 0.6
 var _bursts: Array[KillBurst] = []
 var _stains: Array[BloodStain] = []
 ## 倒した瞬間の画面の傾き(ラジアン)と、そこからの秒
@@ -274,6 +280,15 @@ func show_marks(marks: Array[GameEvent.Mark], opacity: float) -> void:
 
 func kick(heavy: bool) -> void:
 	_kick = 2.5 if heavy else 1.0
+	_flash_over = 0.6
+	_flash.scale = Vector3.ONE
+
+
+## ショットガンを撃った反動。光は大きく、通常の射撃の2倍ほど長く出す。
+func kick_shotgun() -> void:
+	_kick = SHOTGUN_KICK
+	_flash_over = SHOTGUN_KICK - 0.8
+	_flash.scale = Vector3(SHOTGUN_FLASH, SHOTGUN_FLASH, 1.0)
 
 
 ## 1回の射撃の弾道の線。弾の数だけ引き、着弾点は判定したまま。自分の弾は、目の位置から描くと照準に重なって見えないので、銃口から描く。
@@ -284,8 +299,13 @@ func add_tracer(shot: GameEvent, own: bool) -> void:
 	var points: PackedVector3Array = PackedVector3Array([start, Vector3(shot.to[0], shot.to[1], shot.to[2])])
 	for at: PackedFloat64Array in shot.more:
 		points.append_array(PackedVector3Array([start, Vector3(at[0], at[1], at[2])]))
+	if shot.shotgun: # どこに散ったか分かるように、着弾点に小さな印を付ける
+		for i: int in range(1, points.size(), 2):
+			var at: Vector3 = points[i]
+			for way: Vector3 in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+				points.append_array(PackedVector3Array([at - way * PELLET_MARK, at + way * PELLET_MARK]))
 	tracer.node = Shapes.lines(points, tracer.material)
-	tracer.total = 0.4 if shot.scoped else 0.1
+	tracer.total = 0.4 if shot.scoped else 0.25 if shot.shotgun else 0.1
 	tracer.left = tracer.total
 	add_child(tracer.node)
 	_tracers.append(tracer)
@@ -368,7 +388,7 @@ func show_play(play: Play, dt: float) -> void:
 	_gun.visible = play.alive and not scoped
 	_gun.position = Vector3(0.22, -0.32 if reloading else -0.2, -0.45 + _kick * 0.06)
 	_gun.rotation.x = -0.7 if reloading else _kick * 0.12
-	_flash.visible = _kick > 0.6
+	_flash.visible = _kick > _flash_over
 	for i: int in range(_tracers.size() - 1, -1, -1):
 		var t: Tracer = _tracers[i]
 		t.left -= dt

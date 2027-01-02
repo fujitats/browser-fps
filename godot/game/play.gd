@@ -4,6 +4,7 @@ extends RefCounted
 
 signal event_happened(event: GameEvent)
 signal shot(scoped: bool)
+signal shotgun_fired
 signal reload_started
 ## 体と武器を1回進めた後。体の動きの変わり目を読む音のために知らせる
 signal moved(dt: float)
@@ -42,6 +43,8 @@ var streak: KillStreak = KillStreak.new()
 var _marks: Array[GameEvent.Mark] = []
 ## 復活したときに押されていた跳ぶキー。離すまで数えない
 var _jump_spent: bool = false
+## ショットガンの合図を覚えておく残り秒。直前の射撃との間隔が足りなければ、撃てるようになった時点で撃つ
+var _shotgun_left: float = 0.0
 var _since_pose: float = 0.0
 var _now: float = 0.0
 
@@ -63,11 +66,14 @@ func tick(dt: float, now: float) -> void:
 	scan_left = maxf(0.0, scan_left - dt)
 	kill_log.update(dt)
 	_jump_spent = _jump_spent and controls.jump
+	controls.update(dt)
 	if resting: # 押したままのボタンで、次のラウンドの初めに撃たない
-		controls.firing = false
-		controls.scoping = false
+		_drop_triggers()
 	elif alive:
 		body.step(_move_input(), dt)
+		if _shotgun_left > 0.0:
+			_shoot_shotgun()
+			_shotgun_left -= dt
 		if controls.firing:
 			_shoot()
 	moved.emit(dt)
@@ -87,6 +93,13 @@ func reload() -> void:
 	if _can_act() and weapon.start_reload():
 		session.reload(life)
 		reload_started.emit()
+
+
+## 右ボタンを離したとき。短く押しただけなら、ショットガンを撃つ。
+func release_aim() -> void:
+	if controls.release_aim() and _can_act():
+		_shotgun_left = Rules.FIRE_INTERVAL
+		_shoot_shotgun()
 
 
 ## 左右どちらかのボタンを押したとき。復活後の無敵はここで終わる。
@@ -135,7 +148,7 @@ func _move_input() -> MoveInput:
 	input.yaw = yaw
 	input.pitch = pitch
 	input.jump = controls.jump and not _jump_spent
-	input.sprint = controls.sprint and not controls.firing and not controls.scoping # 撃っている間と覗いている間は歩きに戻る
+	input.sprint = controls.sprint and not controls.firing and not controls.scoping and not controls.aiming # 撃っている間と、右ボタンを押している間は歩きに戻る
 	input.crouch = controls.crouch
 	return input
 
@@ -158,6 +171,26 @@ func _shoot() -> void:
 		reload()
 
 
+func _shoot_shotgun() -> void:
+	if weapon.ammo == 0:
+		_shotgun_left = 0.0
+		reload()
+		return
+	if weapon.try_fire(0.0, true) == 0:
+		return
+	_shotgun_left = 0.0
+	session.fire(_pose(), buffer.view_time(_now), false, true)
+	shotgun_fired.emit()
+	reload() # スコープの一発と同じく、必ず空になる
+
+
+## 押していたボタンを忘れる。撃つのも覗くのも、押し直してから。
+func _drop_triggers() -> void:
+	controls.firing = false
+	controls.drop_aim()
+	_shotgun_left = 0.0
+
+
 func _on_snapshot(snapshot: Snapshot) -> void:
 	if snapshot.map != map:
 		map = snapshot.map
@@ -178,8 +211,7 @@ func _on_snapshot(snapshot: Snapshot) -> void:
 		weapon.refill()
 		scan_left = 0.0
 		# 倒される前から押していたボタンでは撃たず、覗かない。押し直したクリックで無敵が終わる
-		controls.firing = false
-		controls.scoping = false
+		_drop_triggers()
 		_jump_spent = controls.jump # 復活に使った Space で跳ばない
 	hp = me.hp
 	alive = me.alive

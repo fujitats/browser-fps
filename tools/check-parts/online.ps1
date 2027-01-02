@@ -88,6 +88,9 @@
   Send-Mouse $b 'mouseReleased' 640 360 'right'
   Assert-That '覗いて撃つと、残りの弾をまとめた一発になる' (Wait-Js $a "$fires.at(-1).scoped && $fires.at(-1).bullets === $(12 - $fired)" 3) "$(Invoke-Js $a "$fires.at(-1).bullets") 発"
   Start-Sleep -Milliseconds 1700 # 自動のリロードを待つ
+  Invoke-Fire $b 60 'right'
+  Assert-That '右クリックを短く押すと、残りの弾をまとめたショットガンになる' ((Wait-Js $a "$fires.at(-1).shotgun && !$fires.at(-1).scoped && $fires.at(-1).bullets === 12 && $fires.at(-1).more.length === 24" 3) -and (Wait-Js $b "$fires.at(-1).shotgun" 3))
+  Start-Sleep -Milliseconds 1700
   Invoke-Fire $b
   Assert-That '撃ち切ると自動でリロードする' (Wait-Js $a "$fires.at(-1).bullets === 1 && !$fires.at(-1).scoped" 3)
   Reset-Sent

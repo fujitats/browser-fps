@@ -194,8 +194,8 @@ func test_まとめ撃ちの後は_リロードが終わるまで撃たない() 
 				if e.kind == GameEvent.Kind.SHOT:
 					shots.append(e)
 					times.append(world.time)
-		assert_true(shots[0].scoped and shots[0].bullets == Rules.MAGAZINE, "まず、まとめて撃つ")
-		assert_false(shots[1].scoped, "次は通常の射撃")
+		assert_true(shots[0].shotgun and shots[0].bullets == Rules.MAGAZINE, "まず、まとめて撃つ。すぐ近くなのでショットガン")
+		assert_false(shots[1].scoped or shots[1].shotgun, "次は通常の射撃")
 		assert_between(times[1] - times[0], Rules.RELOAD_TIME - 1e-6, Rules.RELOAD_TIME + DT * 2.0, "リロードが終わったらすぐ撃つ")
 
 

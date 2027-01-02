@@ -4,7 +4,7 @@ extends RefCounted
 ## 変わるのは音色だけで、届く距離・遠さによる小ささ・優先の順は変えない。聞こえる大きさは LEVELS でいつもの音にそろえる。
 
 const STEPS: Array[SoundCue.Name] = [SoundCue.Name.STEP_WALK, SoundCue.Name.STEP_SPRINT, SoundCue.Name.STEP_CROUCH]
-const SHOTS: Array[SoundCue.Name] = [SoundCue.Name.SHOT, SoundCue.Name.HEAVY_SHOT]
+const SHOTS: Array[SoundCue.Name] = [SoundCue.Name.SHOT, SoundCue.Name.HEAVY_SHOT, SoundCue.Name.SHOTGUN]
 ## いつもの録音の高さの倍率。[足音, 銃声]。重いスキンは低く、軽いスキンは高い
 const PITCHES: Dictionary[String, Array] = {
 	"black_cat": [1.2, 1.14], "panda": [0.85, 0.88], "shark": [0.88, 0.9], "owl": [1.12, 1.04], "one_eye": [0.94, 1.08],
@@ -39,7 +39,7 @@ static func dress(s: SoundSpec, cue: SoundCue) -> void:
 		return
 	var key: String = Skins.KEYS[cue.skin]
 	s.pitch *= PITCHES[key][0 if step else 1]
-	s.volume *= LEVELS[key][level_index(cue)]
+	s.volume *= ShotgunSound.LEVELS[key][int(cue.far)] if cue.name == SoundCue.Name.SHOTGUN else LEVELS[key][level_index(cue)]
 	s.accent = SoundSpec.new()
 	s.accent.at = s.at
 	s.accent.blocked = s.blocked
@@ -57,7 +57,7 @@ static func dress(s: SoundSpec, cue: SoundCue) -> void:
 		layer.gain *= ACCENTS[key][0 if step else 1]
 
 
-## LEVELS の何番目を使うか。
+## LEVELS の何番目を使うか。ショットガンの分は ShotgunSound にある。
 static func level_index(cue: SoundCue) -> int:
 	if cue.name in STEPS:
 		return int(cue.floor_kind)
