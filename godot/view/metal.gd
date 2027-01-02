@@ -12,6 +12,8 @@ const DARK_GAIN: float = 1.25
 const LIT_GAIN: float = 1.08
 ## 絵の、縁を除いた高さ
 const ROWS: int = 64
+## 絵の、縁を除いた幅。狭いと、引き伸ばしたときに縁の色が面へにじむ
+const WIDE: int = 128
 ## 文字の上から下への明暗
 const TEXT_SHADER: String = "
 shader_type canvas_item;
@@ -47,10 +49,10 @@ static func wall(face: int, alpha: float, k: float) -> StyleBoxTexture:
 	var line: int = maxi(1, roundi(k))
 	var key: String = "wall %x %.2f %d" % [face, alpha, line]
 	if not _faces.has(key):
-		var image: Image = Image.create_empty(line * 2 + 2, ROWS + line * 2, false, Image.FORMAT_RGBA8)
+		var image: Image = Image.create_empty(line * 2 + WIDE, ROWS + line * 2, false, Image.FORMAT_RGBA8)
 		image.fill(Shapes.color(MenuLook.LIT_SIDE, alpha))
 		for y: int in ROWS:
-			image.fill_rect(Rect2i(line, line + y, 2, 1), Color(_dim(face, at(WALL, (y + 0.5) / ROWS)), alpha))
+			image.fill_rect(Rect2i(line, line + y, WIDE, 1), Color(_dim(face, at(WALL, (y + 0.5) / ROWS)), alpha))
 		_faces[key] = ImageTexture.create_from_image(image)
 	return _slice(_faces[key], line, line, line)
 
@@ -104,7 +106,7 @@ static func _box(face: int, side: int, line: int, depth: int, thick: int, filled
 	var foot: int = edge if thick > 0 else maxi(line, depth)
 	var key: String = "%x %x %d %d %d %s" % [face, side, line, depth, thick, filled]
 	if not _faces.has(key):
-		var image: Image = Image.create_empty(edge * 2 + 2, edge + ROWS + foot, false, Image.FORMAT_RGBA8)
+		var image: Image = Image.create_empty(edge * 2 + WIDE, edge + ROWS + foot, false, Image.FORMAT_RGBA8)
 		var whole: Rect2i = Rect2i(Vector2i.ZERO, image.get_size())
 		if thick > 0:
 			image.fill(Color.WHITE)
@@ -115,7 +117,7 @@ static func _box(face: int, side: int, line: int, depth: int, thick: int, filled
 			image.fill_rect(Rect2i(0, 0, whole.size.x, edge), Shapes.color(face).lightened(0.5))
 			image.fill_rect(Rect2i(0, edge + ROWS, whole.size.x, foot), Shapes.color(side))
 		for y: int in ROWS:
-			image.fill_rect(Rect2i(edge, edge + y, 2, 1), shade(face, (y + 0.5) / ROWS) if filled else Color.TRANSPARENT)
+			image.fill_rect(Rect2i(edge, edge + y, WIDE, 1), shade(face, (y + 0.5) / ROWS) if filled else Color.TRANSPARENT)
 		_faces[key] = ImageTexture.create_from_image(image)
 	return _slice(_faces[key], edge, edge, foot)
 
