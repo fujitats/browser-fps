@@ -161,7 +161,7 @@ func _step(main: Main, frames: int) -> void:
 
 func _row(main: Main, title: String) -> RoomBrowser.Row:
 	for row: RoomBrowser.Row in main.browser._rows.values():
-		if row.title.text == title:
+		if row.title.words() == title:
 			return row
 	return null
 

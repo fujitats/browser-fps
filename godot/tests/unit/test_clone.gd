@@ -266,7 +266,7 @@ func test_倒されたときの順位と同じ数の分身が_4体まで出る()
 		var fallen: Fighter = _world.players.values()[i]
 		var shown: Hud = add_child_autofree(Hud.new())
 		shown._show_scores(_world.snapshot().players, fallen.id)
-		assert_eq((shown._scores.get_child((places[i] + 1) * 5) as Label).text, fallen.name, "画面の表でも %d 番目" % places[i])
+		assert_eq((shown._scores.get_child((places[i] + 1) * 5) as FaceLabel).words(), fallen.name, "画面の表でも %d 番目" % places[i])
 		_kill(_world.players.values()[(i + 1) % scores.size()], fallen)
 		_run(1)
 		assert_eq(_world.clones_of(fallen.id).size(), counts[i], "%s は %d 位" % [fallen.name, places[i]])
@@ -656,7 +656,7 @@ func test_倒したときと倒されたときの表示で_分身だと分かる
 		main.hud.reset()
 		_kill(_me, row[0])
 		main.play.tick(DT, Main._now())
-		assert_eq((main.hud._kills.get_child(-1) as Label).text, "%s を撃破" % row[1])
+		assert_eq((main.hud._kills.get_child(-1) as FaceLabel).words(), "%s を撃破" % row[1])
 		_world.respawn(_foe.id, _foe.life)
 		_foe.guard_until = 0.0
 	clone = _clone_of(_foe, _me)
@@ -667,7 +667,7 @@ func test_倒したときと倒されたときの表示で_分身だと分かる
 			main.play.tick(DT, Main._now())
 		main._process(DT)
 		assert_true(main.hud._dead.visible)
-		assert_string_starts_with(main.hud._dead.text, "%s に倒されました\n" % row[1])
+		assert_string_starts_with(main.hud._dead.words(), "%s に倒されました\n" % row[1])
 		assert_eq(main.play.kill_log.texts()[-1], "%s が 自分 を倒しました" % row[1])
 		_world.respawn(_me.id, _me.life)
 		_me.guard_until = 0.0

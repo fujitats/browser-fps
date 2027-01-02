@@ -42,6 +42,7 @@ var _flash: MeshInstance3D
 var _blast: Node3D = Node3D.new()
 var _held_gun: Node3D = null
 var _held_skin: int = -1
+var _held_tint: int = 0
 var _avatars: Dictionary[int, Avatar] = {}
 var _tracers: Array[Tracer] = []
 ## 倒されて、その場に残っている体
@@ -214,7 +215,7 @@ func _build_map(number: int) -> void:
 
 
 func _build_gun() -> void:
-	_hold(Skins.PLAIN)
+	_hold(Skins.PLAIN, 0)
 	_flash = Shapes.box(Vector3(0.12, 0.12, 0.05), Shapes.flat(0xffe27a), Vector3(0.0, 0.02, -0.46))
 	_flash.visible = false
 	_gun.add_child(_flash)
@@ -230,13 +231,14 @@ func _build_gun() -> void:
 
 
 ## 自分の銃を、スキンに合うものに持ち替える。発射の光の位置は変えない。
-func _hold(skin: int) -> void:
-	if skin == _held_skin:
+func _hold(skin: int, tint: int) -> void:
+	if skin == _held_skin and tint == _held_tint:
 		return
 	_held_skin = skin
+	_held_tint = tint
 	if _held_gun != null:
 		_held_gun.free()
-	_held_gun = GunArt.held(skin)
+	_held_gun = GunArt.held(skin, tint)
 	_gun.add_child(_held_gun)
 
 
@@ -248,7 +250,7 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool 
 	var gone: Array[int] = _avatars.keys()
 	for p: Snapshot.PlayerView in players:
 		if p.id == my_id:
-			_hold(p.skin)
+			_hold(p.skin, p.tint)
 			continue
 		gone.erase(p.id)
 		if not _avatars.has(p.id):

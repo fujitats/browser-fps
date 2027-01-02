@@ -539,10 +539,10 @@ func _on_event(e: GameEvent) -> void:
 			hud.flash_hit(e.head, _own_hits.amount, _own_hits.hits)
 		GameEvent.Kind.KILL:
 			if mine:
-				hud.add_kill(e.target_name)
+				hud.add_kill(e.target_name, e.target_look)
 				_show_kill(e)
 			if e.target == play.session.my_id:
-				hud.set_killer(e.by_name)
+				hud.set_killer(e.by_name, e.by_look)
 		GameEvent.Kind.ABSORB:
 			arena.absorb(e)
 			if mine:

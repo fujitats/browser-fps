@@ -21,6 +21,7 @@ var yaw: float = 0.0
 ## 倒された人の見た目
 var color: int
 var skin: int = Skins.PLAIN
+var tint: int = 0
 ## 消えるまでの残りの秒
 var left: float = SECONDS
 var age: float = 0.0
@@ -34,6 +35,7 @@ static func of(player: Fighter) -> Corpse:
 	made.yaw = player.yaw
 	made.color = player.color
 	made.skin = player.skin
+	made.tint = player.tint
 	made.on_ground = false # 空中で倒されたら、床まで落ちる
 	made.crouch = 1.0 # 倒れた体は低い
 	return made

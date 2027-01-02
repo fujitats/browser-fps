@@ -6,6 +6,8 @@ extends RefCounted
 var code: String
 ## 部屋を作った人の名前
 var name: String
+## 部屋を作った人の見た目。分からなければ null
+var look: SkinLook = null
 ## この画面と同じ版か。違うと入れない
 var same_version: bool
 var humans: int

@@ -171,7 +171,7 @@ func test_倒されると名前が出て復活する() -> void:
 		_main._process(DT)
 		if not _main.play.alive:
 			died = true
-			texts.append(_main.hud._dead.text)
+			texts.append(_main.hud._dead.words())
 			break
 	assert_true(died, "100秒以内に倒される")
 	assert_string_starts_with(texts[0] if died else "", "ボット1 に倒されました\nスペースでリスポーン(")
@@ -377,10 +377,10 @@ func test_撃破の表示は無敵のすぐ下に出て_低い画面でもほか
 	screen.add_child(hud)
 	_main.play.controls.scoping = true
 	for i: int in KillLog.MOST_LINES:
-		_main.play.kill_log.add("あいうえおかきくけこさし", "あいうえおかきくけこさし")
+		_main.play.kill_log.add("あいうえおかきくけこさし", "あいうえおかきくけこさし", SkinLook.new(3, 1), SkinLook.new(3, 1))
 	hud.show_play(_main.play, 0.0, DT)
 	for i: int in 3:
-		hud.add_kill("ボット%d" % (i + 1))
+		hud.add_kill("ボット%d" % (i + 1), SkinLook.new(3, 1))
 	hud.flash_hit(true, 120, 9)
 	hud.show_absorb(50)
 	hud._guard.visible = true
@@ -405,7 +405,7 @@ func test_倒すと左上に記録が出る() -> void:
 	kill.target_name = "テスト"
 	_main.play.session.event_happened.emit(kill)
 	_main._process(DT)
-	assert_eq(_main.hud._feed.text, "ボット1 が テスト を倒しました")
+	assert_eq(_main.hud._feed.words(), "ボット1 が テスト を倒しました")
 	_main.hud.reset()
 	assert_eq(_main.hud._feed.text, "", "次の試合に残さない")
 

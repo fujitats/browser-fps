@@ -30,6 +30,7 @@ var _starts: PackedVector3Array = PackedVector3Array()
 func _init(c: Snapshot.CorpseView) -> void:
 	var p: Snapshot.PlayerView = Snapshot.PlayerView.new()
 	p.skin = c.skin
+	p.tint = c.tint
 	p.color = c.color
 	p.alive = true
 	var avatar: Avatar = Avatar.new(p, true)

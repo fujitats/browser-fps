@@ -70,11 +70,11 @@ func test_低い画面でも_弧とアイコンがほかの表示に重ならな
 	play.weapon.start_reload()
 	play.controls.scoping = true
 	for i: int in KillLog.MOST_LINES:
-		play.kill_log.add("ながいなまえのプレイヤーの分身", "ながいなまえのプレイヤーの分身")
-	hud.set_killer("ながいなまえのプレイヤーの分身")
+		play.kill_log.add("ながいなまえのプレイヤーの分身", "ながいなまえのプレイヤーの分身", SkinLook.new(3, 1), SkinLook.new(3, 1))
+	hud.set_killer("ながいなまえのプレイヤーの分身", SkinLook.new(3, 1))
 	hud.alert_seen()
 	for i: int in 3:
-		hud.add_kill("ながいなまえのプレイヤーの分身")
+		hud.add_kill("ながいなまえのプレイヤーの分身", SkinLook.new(3, 1))
 	hud.show_play(play, 0.0, DT)
 	assert_eq(hud._scores.get_child_count(), (2 + 7) * 5, "見出し2行と7人。分身の行は出さない")
 	for window: Vector2 in [Vector2(800, 240), Vector2(800, 320), Vector2(800, 450), Vector2(1280, 360), Vector2(1280, 720), Vector2(1920, 1080), Vector2(1280, 720)]:
@@ -107,7 +107,7 @@ func test_狭い画面でも_撃破と吸収の文字が_下の隅の表示に�
 	play.skill = Skill.Kind.SWAP # 分身がいないと、アイコンの横の文字がいちばん長くなる
 	play.controls.scoping = true
 	for i: int in 3:
-		hud.add_kill("ながいなまえのプレイヤーの分身")
+		hud.add_kill("ながいなまえのプレイヤーの分身", SkinLook.new(3, 1))
 	hud.show_absorb(50)
 	for window: Vector2 in [Vector2(480, 270), Vector2(426, 240), Vector2(640, 360), Vector2(800, 240), Vector2(800, 360), Vector2(640, 480), Vector2(960, 480), Vector2(1280, 720)]:
 		screen.size = window

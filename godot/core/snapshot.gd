@@ -10,6 +10,8 @@ class PlayerView extends RefCounted:
 	var color: int
 	## 見た目(Skins)の番号
 	var skin: int = Skins.PLAIN
+	## 色違いの番号(Skins.free_tint)
+	var tint: int = 0
 	var x: float
 	var y: float
 	var z: float
@@ -66,6 +68,7 @@ class PlayerView extends RefCounted:
 		p.bot = bot
 		p.color = color
 		p.skin = skin
+		p.tint = tint
 		p.x = x
 		p.y = y
 		p.z = z
@@ -105,6 +108,7 @@ class CorpseView extends RefCounted:
 	var yaw: float
 	var color: int
 	var skin: int = Skins.PLAIN
+	var tint: int = 0
 	## 消えるまでの残りの秒
 	var left: float
 
