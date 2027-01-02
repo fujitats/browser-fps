@@ -243,7 +243,8 @@ func _hold(skin: int, tint: int) -> void:
 
 
 ## fallen は、自分が倒れているか。now は、players の位置を読んだ時刻(秒)。省くと、体の動きをつながない。
-func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool = false, now: float = -1.0) -> void:
+## wanted は、懸賞金がかかっている人の番号。players の得点は少し古いので、ここでは求めない。
+func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool = false, now: float = -1.0, wanted: int = 0) -> void:
 	var drawn_at: int = Time.get_ticks_usec()
 	_skills.show_others(players, my_id, (drawn_at - _shown_at) / 1e6)
 	_shown_at = drawn_at
@@ -259,7 +260,7 @@ func show_players(players: Array[Snapshot.PlayerView], my_id: int, fallen: bool 
 		if not _avatars.has(p.id):
 			_avatars[p.id] = Avatar.new(p, p.owner != my_id)
 			add_child(_avatars[p.id])
-		_avatars[p.id].show_state(p, now)
+		_avatars[p.id].show_state(p, now, p.id == wanted)
 		var nearest: Vector3 = Vector3(p.x, clampf(_camera.position.y, p.y, p.y + Body.top_of(p.crouch)), p.z)
 		if fallen and p.owner == my_id and nearest.distance_to(_camera.position) < Clone.HIDE_WITHIN:
 			_avatars[p.id].visible = false

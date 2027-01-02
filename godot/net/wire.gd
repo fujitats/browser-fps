@@ -358,6 +358,9 @@ static func from_snapshot(snapshot: Snapshot) -> Dictionary:
 		if p.total_clone_kills != 0: # 敵の分身を倒した人だけに付ける欄
 			row.cloneKills = p.clone_kills
 			row.totalCloneKills = p.total_clone_kills
+		if p.total_bounties != 0: # 懸賞金がかかった人を倒した人だけに付ける欄
+			row.bounties = p.bounties
+			row.totalBounties = p.total_bounties
 		players.append(row)
 	var clock: RoundClock = snapshot.clock
 	var made: Dictionary = {"time": snapshot.time, "round": {"number": clock.number, "resting": clock.resting, "left": clock.left}, "players": players}
@@ -465,6 +468,7 @@ static func to_snapshot(value: Variant) -> Snapshot:
 	for d: Variant in value.players:
 		if not _has(d, PLAYER_FIELDS) or (d.has("owner") and not _is(d.owner, Is.ID)) or (d.has("skin") and not _is_skin(d.skin)) or not _is_tint(d.get("tint", 0)) or (d.has("vote") and not _is_map(d.vote)) \
 				or ((d.has("cloneKills") or d.has("totalCloneKills")) and not _has(d, {"cloneKills": Is.COUNT, "totalCloneKills": Is.COUNT})) \
+				or ((d.has("bounties") or d.has("totalBounties")) and not _has(d, {"bounties": Is.COUNT, "totalBounties": Is.COUNT})) \
 				or not d.get("airborne", false) is bool or not d.get("scoping", false) is bool or not _within(d.get("reload", 0.0), 0.0, 1e3) or not _within(d.get("shield", 0.0), 0.0, 1e3) \
 				or (d.has("hook") and not _is(d.hook, Is.POINT)) or (d.has("warp") and not _is(d.warp, Is.COUNT)):
 			return null
@@ -498,6 +502,8 @@ static func to_snapshot(value: Variant) -> Snapshot:
 		p.vote = int(_number(d, "vote"))
 		p.clone_kills = int(_number(d, "cloneKills"))
 		p.total_clone_kills = int(_number(d, "totalCloneKills"))
+		p.bounties = int(_number(d, "bounties"))
+		p.total_bounties = int(_number(d, "totalBounties"))
 		p.hook = _point(d.get("hook"))
 		p.shield = _number(d, "shield")
 		p.boost = _flag(d, "boost")
@@ -545,6 +551,10 @@ static func from_event(e: GameEvent) -> Dictionary:
 			var kill: Dictionary = {"type": "kill", "by": e.by, "target": e.target, "byName": e.by_name, "targetName": e.target_name}
 			if e.target_clone: # 分身を倒したときだけに付ける欄
 				kill.targetClone = true
+			if e.gained > 0: # 点が入ったときだけに付ける欄
+				kill.gained = e.gained
+			if e.bounty: # 懸賞金のかかった1位を倒したときだけに付ける欄
+				kill.bounty = true
 			return _with_looks(kill, {"byLook": e.by_look, "targetLook": e.target_look})
 		GameEvent.Kind.SCAN:
 			var marks: Variant = null # まだ使えなかったときは null
@@ -603,6 +613,11 @@ static func to_event(value: Variant) -> GameEvent:
 		if e.kind == GameEvent.Kind.KILL:
 			e.target_look = _to_look(d, "targetLook")
 	e.target_clone = _flag(d, "targetClone")
+	if d.has("gained"):
+		if not _is(d.gained, Is.COUNT):
+			return null
+		e.gained = int(d.gained)
+	e.bounty = _flag(d, "bounty")
 	e.healed = int(_number(d, "healed"))
 	e.corpse = int(_number(d, "corpse"))
 	e.name = _text(d, "name")

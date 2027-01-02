@@ -545,8 +545,9 @@ func fire(shooter: Fighter, yaw: float, pitch: float, view_time: float, scoped: 
 			heads += int(impact.head)
 	var shares: Array[int] = Rules.share_damage(sums, pellets)
 	var head: bool = heads * 2 >= landed # 射撃全体で、当たった弾の半分以上が頭なら、頭に当てたことにする(表示と音だけに使う)
+	var wanted: int = Bounty.among(players.values()) # 1回の射撃で何人倒しても、倒した順で変わらないよう、得点が入る前に1度だけ決める
 	for i: int in victims.size(): # 何発当たっても、知らせは1人に1つ
-		_damage(shooter, victims[i], head, shares[i], hits[i], head_hits[i] * 2 >= hits[i])
+		_damage(shooter, victims[i], head, shares[i], hits[i], head_hits[i] * 2 >= hits[i], wanted)
 	return true
 
 
@@ -572,7 +573,8 @@ func _trace(shooter: Fighter, origin: PackedFloat64Array, dir: PackedFloat64Arra
 
 
 ## headless は、これで倒れたら頭をなくすか。同時に何人かに当たった弾でも、その人に当たった分の半分以上が頭かどうかで、1人ずつ決める。
-func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: int = 1, headless: bool = head) -> void:
+## wanted は、この射撃の前に懸賞金がかかっていた人の番号。省けば、今かかっている人。
+func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: int = 1, headless: bool = head, wanted: int = Bounty.among(players.values())) -> void:
 	if guard_left(victim) > 0.0:
 		return
 	victim.hp = maxi(0, victim.hp - amount)
@@ -597,14 +599,21 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 	victim.deaths += 1
 	victim.total_deaths += 1
 	victim.respawn_at = time + Rules.RESPAWN_DELAY
+	var bounty: bool = victim.owner == 0 and victim.id == wanted
+	var gained: int = 0
 	var scorer: Fighter = players.get(shooter.side()) # 分身が倒した分は、持ち主の得点になる
 	if scorer != null:
 		if victim.owner == 0:
 			scorer.kills += 1
 			scorer.total_kills += 1
+			if bounty:
+				scorer.bounties += 1
+				scorer.total_bounties += 1
+			gained = Points.gain(false, bounty)
 		elif not shooter.is_ally(victim): # 自分の分身を倒しても、得点にはならない
 			scorer.clone_kills += 1
 			scorer.total_clone_kills += 1
+			gained = Points.gain(true, false)
 	var kill: GameEvent = GameEvent.new(GameEvent.Kind.KILL)
 	kill.by = shooter.id
 	kill.target = victim.id
@@ -613,6 +622,8 @@ func _damage(shooter: Fighter, victim: Fighter, head: bool, amount: int, hits: i
 	kill.by_look = SkinLook.of(shooter)
 	kill.target_look = SkinLook.of(victim)
 	kill.target_clone = victim.owner != 0
+	kill.gained = gained
+	kill.bounty = bounty
 	_events.append(kill)
 
 
@@ -648,6 +659,7 @@ func _start_round() -> void:
 		p.kills = 0
 		p.deaths = 0
 		p.clone_kills = 0
+		p.bounties = 0
 	var votes: Array[int] = []
 	votes.assign(players.values().map(func(p: Fighter) -> int: return p.vote))
 	var first: Array[int] = MapVote.leaders(votes)
@@ -707,9 +719,11 @@ func snapshot() -> Snapshot:
 		v.kills = p.kills
 		v.deaths = p.deaths
 		v.clone_kills = p.clone_kills
+		v.bounties = p.bounties
 		v.total_kills = p.total_kills
 		v.total_deaths = p.total_deaths
 		v.total_clone_kills = p.total_clone_kills
+		v.total_bounties = p.total_bounties
 		v.vote = p.vote if clock.voting else 0
 		v.life = p.life
 		v.guard = guard_left(p)

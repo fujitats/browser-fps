@@ -34,6 +34,8 @@ var amount: int = 25
 var head: bool = false
 ## 続けて倒した段階(KillStreak.stage)
 var stage: int = 1
+## 倒したのが、懸賞金のかかった1位か
+var bounty: bool = false
 ## しゃがみから立つ音か
 var up: bool = false
 ## スコープから目を離す音か

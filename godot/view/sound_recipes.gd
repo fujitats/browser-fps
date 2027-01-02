@@ -36,6 +36,8 @@ const REACH_ABSORB: float = 16.0
 
 ## 続けて倒した音が、いちばん上の段階までに上がる高さ(半音の数)
 const KILL_RISE: float = 4.0
+## 懸賞金のかかった1位を倒した音の大きさ。いちばん上の段階の音は 0.46
+const BOUNTY_VOLUME: float = 0.52
 ## 足元で鳴る音の大きさ。自分の音は移動中ずっと鳴るので、かすかに分かるだけにする。相手の音は、近くで方向が分かるように残す
 const STEP_OWN: float = 0.07
 const STEP_OTHER: float = 0.7
@@ -97,7 +99,10 @@ static func make(cue: SoundCue) -> SoundSpec:
 			if cue.head:
 				s.tone(SINE, 2850, 0, 0.14, 0.14, 0.01, 0.001)
 		SoundCue.Name.KILL:
-			_kill(s, cue)
+			if cue.bounty:
+				_bounty_kill(s, cue)
+			else:
+				_kill(s, cue)
 		SoundCue.Name.CLONE_KILL:
 			_clone_kill(s, cue)
 		SoundCue.Name.ABSORB: # かじり、噛みちぎり、ぐちゃぐちゃと噛んで飲み込む。近くの人には、どこで食べているかが分かる
@@ -233,6 +238,20 @@ static func _kill(s: SoundSpec, cue: SoundCue) -> void:
 	if cue.stage >= 5: # 頭打ちの段階だけ、高い響きが上へ抜ける
 		s.tone(TRIANGLE, 1065, 0, 0.5, 0.12, 0.09, 0.004)
 		s.tone(TRIANGLE, 1597, 0, 0.6, 0.12, 0.16, 0.004)
+
+
+## 懸賞金のかかった1位を倒した音。続けて倒した段階によらず、いちばん上の段階の音に、腹に響く衝撃と、もう一度の打球と、上へ駆け上がる3つの高い響きを重ねる。
+static func _bounty_kill(s: SoundSpec, cue: SoundCue) -> void:
+	var top: SoundCue = SoundCue.new(SoundCue.Name.KILL)
+	top.stage = KillStreak.STAGES
+	top.take = cue.take
+	_kill(s, top)
+	s.volume = BOUNTY_VOLUME
+	s.echo = 0.34
+	s.clip(SoundClips.Kind.BOOM, cue.take, 0.7)
+	s.clip(SoundClips.Kind.BAT, cue.take + 2, 0.5, 0.22)
+	for i: int in 3:
+		s.tone(TRIANGLE, [1065.0, 1342.0, 1597.0][i], 0, 0.45 + 0.15 * i, 0.16, 0.26 + 0.09 * i, 0.004)
 
 
 ## 分身を倒した音。金属の響きは入れず、小さく爆ぜて、煙のように下がりながら消える。続けて倒した段階が上がるほど、高く、厚く、大きくするが、同じ段階の本人よりは小さい。

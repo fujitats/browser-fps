@@ -1,9 +1,11 @@
 class_name Outline
 extends RefCounted
-## 敵の体を縁取る線。本人は赤、分身はオレンジ。体の箱の表面のうち、画面で見た輪郭のすぐ内側だけを塗る。
+## 敵の体を縁取る線。本人は赤(懸賞金がかかった1位はピンク寄りの赤)、分身はオレンジ。体の箱の表面のうち、画面で見た輪郭のすぐ内側だけを塗る。
 ## 線は体より外へ広がらない。広げると、体が壁の角に隠れていても線だけが見え、敵の位置が分かってしまう。
 
 const COLOR: int = 0xff1414
+## 懸賞金がかかった1位(Bounty)の本人の線
+const WANTED_COLOR: int = 0xff3a86
 ## 敵の分身の線。遠くの細い線でも赤と見分けられるよう、色合いだけでなく明るさも離す
 const CLONE_COLOR: int = 0xff9a00
 
@@ -61,27 +63,33 @@ void fragment() {
 }
 "
 
-## 本人用と分身用の素材。本人が無敵の間は _guarded を使う(分身は無敵にならない)。違うのは色と濃さだけで、描くためのプログラム(Shader)は1つを使い回す
+## 本人用・懸賞金がかかった本人用・分身用の素材。本人が無敵の間は _guarded か _wanted_guarded を使う(分身は無敵にならない)。違うのは色と濃さだけで、描くためのプログラム(Shader)は1つを使い回す
 static var _original: ShaderMaterial = null
+static var _wanted: ShaderMaterial = null
 static var _clone: ShaderMaterial = null
 static var _guarded: ShaderMaterial = null
+static var _wanted_guarded: ShaderMaterial = null
 
 
-static func material(clone: bool = false) -> ShaderMaterial:
+## wanted は、懸賞金がかかった本人か。分身の線は変わらない。
+static func material(clone: bool = false, wanted: bool = false) -> ShaderMaterial:
 	if _original == null:
 		var shader: Shader = Shader.new()
 		shader.code = CODE
 		_original = _colored(shader, COLOR)
+		_wanted = _colored(shader, WANTED_COLOR)
 		_clone = _colored(shader, CLONE_COLOR)
 		_guarded = _colored(shader, COLOR)
-	return _clone if clone else _original
+		_wanted_guarded = _colored(shader, WANTED_COLOR)
+	return _clone if clone else _wanted if wanted else _original
 
 
-## 無敵の本人の薄い線。光り方は全員が同じ波なので、素材も全員で使い回す。
-static func guarded_material(opacity: float) -> ShaderMaterial:
+## 無敵の本人の薄い線。光り方は全員が同じ波なので、素材も色ごとに使い回す。
+static func guarded_material(opacity: float, wanted: bool = false) -> ShaderMaterial:
 	material() # まだなら作る
-	_guarded.set_shader_parameter("opacity", opacity)
-	return _guarded
+	var made: ShaderMaterial = _wanted_guarded if wanted else _guarded
+	made.set_shader_parameter("opacity", opacity)
+	return made
 
 
 ## 敵の線ではない、別の色の線の素材。濃さ(opacity)を別々に変えられるよう、毎回新しく作る。

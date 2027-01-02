@@ -547,13 +547,14 @@ func _show_round(latest: Snapshot, my_id: int) -> void:
 	_show_scores(latest.players, my_id)
 
 
-## ラウンドの順位で並べ、ラウンドと全体の、ポイントと「撃破 / 被撃破」を出す。
+## ラウンドの順位で並べ、ラウンドと全体の、ポイントと「撃破 / 被撃破」を出す。懸賞金がかかっている人のポイントには印を付ける。
 func _show_scores(players: Array[Snapshot.PlayerView], my_id: int) -> void:
 	var sorted: Array[Snapshot.PlayerView] = Ranking.by_round(players)
 	var cells: PackedStringArray = PackedStringArray(["", "ラウンド", "", "合計", "", "", "ポイント", "撃破 / 被撃破", "ポイント", "撃破 / 被撃破"])
 	for p: Snapshot.PlayerView in sorted:
 		cells.append_array(PackedStringArray([p.name, Points.text(p.round_points()), "%d / %d" % [p.kills, p.deaths], Points.text(p.total_points()), "%d / %d" % [p.total_kills, p.total_deaths]]))
-	var key: String = "\n".join(cells) + str(sorted.map(func(p: Snapshot.PlayerView) -> Array: return [p.skin, p.tint]))
+	var wanted: int = Bounty.shown(players)
+	var key: String = "\n".join(cells) + str(sorted.map(func(p: Snapshot.PlayerView) -> Array: return [p.skin, p.tint, p.id == wanted]))
 	if key == _score_key: # 変わったときだけ作り直す
 		return
 	_score_key = key
@@ -570,5 +571,7 @@ func _show_scores(players: Array[Snapshot.PlayerView], my_id: int) -> void:
 			cell.text = cells[i]
 		if i % SCORE_COLUMNS != 0:
 			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		if row > 1 and i % SCORE_COLUMNS == 1 and sorted[row - 2].id == wanted:
+			cell.add_child(BountyMark.new(wanted == my_id))
 		_scores.add_child(cell)
 	_fit_scores()
