@@ -245,7 +245,7 @@ func test_待ち時間は共通で_替えても使えず_使ったスキルの�
 		assert_true(_world.use_skill(me.id, Pose.of(me, 0.0, 0.0, me.life), Skill.Kind.BOOST).accepted)
 
 
-func test_倒されると効果が消え_倒すと待ち時間が消える() -> void:
+func test_倒されると効果が消え_倒しても待ち時間は残る() -> void:
 	var pair: Array[Fighter] = _duel()
 	pair[1].hook = PackedFloat64Array([0.0, 3.0, 0.0])
 	_world.use_skill(pair[1].id, Pose.of(pair[1], 0.0, 0.0, pair[1].life), Skill.Kind.BOOST)
@@ -255,7 +255,7 @@ func test_倒されると効果が消え_倒すと待ち時間が消える() -> 
 	assert_false(pair[1].alive)
 	var view: Snapshot.PlayerView = _world.snapshot().find(pair[1].id)
 	assert_false(view.boost or view.shield > 0.0 or not view.hook.is_empty())
-	assert_eq(pair[0].skill_ready_at, 0.0)
+	assert_gt(pair[0].skill_ready_at, _world.time)
 
 
 # ---- 画面と操作 ----

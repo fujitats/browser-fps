@@ -64,9 +64,8 @@ func _watch(level: BotStrength.Level, seconds: int, fixed: BotStrength = null) -
 			before[id].ammo = world.players[id].weapon.ammo
 		world.update(DT)
 		for e: GameEvent in world.take_events():
-			if e.kind == GameEvent.Kind.KILL: # 倒すと、人と同じで待ち時間が消える
+			if e.kind == GameEvent.Kind.ABSORB: # 体を吸収すると、人と同じで待ち時間が消え、弾がすぐ満タンになる
 				before[e.by].forget_waits()
-			if e.kind == GameEvent.Kind.ABSORB: # 体を吸収すると、弾がすぐ満タンになる
 				before[e.by].emptied_at = -INF
 			if e.kind != GameEvent.Kind.SHOT:
 				continue
